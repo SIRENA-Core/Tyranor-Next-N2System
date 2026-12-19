@@ -30,4 +30,7 @@
     <DefineConstants>$(DefineConstants);MACOS;UNIX</DefineConstants>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(NativeRid)' == 'linux-bionic-arm64'">
+    <DefineConstants>$(DefineConstants);TYN_ANDROID</DefineConstants>
+  </PropertyGroup>
 </Project>

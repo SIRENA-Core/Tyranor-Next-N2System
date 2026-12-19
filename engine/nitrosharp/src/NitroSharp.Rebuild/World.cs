@@ -15,9 +15,11 @@ internal sealed class World : EntityScope
     {
         MainProcess = CurrentProcess = mainProcess;
         AddEntity(mainProcess);
+        StartupThread = mainThread;
         AddEntity(mainThread);
     }
 
+    internal Thread StartupThread { get; }
     public Process CurrentProcess { get; private set; }
     public Process MainProcess { get; private set; }
 

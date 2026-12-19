@@ -17,7 +17,7 @@ public static class Game
         }
     }
 
-    private static IDisposable InitLogManager()
+    internal static IDisposable InitLogManager()
     {
         const string prefixPattern = @"[%{localTime:hh\:mm\:ss} %{level}] %logger: ";
         var consoleAppender = new LogConsoleAppender { Formatter = new LogFormatter(prefixPattern) };

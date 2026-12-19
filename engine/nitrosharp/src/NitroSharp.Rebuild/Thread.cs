@@ -18,6 +18,7 @@ internal sealed class Thread : Entity, IVmThread
         IsMain = isMain;
     }
 
+    internal bool Waiting => _waitOperation?.Condition == WaitCondition.UserInput;
     public bool IsMain { get; }
     public ref NsScriptThreadState State => ref _vmState;
 

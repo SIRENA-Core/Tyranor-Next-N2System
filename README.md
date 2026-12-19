@@ -5,61 +5,48 @@
 | | |
 | --- | --- |
 | 当前版本 | 0.1.0（versionCode 1，未发布） |
-| 系统要求 | Android 11 及以上、arm64-v8a、Vulkan |
-| 启动方式 | [标准 Intent v1](docs/launch-protocol.md)，无桌面入口；TYN 主 App 仍需另行接入 |
-| 构建与记录 | [CI](../../actions/workflows/build.yml) · [验证范围](docs/validation.md) · [变更记录](CHANGELOG.md) |
+| 系统要求 | Android 11 及以上、arm64-v8a；优先 Vulkan，备用 OpenGL ES 3 |
+| 启动方式 | [标准 Intent v1](docs/launch-protocol.md)，无桌面入口 |
+| 构建与记录 | [验证范围](docs/validation.md) · [移植指南](docs/porting-guide.md) · [变更记录](CHANGELOG.md) |
 
 ## 引擎来源
 
-本宿主的引擎基于 [AetherN2System](https://github.com/AetherKiri/AetherN2System)，从提交 [`2e6c3d4`](https://github.com/AetherKiri/AetherN2System/commit/2e6c3d48dc416d07a88bca527d9f395c71814585) 分叉。引擎源码在本仓库独立维护，许可和版权声明见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
+引擎是 [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nitrosharp)（N2System 的开源重实现）的源码分叉，固定上游提交 `e3869842bb5bdd5ed95344027297620cd54454a6`，记录在 [`engine/nitrosharp/source-lock.json`](engine/nitrosharp/source-lock.json)。
+
+源码直接放在 `engine/nitrosharp/` 下，在本仓库内修改和构建：不维护补丁序列，也不在构建时检出引擎。许可与版权声明见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
+
+上游同步用 `git cherry-pick -Xsubtree=engine/nitrosharp <上游提交>`，单独成一个提交说明同步范围，并把 `source-lock.json` 的固定提交改到新版本；冲突按功能在本仓库解决，不整份替换。
 
 ## 使用和兼容范围
 
-保留完整游戏目录结构，放在宿主能读取的共享存储中。首次启动按系统提示允许访问文件。不要把游戏放在其他应用的 Android/data 或 Android/obb 目录。
+与上游相同，需已有解出的 `nss/boot.nss`，保留原始 `nss.npa` 供启动器扫描。其他 NPA 与 AFS 档案原样保留，放在宿主能读取的共享存储中。首次启动按系统提示允许访问文件。不要把游戏放在其他应用的 Android/data 或 Android/obb 目录。
 
-- 运行库包含 NPA、散装 NSS 和早期 PAK v3 配合 game.ini / sys.ini 的读取路径。仅凭文件扩展名不能保证兼容。
-- 现成汉化按其说明放入游戏目录，不额外转换。保留已有横排脚本数据读取路径，不执行 Windows DLL，不处理加密或加壳汉化。随包提供中日文字体。
-- 横屏全屏，按游戏原始比例居中。点按对应鼠标左键，返回键对应 Esc。手柄方向键移动，A 确认、B 返回、L1 快存、R1 快读，实际响应取决于脚本和菜单状态。
-- 可选配置优先读取游戏根目录的 `n2system.json`，其次为 `profiles.json`。没有配置文件时使用自动识别和默认值。
-- 存档优先写到游戏根目录的 `savedata/N2System/<profile-id>/`，不可写时回退到宿主私有目录。覆盖前校验旧档，通过后在同目录保留一代 `.bak`。需恢复时先退出游戏、另存当前文件，再复制备份去掉后缀。卸载前请备份私有存档。未发布的旧测试包存档不迁移，更换脚本或版本后不保证互读。
+- 现成汉化按其说明放入游戏目录，不额外转换、不制作补丁，不执行 Windows DLL。加密或加壳的汉化跳过。
+- 存档写到游戏根目录的 `savedata/N2System/<profile-id>/`，不可写时回退到宿主私有目录。当前只将线性 WaitKey 推进记录写入 `resume.bin`，重启自动从头重放，覆盖时保留一代 `.bak`。不是完整 VM 快照，不能保证分支、随机数或脚本修改后可恢复。卸载前请备份私有存档。
+- 横屏全屏，按游戏原始比例居中。点按对应鼠标左键，返回键对应 Esc。自动推进、回看语音、手柄与画面特效仍在完善。
+- 宿主的 profile 表是唯一的识别与启动白名单，不再读取旧的自定义配置。
 
-## 已验证样本
+## 支持的游戏
 
-暂无。本宿主只完成构建和非设备检查。后续样本按「中文名 / 英文名 / 日文名」列出作品名，注明所测发行版或汉化组和实际推进范围。
+| profile | 游戏 | 档案 | 状态 |
+| --- | --- | --- | --- |
+| `ch-noah` | Chaos;Head Noah | NPA + AFS | **未验证**：仅合成目录测试，未测真实发行版 |
+| — | CHAOS;HEAD（初版） | — | 仅待适配，尚未建 profile |
 
-## 待办（按游玩影响）
-
-| 优先级 | 范围 | 当前状态及下一步 |
-| --- | --- | --- |
-| P0 | 启动与存读档 | 主 App 注册、扫描和拉起；验证实际游戏进对话、跨进程读档、只读回退、异常退出及换脚本后的行为 |
-| P1 | 自动推进、回看语音 | 已有按字数等待和语音回放调用路径；核对语音结束时机、打断、自动模式切换与历史页触控 |
-| P1 | 触控、控制器、音视频 | 验证后台恢复和输出设备切换，补摇杆、按键配置及未覆盖的媒体格式 |
-| P2 | 画面特效 | Lens 有实现；Box blur 已覆盖部分图像、遮罩和 Plain 效果，需对照实际画面；Motion blur 待补 |
+profile 的识别规则用 `detect.allOf` 列出游戏目录里必须存在的条目，可选的 `detect.noneOf` 排除与相邻作品重合的目录；两者都是相对游戏目录的路径，按精确大小写匹配。新增或修改 profile 后跑 `python tools/nitrosharp/test-profiles.py`。
 
 ## 仓库结构与构建
 
-- `android/`：Java 入口、SurfaceView、JNI、Gradle 工程和契约测试。
-- `engine/n2system/src/`：脚本编译器、虚拟机、存档、渲染与引擎单测。
-- `engine/n2system/runtime/`：NativeAOT 入口、[C 接口](engine/n2system/runtime/include/n2system.h)、着色器、fixtures 和冒烟用例。
-- `engine/n2system/tests/`：早期 NPS 安装及存档路径回归。字体、绑定与本地 NuGet 包分别在同级的 fonts、third_party 和 packages。
-- `tools/`：从仓库源码构建 NativeAOT 与 JNI，编译媒体库并检查 APK。维护规则见 [AGENTS.md](AGENTS.md)。
+- `engine/nitrosharp/src/`：脚本编译器、虚拟机、渲染、媒体与引擎单测；`engine/nitrosharp/profiles.json`：profile 表与识别规则。
+- `engine/nitrosharp/host-apk/`：Android 入口、SurfaceView、JNI 与资源；`engine/nitrosharp/host-build/`：NativeAOT 导出、离屏窗口和进度恢复。
+- `tools/nitrosharp/`：构建、profile 校验与 APK 检查脚本。
+- `docs/`：启动协议、移植指南与验证记录。
 
-需要 JDK 17、Android SDK 36 / Build Tools 36.0.0，Linux x86_64 侧需要 .NET SDK 10.0.405、NDK 28.0.13004108、CMake 3.31、Ninja、make、tar、curl、Python 3 和 C/C++ 编译工具。构建不再拉取引擎仓库；首次构建仍需联网还原 NuGet、Gradle 依赖并下载校验媒体库源码。
-
-Windows 使用 PowerShell 7，原生库在 WSL2 构建，Gradle 在 Windows 构建。脚本默认使用 D 盘缓存；Linux 工具路径可通过 `-Ndk`、`-Dotnet`、`-Cmake` 指定，后两项是可执行文件所在目录。
+需要 JDK 17、Android SDK 36 / Build Tools 36.0.0，以及 Linux x86_64 侧的 .NET SDK 10.0.405、NDK 28.0.13004108、CMake 3.31、Ninja、spirv-cross、make、tar、curl、Python 3 和 C/C++ 编译工具。安装、缓存和临时目录放在 D 盘；原生库在 WSL2 构建，Gradle 在 Windows 构建且串行。
 
 ```powershell
-pwsh -File tools/build-android.ps1
-# 仅改 Java 且已有本次构建的原生库和许可时
-pwsh -File tools/build-android.ps1 -ApkOnly
+pwsh -File tools/nitrosharp/build-android.ps1
+python tools/nitrosharp/test-profiles.py
 ```
 
-Linux / CI 设置 ANDROID_HOME、ANDROID_NDK_HOME 和 PATH 后：
-
-```bash
-bash tools/build-native.sh
-bash gradlew -p android assembleDebug assembleRelease
-python3 tools/check-apk.py
-```
-
-产物在 `android/app/build/outputs/apk/`：`debug/app-debug.apk` 可供测试，`release/app-release-unsigned.apk` 未签名。仓库不含游戏、汉化或正式签名。许可见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)，随包许可位于 assets/licenses。
+上游 Linux 单测基线与限制见 [验证范围](docs/validation.md)。产物在 `engine/nitrosharp/host-apk/app/build/outputs/apk/` 下：debug 包可供测试，release 包未签名。仓库不含游戏、汉化或正式签名。许可见 [LICENSE](LICENSE) 和 [NOTICE.md](NOTICE.md)。

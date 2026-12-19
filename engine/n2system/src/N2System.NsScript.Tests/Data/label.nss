@@ -1,5 +1,0 @@
-﻿chapter main
-{
-    begin:
-    WaitKey();
-}

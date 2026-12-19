@@ -12,15 +12,24 @@
 
 ## 源码维护
 
-本仓库是独立源码分叉，直接修改 `engine/n2system/`，不维护链接到外部仓库的补丁序列，不在构建时检出引擎。按功能提交，兼容性修复带回归用例。保留 README 的来源小节、CHANGELOG 首条、LICENSE 和 NOTICE 的原版权及第三方声明。除此之外，代码、日志、配置、测试数据及运行产物使用 Tyranor / N2System 名称。
+本仓库是 [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nitrosharp) 的独立源码分叉，直接修改 `engine/nitrosharp/`：不维护补丁序列，不在构建时检出引擎，也不在别处保存上游源码副本。固定上游提交记录在 `engine/nitrosharp/source-lock.json`。
 
-- 运行库 ABI 为 `n2system_*`，声明在 `runtime/include/n2system.h`，与 `android/app/src/main/cpp/host.c` 同步。命名空间和程序集改动要检查资源名、友元程序集、序列化、夹具及原生符号。
-- 游戏配置为 `n2system.json` 或 `profiles.json`，存档优先 `savedata/N2System/<profile-id>/`。改存档逻辑须覆盖损坏文件、只读回退和备份。不要引入未发布测试格式的迁移。
-- 静态图像用 StbImageSharp 和 RgbaCodec，不要引入与程序集名绑定的旧许可。第三方包更换后复核许可证和 APK 内声明。
+- 上游同步：`git cherry-pick -Xsubtree=engine/nitrosharp <上游提交>`，冲突在本仓库按功能解决；同步单独成一个提交，说明新提交、被上游吸收或改写的本地改动，并更新 `source-lock.json` 的固定提交。
+- 按功能提交，兼容性修复带回归用例。保留 README 的来源小节、CHANGELOG 首条、LICENSE 和 NOTICE 的原版权及第三方声明。除此之外，代码、日志、配置、测试数据及运行产物使用 Tyranor / N2System 名称。
+- 运行库 ABI 为 `n2system_*`，与 `engine/nitrosharp/host-apk/app/src/main/cpp/host.c` 的 JNI 层同步。命名空间和程序集改动要检查资源名、友元程序集、序列化、夹具及原生符号。
+- 宿主自己的代码可以直接修改：`engine/nitrosharp/host-apk/`（Java、资源、Gradle）、`engine/nitrosharp/host-build/`、`tools/nitrosharp/`、`engine/nitrosharp/profiles.json`、`docs/`、README 与 CHANGELOG。
+
+## 游戏识别与存档
+
+- profile 表是唯一白名单：`engine/nitrosharp/profiles.json`，打包为 APK 资产。首个 profile 为 `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）；其他作品仅待适配，没有 profile，不写作品特判。
+- 识别规则：`detect.allOf` 是游戏目录里必须存在的条目，可选的 `detect.noneOf` 排除与相邻作品重合的目录；条目相对游戏目录、按精确大小写、最多一层子目录、不含 `.`／`..`／空段。改后跑 `python tools/nitrosharp/test-profiles.py`，检查格式以及任意两个 profile 不会同时命中同一目录。
+- 存档优先 `savedata/N2System/<profile-id>/`（`ch-noah` 即 `savedata/N2System/ch-noah/`），不可写时回退宿主私有目录。改存档逻辑须覆盖损坏文件、只读回退和备份；不引入未发布测试格式的迁移。
+- 不读取旧的自定义配置文件；不要再把新的配置格式加回宿主。
 
 ## 构建与验证
 
 - Windows 使用 PowerShell 7、JDK 17 和 D 盘上的 WSL2 Linux。安装、缓存和临时目录均在 D 盘，环境只在构建进程生效；Gradle 串行。命令见 README。不要用 Windows dotnet 直接跨系统发布。
+- 入口：`pwsh -File tools/nitrosharp/build-android.ps1`（仅改 Java 且复用本次原生库时加 `-ApkOnly`），`python tools/nitrosharp/test-profiles.py`。
 - 提交前检查 `git diff --cached --check`、启动契约、引擎和脚本单测、早期安装与存档路径测试、NPA 冒烟、两个 APK 的库与许可。原生改动必须重编；仅 Android Java 改动可复用本次构建的原生库。
 - 设备验证单独记录系统、架构、版本、输入、存档和冷启动读档证据。没有实测不写兼容。经 TYN 扫描并成功进入后才列为已验证样本，标测试发行版或汉化组、进度，三语标题按中文名 / 英文名 / 日文名。
 - CI 仅构建并上传 debug 和未签名 release 工件。发版必须单独获准，递增 versionCode、修改 versionName 和 CHANGELOG，复核正式签名、标签及 APK 后再发布。测试签名不得用于正式发行。

@@ -1,9 +1,0 @@
-{
-  "product.name": "Tyranor N2 vertical text fixture",
-  "product.displayName": "Tyranor N2 vertical text fixture",
-  "designResolution": "800x600",
-  "startupScript": "boot.nss",
-  "dev.contentRoot": ".",
-  "dev.scriptRoot": "nss",
-  "dev.useUtf8": true
-}

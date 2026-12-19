@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
-  <ItemGroup>
-    <Compile Include="../../../src/N2System.Engine/Content/NpaFile.cs" Link="NpaFile.cs" />
-    <Compile Include="../../../src/N2System.Engine/Content/NpaCipherTables.cs" Link="NpaCipherTables.cs" />
-  </ItemGroup>
-</Project>

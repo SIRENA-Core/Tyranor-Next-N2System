@@ -30,7 +30,7 @@ namespace NitroSharp.Graphics
         private readonly CommandList _drawCommands;
         private readonly CommandList _secondaryCommandList;
 
-        private readonly Swapchain _mainSwapchain;
+        private readonly Swapchain? _mainSwapchain;
         private readonly RenderTarget _swapchainTarget;
         private readonly DrawBatch _offscreenBatch;
 
@@ -41,7 +41,7 @@ namespace NitroSharp.Graphics
             Config config,
             GameProfile gameProfile,
             GraphicsDevice graphicsDevice,
-            Swapchain swapchain,
+            Swapchain? swapchain,
             ContentManager contentManager,
             GlyphRasterizer glyphRasterizer,
             SystemVariableLookup systemVariables)
@@ -57,8 +57,9 @@ namespace NitroSharp.Graphics
             _mainSwapchain = swapchain;
             _shaderLibrary = new ShaderLibrary(graphicsDevice);
 
-            _swapchainTarget = RenderTarget.Swapchain(graphicsDevice, swapchain.Framebuffer);
-            OffscreenTarget = new RenderTarget(graphicsDevice, _swapchainTarget.Size);
+            _swapchainTarget = swapchain == null ? new RenderTarget(graphicsDevice, window.Size, PixelFormat.R8_G8_B8_A8_UNorm)
+                : RenderTarget.Swapchain(graphicsDevice, swapchain.Framebuffer);
+            OffscreenTarget = new RenderTarget(graphicsDevice, _swapchainTarget.Size, _swapchainTarget.ColorTarget.Format);
             OffscreenTexturePool = new ResourcePool<Texture>(CreateOffscreenTexture, initialSize: 4);
 
             TransferCommands = ResourceFactory.CreateCommandList();
@@ -262,7 +263,7 @@ namespace NitroSharp.Graphics
             var desc = TextureDescription.Texture2D(
                 size.Width, size.Height,
                 mipLevels: 1, arrayLayers: 1,
-                PixelFormat.B8_G8_R8_A8_UNorm,
+                _swapchainTarget.ColorTarget.Format,
                 TextureUsage.Sampled
             );
             return ResourceFactory.CreateTexture(in desc);
@@ -345,9 +346,29 @@ namespace NitroSharp.Graphics
             GraphicsDevice.SubmitCommands(_drawCommands);
         }
 
+        public unsafe void Capture(Span<byte> rgba)
+        {
+            TransferCommands.Begin();
+            Texture staging = _swapchainTarget.ReadBack(TransferCommands, ResourceFactory);
+            TransferCommands.End();
+            GraphicsDevice.SubmitCommands(TransferCommands);
+            GraphicsDevice.WaitForIdle();
+            var map = GraphicsDevice.Map(staging, MapMode.Read);
+            try
+            {
+                int stride = checked((int)staging.Width * 4);
+                for (int y = 0; y < staging.Height; y++)
+                {
+                    int row = GraphicsDevice.BackendType == GraphicsBackend.OpenGLES ? (int)staging.Height - 1 - y : y;
+                    new ReadOnlySpan<byte>((byte*)map.Data + row * map.RowPitch, stride).CopyTo(rgba.Slice(y * stride));
+                }
+            }
+            finally { GraphicsDevice.Unmap(staging); }
+        }
+
         public void Present()
         {
-            GraphicsDevice.SwapBuffers(_mainSwapchain);
+            if (_mainSwapchain != null) GraphicsDevice.SwapBuffers(_mainSwapchain);
         }
 
         public Sampler GetSampler(FilterMode filterMode)
@@ -408,7 +429,7 @@ namespace NitroSharp.Graphics
             OffscreenTarget.Dispose();
             OffscreenTexturePool.Dispose();
             _shaderLibrary.Dispose();
-            _mainSwapchain.Dispose();
+            _mainSwapchain?.Dispose();
             GraphicsDevice.Dispose();
         }
     }

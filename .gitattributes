@@ -5,8 +5,8 @@
 *.spv binary
 *.nupkg binary
 *.png binary
-engine/n2system/fonts/OFL.txt -text -whitespace
+engine/nitrosharp/third_party/veldrid/** -whitespace
 *.ttf binary
 *.jar binary
 LICENSE -text
-NOTICE -text
+NOTICE.md text eol=lf

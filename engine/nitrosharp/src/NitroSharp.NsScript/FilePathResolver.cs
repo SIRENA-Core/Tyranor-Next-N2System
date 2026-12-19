@@ -32,7 +32,12 @@ public readonly record struct ResolvedPath
             ThrowHelper.ThrowArgumentInvalid(nameof(directory));
         }
 
-        return new ResolvedRelativePath(FilePathResolver.NormalizePath(relativePath));
+        // Module names must stay relative: GetFullPath on Unix would emit /boot.nsx
+        // outside the private bytecode cache when the process working directory is /.
+        if (Path.IsPathRooted(relativePath) || relativePath == ".." ||
+            relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new InvalidDataException("Module outside script root");
+        return new ResolvedRelativePath(relativePath.Replace('\\', '/'));
     }
 
     public override string ToString() => Value;

@@ -156,7 +156,19 @@ public struct IconPathEnumerable(IconPathPattern pattern)
     {
         if (_index == pattern.IconCount) { return false; }
 
+#if TYN_ANDROID
+        // Sprintf.NET ships no bionic swprintf library. Icon patterns use one decimal index.
+        string format = pattern.FormatString;
+        int start = format.IndexOf('%');
+        int end = format.IndexOf('d', start);
+        var digits = format.AsSpan(start + 1, end - start - 1);
+        int width = digits.IsEmpty ? 0 : int.Parse(digits);
+        if ((uint)width > 32) throw new FormatException("Invalid icon index width");
+        Current = format[..start] + _index.ToString("D" + width,
+            System.Globalization.CultureInfo.InvariantCulture) + format[(end + 1)..];
+#else
         Current = StringFormatter.PrintF(pattern.FormatString, _index);
+#endif
         _index++;
         return true;
     }

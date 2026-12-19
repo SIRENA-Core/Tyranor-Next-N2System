@@ -1,9 +1,0 @@
-{
-  "product.name": "Tyranor N2 typewriter fixture",
-  "product.displayName": "Tyranor N2 typewriter fixture",
-  "designResolution": "640x360",
-  "startupScript": "boot.nss",
-  "dev.contentRoot": ".",
-  "dev.scriptRoot": "nss",
-  "dev.useUtf8": true
-}

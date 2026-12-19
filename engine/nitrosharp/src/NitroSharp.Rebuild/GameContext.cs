@@ -22,6 +22,7 @@ using Veldrid;
 using ZeroLog;
 
 [assembly: InternalsVisibleTo("NitroSharp.Tests")]
+[assembly: InternalsVisibleTo("n2system")]
 
 namespace NitroSharp;
 
@@ -79,6 +80,13 @@ internal sealed class GameContext
         }
     }
 
+    internal void Step(float milliseconds)
+    {
+        DeltaTime = milliseconds;
+        FrameStamp = new FrameStamp(FrameStamp.FrameId + 1, Clock.ElapsedTicks);
+        Tick();
+    }
+
     private void Tick()
     {
         InputContext.Update(Window, VM.SystemVariables);
@@ -95,7 +103,7 @@ internal sealed class GameContext
         RenderContext.Present();
     }
 
-    public static async Task<GameContext> Create(GameWindow window, Config config, GameProfile profile)
+    public static async Task<GameContext> Create(GameWindow window, Config config, GameProfile profile, GraphicsDevice? headless = null, string? work = null)
     {
         Log log = LogManager.GetLogger("root");
         log.Info("**** Start apprication ****");
@@ -107,14 +115,16 @@ internal sealed class GameContext
         );
 
         var initAudio = Task.Run(() => InitAudio(config));
-        var loadFonts = Task.Run(async () => await LoadFonts(profile));
-        var startVM = Task.Run(() => LoadStartupScript(profile, log));
+        var loadFonts = Task.Run(async () => await LoadFonts(profile, work));
+        var startVM = Task.Run(() => LoadStartupScript(profile, log, work));
 
-        (GraphicsDevice gd, Swapchain swapchain) = InitGraphics(window, config);
-        ContentManager contentMgr = CreateContentManager(gd, profile);
+        (GraphicsDevice gd, Swapchain? swapchain) = headless is null ? InitGraphics(window, config) : (headless, null);
+        ContentManager contentMgr = headless is null ? CreateContentManager(gd, profile)
+            : new ContentManager(profile.ContentRoot, new MobileImages(gd), profile.MountPoints);
         (GlyphRasterizer glyphRasterizer, FontSettings fontSettings) = await loadFonts;
 
         var inputContext = new InputContext(window);
+        (NsScriptVM vm, NsScriptThreadState mainThreadState) = await startVM;
         var renderContext = new RenderContext(
             window,
             config,
@@ -123,11 +133,10 @@ internal sealed class GameContext
             swapchain,
             contentMgr,
             glyphRasterizer,
-            null!
+            vm.SystemVariables
         );
 
         AudioContext audioContext = await initAudio;
-        (NsScriptVM vm, NsScriptThreadState mainThreadState) = await startVM;
 
         log.Info(
             $"""
@@ -156,7 +165,7 @@ internal sealed class GameContext
         return ctx;
     }
 
-    private static async Task<(GlyphRasterizer, FontSettings)> LoadFonts(GameProfile gameProfile)
+    private static async Task<(GlyphRasterizer, FontSettings)> LoadFonts(GameProfile gameProfile, string? work)
     {
         var glyphRasterizer = new GlyphRasterizer();
         var defaultFont = new FontFaceKey(gameProfile.FontFamily, FontStyle.Regular);
@@ -176,9 +185,10 @@ internal sealed class GameContext
             await glyphRasterizer.AddFontAsync($@"{winDir}\Fonts\msgothic.ttc");
         }
 
-        if (Directory.Exists("Fonts"))
+        string fonts = Path.Combine(work ?? "", "Fonts");
+        if (Directory.Exists(fonts))
         {
-            await glyphRasterizer.AddFontsAsync(Directory.EnumerateFiles("Fonts"));
+            await glyphRasterizer.AddFontsAsync(Directory.EnumerateFiles(fonts, "*.ttf"));
         }
 
         return (glyphRasterizer, defaultFontSettings);
@@ -244,9 +254,10 @@ internal sealed class GameContext
         return content;
     }
 
-    private static (NsScriptVM vm, NsScriptThreadState mainThread) LoadStartupScript(GameProfile gameProfile, Log log)
+    private static (NsScriptVM vm, NsScriptThreadState mainThread) LoadStartupScript(GameProfile gameProfile, Log log, string? work)
     {
-        DirectoryInfo tempDir = Directory.CreateTempSubdirectory("NitroSharp");
+        DirectoryInfo tempDir = work == null ? Directory.CreateTempSubdirectory("NitroSharp")
+            : Directory.CreateDirectory(Path.Combine(work, $"scripts-{Guid.NewGuid():N}"));
 
         const string globalsFileName = "_globals";
 

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>n2system</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NativeLib>Shared</NativeLib>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../src/NitroSharp.Rebuild/NitroSharp.Rebuild.csproj" />
+    <EmbeddedResource Include="../profiles.json" LogicalName="profiles.json" />
+    <EmbeddedResource Include="../fonts/*.ttf" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="AndroidApi" AfterTargets="SetupOSSpecificProps" Condition="'$(NativeRid)' == 'linux-bionic-arm64'">
+    <ItemGroup>
+      <LinkerArg Remove="@(LinkerArg)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('--target='))" />
+      <LinkerArg Include="--target=aarch64-linux-android30" />
+    </ItemGroup>
+  </Target>
+</Project>

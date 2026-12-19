@@ -7,7 +7,9 @@
         public const string OsxName = "libfreetype.dylib";
         public const string LinuxName = "libfreetype.so.6";
 
-#if WINDOWS
+#if TYN_ANDROID
+        public const string Name = "libn2system_freetype.so";
+#elif WINDOWS
         public const string Name = WindowsName;
 #elif MACOS
         public const string Name = OsxName;

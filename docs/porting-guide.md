@@ -1,0 +1,32 @@
+# 移植指南
+
+新增或修复 N2System 作品的流程。与 [AGENTS.md](../AGENTS.md) 的仓库规则一起看。
+
+## 上游与源码
+
+- 引擎是 [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nitrosharp) 的源码分叉，固定提交在 `engine/nitrosharp/source-lock.json`。
+- 直接改 `engine/nitrosharp/`，不维护补丁序列，构建时不检出引擎。
+- 同步上游：`git cherry-pick -Xsubtree=engine/nitrosharp <上游提交>`，冲突在本仓库按功能解决；同步单独成一个提交，更新 `source-lock.json`，并说明被上游吸收或改写的本地改动。
+- 上游已有的通用问题优先向上游提 PR；上游吸收后本地删除重复实现。
+
+## 加一个 profile
+
+1. 在 `engine/nitrosharp/profiles.json` 的 `profiles` 里新增条目，写启动脚本、挂载点与产品信息。挂载点按游戏实际档案写（NPA 用 `system.npa`、`cg.npa` 这类，AFS 用 `bgm.afs`、`voice.afs` 加对应的 `.ini` 文件名表）。
+2. 写 `detect`：`allOf` 是游戏目录里必须存在的条目，`noneOf` 用来排除与相邻作品重合的目录（例如续作的同名档案）。条目相对游戏目录、按精确大小写、最多一层子目录、不含 `.`／`..`／空段。
+3. 保留上游默认行为；新行为只通过可选字段开启。当前 `designResolution`、`font.family`、`font.size`、`dev.mounts`、`startupScript` 传给 GameProfile。脚本编码 `encoding` 缺省为 `shift_jis`，也可选 `utf-8`。仅支持 `archives` 中的 npa/afs、`encryption: none` 和横排；竖排或其他方案需先实现，不能只改配置。
+4. 运行 `python tools/nitrosharp/test-profiles.py --update` 并审查快照差异，再跑 `python tools/nitrosharp/test-profiles.py`：检查格式、路径规则，以及任意两个 profile 不会同时命中同一个目录。规则重叠时给已有规则补 `noneOf`，不要让两个 profile 抢同一个目录。
+5. 存档路径固定为 `savedata/N2System/<profile-id>/`，不可写时回退宿主私有目录；当前重放线性推进事件，覆盖时保留一代 `.bak`。改存档逻辑要覆盖损坏文件、只读回退和备份。
+
+## 验证
+
+- 只把真实设备或模拟器上的运行结果当作兼容性证据。模拟器（MuMu 等）要注明「不是真机」。
+- 经 TYN 扫描并成功进入后才列为已验证样本，记录系统、架构、宿主版本、输入方式、存档与冷启动读档。
+- 标测试发行版或汉化组与推进范围，三语标题按中文名 / 英文名 / 日文名。
+- 编译通过不等于兼容；没有实测的部分写「未验证」。
+- 不提交游戏数据、存档、密钥或用户路径配置。
+
+## 边界
+
+- 支持现成汉化，不制作、不内置、不转换补丁；加密或加壳的汉化跳过。
+- 不写作品特判：行为差异挂在 profile 字段或指令集判断后面，默认值保持既有 profile 的表现。
+- 启动协议见 [launch-protocol.md](launch-protocol.md)，包名、Action、extras 与校验规则不得改。
