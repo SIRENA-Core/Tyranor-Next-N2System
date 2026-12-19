@@ -1,7 +1,0 @@
-{
-  "repository": "https://github.com/AetherKiri/AetherN2System.git",
-  "revision": "2e6c3d48dc416d07a88bca527d9f395c71814585",
-  "patches": {
-    "0001-save-backup.patch": "e4f19f70250e24aea84bf1c4c9fc1041cfac3d883793b99251f2d16e2c573d6b"
-  }
-}

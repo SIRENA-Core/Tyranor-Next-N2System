@@ -1,0 +1,268 @@
+﻿using System.Collections.Immutable;
+
+namespace N2System.NsScript.Syntax;
+
+public abstract class Statement(TextSpan span) : SyntaxNode(span);
+
+public sealed class Block : Statement
+{
+    internal Block(ImmutableArray<Statement> statements, TextSpan span) : base(span)
+    {
+        Statements = statements;
+    }
+
+    public ImmutableArray<Statement> Statements { get; }
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.Block;
+
+    protected override SyntaxNode? GetChild(int index)
+    {
+        return index < Statements.Length ? Statements[index] : null;
+    }
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitBlock(this);
+    }
+}
+
+public class ExpressionStatement : Statement
+{
+    internal ExpressionStatement(Expression expression, TextSpan span) : base(span)
+    {
+        Expression = expression;
+    }
+
+    public Expression Expression { get; }
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.ExpressionStatement;
+
+    protected override SyntaxNode? GetChild(int index)
+    {
+        return index switch
+        {
+            0 => Expression,
+            _ => null
+        };
+    }
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitExpressionStatement(this);
+    }
+}
+
+public sealed class IfStatement : Statement
+{
+    internal IfStatement(
+        Expression condition,
+        Statement ifTrueStatement,
+        Statement? ifFalseStatement,
+        TextSpan span) : base(span)
+    {
+        Condition = condition;
+        IfTrueStatement = ifTrueStatement;
+        IfFalseStatement = ifFalseStatement;
+    }
+
+    public Expression Condition { get; }
+    public Statement IfTrueStatement { get; }
+    public Statement? IfFalseStatement { get; }
+
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.IfStatement;
+
+    protected override SyntaxNode? GetChild(int index)
+    {
+        return index switch
+        {
+            0 => Condition,
+            1 => IfTrueStatement,
+            2 => IfFalseStatement,
+            _ => null
+        };
+    }
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitIfStatement(this);
+    }
+}
+
+public sealed class BreakStatement : Statement
+{
+    internal BreakStatement(TextSpan span) : base(span)
+    {
+    }
+
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.BreakStatement;
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitBreakStatement(this);
+    }
+    protected override SyntaxNode? GetChild(int index) => null;
+}
+
+public sealed class WhileStatement : Statement
+{
+    internal WhileStatement(Expression condition, Statement body, TextSpan span)
+        : base(span)
+    {
+        Condition = condition;
+        Body = body;
+    }
+
+    public Expression Condition { get; }
+    public Statement Body { get; }
+
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.WhileStatement;
+
+    protected override SyntaxNode? GetChild(int index)
+    {
+        return index switch
+        {
+            0 => Condition,
+            1 => Body,
+            _ => null
+        };
+    }
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitWhileStatement(this);
+    }
+}
+
+public sealed class ReturnStatement : Statement
+{
+    internal ReturnStatement(TextSpan span) : base(span)
+    {
+    }
+
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.ReturnStatement;
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitReturnStatement(this);
+    }
+
+    protected override SyntaxNode? GetChild(int index) => null;
+}
+
+public sealed class SelectStatement : Statement
+{
+    internal SelectStatement(Block body, TextSpan span)
+        : base(span)
+    {
+        Body = body;
+    }
+
+    public Block Body { get; }
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.SelectStatement;
+
+    protected override SyntaxNode? GetChild(int index)
+    {
+        return index switch
+        {
+            0 => Body,
+            _ => null,
+        };
+    }
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitSelectStatement(this);
+    }
+}
+
+public sealed class SelectSection : Statement
+{
+    internal SelectSection(Spanned<string> label, Block body, TextSpan span, Expression? labelExpression = null)
+        : base(span)
+    {
+        Label = label;
+        LabelExpression = labelExpression;
+        Body = body;
+    }
+
+    public Spanned<string> Label { get; }
+    public Expression? LabelExpression { get; }
+    public Block Body { get; }
+
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.SelectSection;
+
+    protected override SyntaxNode? GetChild(int index)
+    {
+        return (LabelExpression, index) switch
+        {
+            (not null, 0) => LabelExpression,
+            (not null, 1) or (null, 0) => Body,
+            _ => null
+        };
+    }
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitSelectSection(this);
+    }
+}
+
+public sealed class CallChapterStatement : Statement
+{
+    internal CallChapterStatement(Spanned<string> targetModule, Spanned<string>? targetChapter, TextSpan span)
+        : base(span)
+    {
+        TargetModule = targetModule;
+        TargetChapter = targetChapter;
+    }
+
+    public Spanned<string> TargetModule { get; }
+    public Spanned<string>? TargetChapter { get; }
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.CallChapterStatement;
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitCallChapterStatement(this);
+    }
+
+    protected override SyntaxNode? GetChild(int index) => null;
+}
+
+public sealed class CallSceneStatement : Statement
+{
+    internal CallSceneStatement(Expression dynamicTarget, TextSpan span) : base(span)
+    {
+        DynamicTarget = dynamicTarget;
+    }
+
+    internal CallSceneStatement(
+        Spanned<string>? targetFile,
+        Spanned<string> targetScene,
+        TextSpan span) : base(span)
+    {
+        TargetModule = targetFile;
+        TargetScene = targetScene;
+    }
+
+    public Spanned<string>? TargetModule { get; }
+    public Spanned<string> TargetScene { get; }
+    public Expression? DynamicTarget { get; }
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.CallSceneStatement;
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitCallSceneStatement(this);
+    }
+
+    protected override SyntaxNode? GetChild(int index) => index == 0 ? DynamicTarget : null;
+}
+
+public sealed class ErrorStatement(TextSpan span) : Statement(span)
+{
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.ErrorStatement;
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitErrorStatement(this);
+    }
+
+    protected override SyntaxNode? GetChild(int index) => null;
+}

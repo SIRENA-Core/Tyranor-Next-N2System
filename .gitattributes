@@ -1,6 +1,10 @@
 * text=auto eol=lf
 *.bat text eol=crlf
-*.patch -text -whitespace
+# Diagnostic golden files compare formatted lines, including blank fields.
+*.nss.diag -text -whitespace
+*.spv binary
+*.nupkg binary
+*.png binary
 engine/n2system/fonts/OFL.txt -text -whitespace
 *.ttf binary
 *.jar binary

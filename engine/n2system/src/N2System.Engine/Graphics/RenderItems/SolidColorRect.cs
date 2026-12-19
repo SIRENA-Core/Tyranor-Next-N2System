@@ -1,0 +1,38 @@
+using System.Numerics;
+using Veldrid;
+
+namespace N2System.Graphics;
+
+internal sealed class SolidColorRect : RenderItem
+{
+    private readonly DesignSize _size;
+
+    public SolidColorRect(EntityName name, Entity? parent, int priority, RgbaFloat color, DesignSize size)
+        : base(name, parent, priority)
+    {
+        _size = size;
+        Color = color;
+    }
+
+    public override DesignSize GetSize(RenderContext ctx) => _size;
+
+    public override void Render(GameContext ctx)
+    {
+        RenderContext renderContext = ctx.RenderContext;
+
+        DesignSize size = GetSize(renderContext);
+        var quad = QuadPrimitive.Create(
+            size,
+            GetVisualMatrix(renderContext, size, useScaling: true, aligned: false),
+            Vector2.Zero,
+            Vector2.One,
+            Color.ToVector4()
+        );
+
+        PushQuad(renderContext, renderContext.MainBatch,
+            quad,
+            renderContext.WhiteTexture,
+            null
+        );
+    }
+}

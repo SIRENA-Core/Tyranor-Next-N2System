@@ -19,7 +19,8 @@
 
 后四项预留，本版忽略，不影响运行参数。没有调用方指定的可写目录：
 宿主以规范游戏路径派生 UUID，使用 files/runtime/UUID 作为工作目录与只读游戏的存档回退位置。
-通常存档在游戏根目录 savedata 下，按引擎与 24 位 profile 标识隔离。不要把私有目录当缓存清理。
+通常存档位于游戏根目录 `savedata/N2System/<profile-id>/`，其中 profile-id 为 24 位十六进制标识。游戏目录不可写时使用工作目录内的 `savedata/<profile-id>/`，不要把私有目录当缓存清理。不迁移未发布的旧宿主目录。
+游戏目录的 `n2system.json` 优先于 `profiles.json`；两者均非必填，不属于 Intent extras。运行库入口改名不影响 Android 协议。
 首次启动须在系统设置允许所有文件访问；授权后返回继续。启动失败提示错误，不发送隐式 MAIN。
 
 调试已核验的模拟器（PowerShell，调用前给 adb 设置超时）：

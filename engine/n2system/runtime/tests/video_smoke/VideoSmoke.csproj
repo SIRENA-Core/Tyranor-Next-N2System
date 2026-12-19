@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><AssemblyName>N2System.Tests</AssemblyName><AllowUnsafeBlocks>true</AllowUnsafeBlocks><Nullable>enable</Nullable><RollForward>Major</RollForward></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/N2System.Engine/N2System.Engine.csproj" />
+    <Compile Include="../../SaveStorageLocation.cs" Link="SaveStorageLocation.cs" />
+    <Compile Include="../../MuramasaHorizontalPatch.cs" Link="MuramasaHorizontalPatch.cs" />
+    <Compile Include="../../Host.cs" Link="Host.cs" />
+    <Compile Include="../../NativeDependencies.cs" Link="NativeDependencies.cs" />
+    <Compile Include="../../LegacyNpsInstall.cs" Link="LegacyNpsInstall.cs" />
+  </ItemGroup>
+</Project>

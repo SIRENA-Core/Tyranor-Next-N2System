@@ -6,7 +6,7 @@ from zipfile import ZipFile
 root = Path(__file__).resolve().parents[1]
 base = root / "android/app/build/outputs/apk"
 libraries = {"libtyn_n2.so"} | {
-    f"libaether_n2system{suffix}.so" for suffix in ("", "_media", "_openal", "_freetype")
+    f"libn2system{suffix}.so" for suffix in ("", "_media", "_openal", "_freetype")
 }
 for name in ("debug/app-debug.apk", "release/app-release-unsigned.apk"):
     with ZipFile(base / name) as apk:

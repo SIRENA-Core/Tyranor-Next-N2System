@@ -27,7 +27,7 @@ cc=$triple-clang
       --enable-parser=aac,ac3,h264,mpegaudio,mpegvideo,mpeg4video,vorbis,flac,vc1 \
       --enable-decoder=vorbis,opus,flac,aac,mp3,mp3float,pcm_s16le,pcm_u8,adpcm_ms,adpcm_ima_wav,wmav1,wmav2,wmapro,wmv1,wmv2,wmv3,vc1,h264,mpeg1video,mpeg2video,mpeg4,msmpeg4v3,mjpeg,vp8,vp9,theora
     make -j3
-    "$cc" -shared -Wl,-z,max-page-size=16384 -Wl,-Bsymbolic,--no-undefined -o "$out/libaether_n2system_media.so" \
+    "$cc" -shared -Wl,-z,max-page-size=16384 -Wl,-Bsymbolic,--no-undefined -o "$out/libn2system_media.so" \
       -Wl,--whole-archive lib{avformat,avcodec,swresample,swscale,avutil}/*.a -Wl,--no-whole-archive -lm -lz -ldl -llog
 )
 common=(-G Ninja -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
@@ -36,12 +36,12 @@ common=(-G Ninja -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.t
 cmake -S ft -B ft-out "${common[@]}" -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_PNG=ON \
   -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_BROTLI=ON
 cmake --build ft-out -j3
-cp -L ft-out/libfreetype.so "$out/libaether_n2system_freetype.so"
+cp -L ft-out/libfreetype.so "$out/libn2system_freetype.so"
 cmake -S al -B al-out "${common[@]}" -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF \
   -DALSOFT_TESTS=OFF -DALSOFT_REQUIRE_OBOE=OFF -DALSOFT_BACKEND_OBOE=OFF
 cmake --build al-out -j3
-cp -L al-out/libopenal.so "$out/libaether_n2system_openal.so"
-llvm-strip --strip-unneeded "$out"/libaether_n2system_*.so
+cp -L al-out/libopenal.so "$out/libn2system_openal.so"
+llvm-strip --strip-unneeded "$out"/libn2system_*.so
 mkdir -p "$licenses"
 cp ff/COPYING.LGPLv2.1 "$licenses/FFmpeg-LGPL.txt"
 cp al/COPYING "$licenses/OpenAL-Soft.txt"

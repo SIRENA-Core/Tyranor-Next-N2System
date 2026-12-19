@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "N2System.ShaderCompiler": {
+      "commandName": "Project",
+      "commandLineArgs": "../../../../N2System.Engine/Graphics/Shaders ../../../../../bin/obj/N2System.Engine/Shaders.Generated"
+    }
+  }
+}

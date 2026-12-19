@@ -1,0 +1,61 @@
+﻿namespace N2System.NsScript;
+
+public enum Opcode : byte
+{
+    Nop = 0x00,
+
+    LoadImm0 = 0x10,        // <>
+    LoadImm1 = 0x11,        // <>
+    LoadImmTrue = 0x12,     // <>
+    LoadImmFalse = 0x13,    // <>
+    LoadImmNull = 0x14,     // <>
+    LoadImmEmptyStr = 0x15, // <>
+    LoadImm = 0x16,         // <byte type> <value>
+    LoadVar = 0x17,         // <ushort slot>
+    LoadFlag = 0x18,        // <ushort slot>
+
+    StoreVar = 0x19,        // <ushort slot>
+    StoreFlag = 0x1A,       // <ushort slot>
+
+    Inc = 0x1B,             // <>
+    Dec = 0x1C,             // <>
+    Neg = 0x1D,             // <>
+    Invert = 0x1E,          // <>
+    Delta = 0x1F,           // <>
+
+    Equal = 0x20,           // <>
+    NotEqual = 0x21,        // <>
+    Binary = 0x22,          // <byte operator>
+
+    Pop = 0x23,             // <>
+    EnsureArray = 0x24,     // <>
+    LoadIndex = 0x25,       // <>
+    StoreIndex = 0x26,      // <byte assignment operator>
+
+    PassQuotedArgument = 0x27, // <ushort original global slot>, pass the value on the evaluation stack
+    LoadQuotedArgument = 0x28, // <ushort parameter index>
+    StoreQuotedArgument = 0x29,
+
+    Jump = 0x30,            // <short offset>
+    JumpIfTrue = 0x31,      // <short offset>
+    JumpIfFalse = 0x32,     // <short offset>
+    Dispatch = 0x33,        // <byte function> <byte argCount>
+    Call = 0x34,            // <ushort subroutine>
+    CallFar = 0x35,         // <ushort module> <ushort subroutine>
+    CallChapter = 0x36,     // <ushort module> <ushort chapter>
+    CallScene = 0x37,       // <ushort module> <ushort scene>
+    Return = 0x38,          // <>
+    CallSceneDynamic = 0x39, // <> target path on the evaluation stack
+    DispatchWide = 0x3A,  // <byte function> <ushort argCount>
+
+    SelectLoopStart = 0x40, // <>
+    IsPressed = 0x41,       // <ushort token>
+    SelectLoopEnd = 0x42,   // <>
+    SelectEnd = 0x43,       // <>
+    BezierStart = 0x44,     // <>
+    BezierEndSeg = 0x45,    // <>
+    BezierEnd = 0x46,       // <>
+    IsPressedDynamic = 0x47, // <> entity query on the evaluation stack
+
+    ActivateBlock = 0x50,   // <>
+}

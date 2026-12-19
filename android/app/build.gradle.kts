@@ -1,6 +1,6 @@
 plugins { id("com.android.application") }
 
-val libs = rootDir.resolve("../build/libs")
+val libs = rootDir.resolve("../build/jni")
 val notices = tasks.register<Sync>("stageNotices") {
     from(rootDir.resolve("../LICENSE"), rootDir.resolve("../NOTICE"), rootDir.resolve("../build/licenses"))
     into(layout.buildDirectory.dir("generated/notices/licenses"))
@@ -28,7 +28,7 @@ tasks.named("preBuild") {
     dependsOn(notices)
     doFirst {
         for (suffix in listOf("", "_media", "_openal", "_freetype")) {
-            check(libs.resolve("arm64-v8a/libaether_n2system$suffix.so").isFile) { "Run tools/build-native.sh first" }
+            check(libs.resolve("arm64-v8a/libn2system$suffix.so").isFile) { "Run tools/build-native.sh first" }
         }
         check(libs.resolve("arm64-v8a/libtyn_n2.so").isFile)
     }

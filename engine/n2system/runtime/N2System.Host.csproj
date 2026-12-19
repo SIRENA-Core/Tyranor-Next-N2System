@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>n2system</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <IlcOptimizationPreference>Speed</IlcOptimizationPreference>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IsAndroid)' == 'true' Or '$(IsIOS)' == 'true'">
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IsIOS)' == 'true'">
+    <NativeLib>Static</NativeLib>
+    <IlcExportUnmanagedEntrypoints>true</IlcExportUnmanagedEntrypoints>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsIOS)' == 'true'">
+    <DirectPInvoke Include="libfreetype;libopenal;libavcodec.62;libavformat.62;libavutil.60;libswresample.6;libswscale.9" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(IsAndroid)' == 'true' Or '$(IsIOS)' == 'true'">
+    <EmbeddedResource Include="../fonts/*.ttf" LogicalName="N2System.Fonts.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
+    <ProjectReference Include="../src/N2System.Engine/N2System.Engine.csproj" />
+  </ItemGroup>
+</Project>
