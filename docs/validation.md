@@ -1,12 +1,32 @@
 # 验证记录
 
-## 0.1.0（versionCode 1）
+## 0.1.0（未发布）· NitroSharp rebuild e3869842
 
-- Windows + D 盘 WSL2 Ubuntu 24.04。Linux .NET SDK 10.0.405，NativeAOT 目标 linux-bionic-arm64，NDK 28.0.13004108，API 30。Gradle 9.5.1，JDK 17，compileSdk 36。
-- 引擎取自仓库内的 `engine/n2system/`。存档备份已并入 SaveSlotStorage，覆盖旧档时只轮换通过校验的上一代文件。
-- N2System.Tests 339 项、N2System.NsScript.Tests 6,313 项、LegacyNpsInstall.Tests 39 项全部通过，无跳过。NPA 归档冒烟和 JVM 启动协议测试通过。覆盖损坏存档、只读回退、遮罩转换、错误引擎和协议版本等。
-- 旧图像库许可在新程序集名下单独构建验证失败，因此不携带旧许可，不引用原图像库。改用 StbImageSharp 解码、自有 RGBA8 缩放和 PNG 写入。回归包含透明度、裁边、双线性缩放及像素往返。尚未进行实际作品的图像格式和画面对照。
-- 已编译 FreeType 2.13.3、OpenAL Soft 1.24.3、FFmpeg 8.0.1。最终一次编译复用这三个本地媒体库，重新编译 NativeAOT 与 JNI。具体源包、摘要和解码器列表见 tools/media.sh。
-- debug 和未签名 release 均构建成功，debug 签名验证通过。两包均只有 arm64-v8a，五个 ELF 共享库的 LOAD 段对齐不低于 16 KiB，随包许可检查通过。静态核对了 9 个运行库导出和 7 个 JNI 入口。
-- 检查受控文件名、源码、本地 NuGet 包和两份 APK 的解压内容，按 UTF-8、UTF-16LE、UTF-16BE 查找原项目标识。仓库仅三处来源说明命中；APK 仅 assets/licenses/NOTICE 命中。两包合计 10 个原生库和 5 个 DEX 均无命中。静态字符串扫描不覆盖运行时拼接的文本。
-- 没有运行设备测试，也没有 TYN 主 App 联调。没有真实作品、触控、音视频或存读档实机结论。构建成功不代表游戏兼容。
+### 构建和测试
+
+- 在 D 盘 WSL2 Ubuntu 24.04 用 .NET SDK 10.0.405、NDK 28.0.13004108 编译 linux-bionic-arm64 NativeAOT 与 JNI。复用本机此前由 media.sh 生成的 FreeType、OpenAL Soft 和 FFmpeg 共享库；不是从空缓存全量重建。
+- Windows Gradle 串行生成 debug 和未签名 release。LaunchRequest 测试通过。两包的 arm64-v8a、5 个共享库、16 KiB LOAD 对齐、许可和 tyn/profiles.json 资产检查通过。
+- `python tools/nitrosharp/test-profiles.py`：11 项通过，含来源、快照、必需/排除文件和两条规则合并后同时命中的反例。
+- Linux 在上游原样导入和移植后各跑两套单测。NitroSharp.Tests 68/69，NitroSharp.NsScript.Tests 5589/5590。失败与原始提交一致：
+  - `EntityQueryTests.InvalidQueriesDoNotParse(query: "foo/")`
+  - `LexerTests.ValidIdentifier(text: "bg165_03_3_O-FRONT見上げ_a")`
+- 在 Linux SDK 环境执行 `python3 tools/nitrosharp/test-upstream.py`。CI 按完整用例名比对这两个已知失败，不跳过执行；若上游修复，删除对应例外。
+
+### Android 15 · MuMu 0（非真机）
+
+运行 `python tools/nitrosharp/make-fixture.py` 生成独立的合成目录，使用标准 v1 显式 Intent 启动 debug APK。夹具含空 NPA/AFS、解出的 NSS 和本地 PNG；未覆盖非空封包解码、真实作品或 TYN 扫描。
+
+| 场景 | 实测 |
+| --- | --- |
+| 正常包 | MuMu 走 KHR；手机 2340×1080 / 420 dpi，平板 1920×1200 / 240 dpi。RGB 色条顺序和顶部白条正确，点击后背景蓝转红。 |
+| 只缺核心入口 | 构建时向 WSL 的 build-native.sh 传 `N2_TEST_MISSING_VK=core`，保留 KHR，仍由 Vulkan 出图。 |
+| 核心和 KHR 都缺 | `N2_TEST_MISSING_VK=1` 令两个查找都失败；EGL pbuffer + OpenGL ES 3 出图，读档及 RGB 采样正常。测试后用未注入故障的正常构建覆盖。 |
+| 进度恢复 | 游戏根目录 `savedata/N2System/ch-noah/resume.bin` 实际写入，强停冷启后恢复红底；第二次推进后破坏主文件，冷启从 .bak 恢复第一次进度。 |
+| 写入失败 | 用同名普通文件阻止创建 savedata 目录，验证保存和冷启恢复均走私有目录。 |
+| 重建 | 首轮切换布局后出现 .NET Finalizer SIGSEGV。补齐资源释放并防止子对象在 VkDevice 销毁后再次调度；复测切换与还原尺寸、密度未复现。 |
+
+### 边界
+
+- 不代表 CHAOS;HEAD NOAH 游戏兼容。需要匹配 NPA + AFS 版本的游戏目录、上游可读的 `nss/boot.nss` 与版本信息继续验证。未测真机 Vulkan 1.1+ 核心入口、双后端同时不可用或正式签名。
+- 进度记录只重放线性 WaitKey 的已接受推进，不是完整 VM 快照或原版存档。脚本变更、计时、随机数、分支或超长流程不保证可恢复。
+- 沿用上游非 Windows 的空音频设备；Android 静态图走 StbImageSharp。随包有媒体库不代表音频、视频或完整剧情已打通。
