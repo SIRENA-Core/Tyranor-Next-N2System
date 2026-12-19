@@ -1,6 +1,14 @@
 {
-  "repository": "https://github.com/CommitteeOfZero/nitrosharp",
-  "branch": "rebuild",
-  "commit": "e3869842bb5bdd5ed95344027297620cd54454a6",
-  "license": "MIT"
+  "version": 1,
+  "nitrosharp": {
+    "url": "https://github.com/CommitteeOfZero/nitrosharp.git",
+    "branch": "rebuild",
+    "revision": "e3869842bb5bdd5ed95344027297620cd54454a6",
+    "license": "MIT"
+  },
+  "veldrid": {
+    "revision": "d07d54f013203b1d9eb5b0af951e30c20c5d970a",
+    "license": "MIT",
+    "source": "packages/Veldrid.1.0.0.nupkg (repository metadata)"
+  }
 }

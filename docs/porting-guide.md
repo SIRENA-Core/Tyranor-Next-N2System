@@ -6,7 +6,7 @@
 
 - 引擎是 [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nitrosharp) 的源码分叉，固定提交在 `engine/nitrosharp/source-lock.json`。
 - 直接改 `engine/nitrosharp/`，不维护补丁序列，构建时不检出引擎。
-- 同步上游：`git cherry-pick -Xsubtree=engine/nitrosharp <上游提交>`，冲突在本仓库按功能解决；同步单独成一个提交，更新 `source-lock.json`，并说明被上游吸收或改写的本地改动。
+- 同步上游：先运行 `git fetch https://github.com/CommitteeOfZero/nitrosharp.git rebuild`，按 `git log --reverse --oneline <旧 revision>..FETCH_HEAD` 核对范围，再按顺序执行 `git cherry-pick -Xsubtree=engine/nitrosharp <上游提交>`（只挑普通提交；合并提交单独核对父线），冲突在本仓库按功能解决；同步单独成一个提交，更新 `source-lock.json`，并说明被上游吸收或改写的本地改动。
 - 上游已有的通用问题优先向上游提 PR；上游吸收后本地删除重复实现。
 
 ## 加一个 profile

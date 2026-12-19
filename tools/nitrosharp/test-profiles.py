@@ -125,6 +125,15 @@ def check_asset(name):
 
 
 class StructureTest(unittest.TestCase):
+    def test_source_lock(self):
+        lock = json.loads(PROFILES.with_name("source-lock.json").read_text(encoding="utf8"))
+        self.assertEqual(lock["version"], 1)
+        self.assertEqual(lock["nitrosharp"]["url"], "https://github.com/CommitteeOfZero/nitrosharp.git")
+        for name in ("nitrosharp", "veldrid"):
+            self.assertRegex(lock[name]["revision"], r"^[0-9a-f]{40}$")
+        for doc in ("README.md", "NOTICE.md", "CHANGELOG.md"):
+            self.assertIn(lock["nitrosharp"]["revision"], (ROOT / doc).read_text(encoding="utf8"))
+
     def test_catalog_is_well_formed(self):
         data = catalog()
         self.assertEqual(data["version"], 1, "version 必须是 1")
@@ -138,12 +147,12 @@ class StructureTest(unittest.TestCase):
                 self.assertTrue(p["name"])
                 self.assertIn(p["source"], {"upstream", "tyn"})
                 self.assertRegex(p["language"], LANGUAGE)
-                self.assertIsInstance(p.get("vertical"), bool)
+                self.assertIs(p.get("vertical", False), False)
                 self.assertRegex(p["designResolution"], RESOLUTION)
                 self.assertIsInstance(p["archives"], list)
                 self.assertTrue(p["archives"] and all(isinstance(a, str) and a for a in p["archives"]))
-                self.assertIsInstance(p["encryption"], str)
-                self.assertIsInstance(p["encoding"], str)
+                self.assertEqual(p.get("encryption", "none"), "none")
+                self.assertIn(p.get("encoding", "shift_jis"), {"shift_jis", "utf-8"})
                 # GameProfile.Read 没有默认值，缺了宿主直接启动失败。
                 for key in REQUIRED:
                     self.assertIn(key, p, f"缺少必填字段 {key}")
