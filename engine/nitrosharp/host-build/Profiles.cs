@@ -11,7 +11,26 @@ internal static class Profiles
     {
         using var manifest = Resource("profiles.json");
         var entries = JsonNode.Parse(manifest)!["profiles"]!.AsArray();
-        bool Has(JsonNode? path) => File.Exists(Path.Combine(root, path!.GetValue<string>()));
+        // Shared storage can resolve file names case-insensitively. Match the
+        // actual names so runtime selection agrees with the profile snapshots.
+        var directories = new Dictionary<string, HashSet<string>>();
+        bool Has(JsonNode? path)
+        {
+            string current = root;
+            foreach (string part in path!.GetValue<string>().Split('/'))
+            {
+                if (!directories.TryGetValue(current, out var names))
+                {
+                    if (!Directory.Exists(current)) return false;
+                    names = Directory.EnumerateFileSystemEntries(current)
+                        .Select(file => Path.GetFileName(file)).ToHashSet(StringComparer.Ordinal);
+                    directories.Add(current, names);
+                }
+                if (!names.Contains(part)) return false;
+                current = Path.Combine(current, part);
+            }
+            return File.Exists(current);
+        }
         var matches = entries.Where(p =>
         {
             var rule = p!["detect"]!;

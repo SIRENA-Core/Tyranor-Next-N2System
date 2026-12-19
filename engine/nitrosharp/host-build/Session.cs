@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using NitroSharp;
 using Veldrid;
 
@@ -13,6 +12,7 @@ internal sealed class Session : IDisposable
     readonly Queue<(float X, float Y)> replay = [];
     bool replayUp, dirty;
     public readonly byte[] Pixels;
+    public bool Exiting => game.ShutdownSignal.IsCancellationRequested;
     public int Width => (int)window.Size.Width;
     public int Height => (int)window.Size.Height;
 
@@ -58,6 +58,7 @@ internal sealed class Session : IDisposable
     string Fallback => Path.Combine(work, "savedata", profile.Name, "resume.bin");
     const int Magic = 0x314E5954;
     const int MaxClicks = 100000;
+    string? verifiedPath;
     void ReadCheckpoint()
     {
         foreach (string path in new[] { Primary, Fallback, Primary + ".bak", Fallback + ".bak" }
@@ -78,6 +79,7 @@ internal sealed class Session : IDisposable
                     items.Add((x,y));
                 }
                 foreach (var item in items) replay.Enqueue(item);
+                verifiedPath = path;
                 Log($"Loading {path}: {count} advances");
                 return;
             }
@@ -102,8 +104,10 @@ internal sealed class Session : IDisposable
                     foreach (var (x, y) in clicks) { data.Write(x); data.Write(y); }
                     file.Flush(true);
                 }
-                if (File.Exists(path)) File.Copy(path, path + ".bak", true);
+                // Never rotate a rejected file over the last good backup.
+                if (verifiedPath == path && File.Exists(path)) File.Copy(path, path + ".bak", true);
                 File.Move(path + ".tmp", path, true);
+                verifiedPath = path;
                 dirty = false;
                 Log($"Saved {path}: {clicks.Count} advances");
                 return;
@@ -153,6 +157,7 @@ internal sealed class Session : IDisposable
         game.Content.Dispose();
         game.RenderContext.Dispose();
         game.GlyphRasterizer.Dispose();
+        game.ShutdownSignal.Dispose();
         game.AudioContext.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 }

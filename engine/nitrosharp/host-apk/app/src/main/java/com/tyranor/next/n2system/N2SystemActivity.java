@@ -72,8 +72,8 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
         });
     }
 
-    // Packed installs create a fresh scratch directory for each launch.
-    // Never traverse links or the persistent savedata and legacy-nps trees.
+    // The script compiler creates a private scratch directory for each launch.
+    // Never traverse links or persistent savedata.
     private static void clearScriptCache(File work) {
         File[] dirs = work.listFiles(f -> f.getName().matches("scripts-[0-9a-f]{32}"));
         if (dirs == null) return;

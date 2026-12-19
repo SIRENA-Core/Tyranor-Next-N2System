@@ -2,7 +2,7 @@ plugins { id("com.android.application") }
 
 val libs = rootDir.resolve("../../../build/jni")
 val notices = tasks.register<Sync>("stageNotices") {
-    from(listOf(rootDir.resolve("../../../LICENSE"), rootDir.resolve("../../../NOTICE.md"), rootDir.resolve("../../../build/licenses"))) { into("licenses") }
+    from(listOf(rootDir.resolve("../../../LICENSE"), rootDir.resolve("../../../NOTICE.md"), rootDir.resolve("../../../build/licenses"))) { into("licenses"); exclude("OFL.txt") }
     from(rootDir.resolve("../profiles.json")) { into("tyn") }
     into(layout.buildDirectory.dir("generated/notices"))
 }

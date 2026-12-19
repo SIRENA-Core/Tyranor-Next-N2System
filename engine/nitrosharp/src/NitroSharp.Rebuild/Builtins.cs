@@ -246,6 +246,10 @@ internal sealed class Builtins : BuiltInFunctions
         CurrentThread.Wait(Thread.WaitOperation.Suspend(Clock.Elapsed + delay));
     }
 
+#if TYN_ANDROID
+    public override void Exit() => _ctx.ShutdownSignal.Cancel();
+#endif
+
     public override void WaitForInput()
     {
         CurrentThread.Wait(Thread.WaitOperation.UserInput(deadline: null));

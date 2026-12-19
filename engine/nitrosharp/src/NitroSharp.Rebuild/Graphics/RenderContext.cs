@@ -59,7 +59,8 @@ namespace NitroSharp.Graphics
 
             _swapchainTarget = swapchain == null ? new RenderTarget(graphicsDevice, window.Size, PixelFormat.R8_G8_B8_A8_UNorm)
                 : RenderTarget.Swapchain(graphicsDevice, swapchain.Framebuffer);
-            OffscreenTarget = new RenderTarget(graphicsDevice, _swapchainTarget.Size, _swapchainTarget.ColorTarget.Format);
+            OffscreenTarget = new RenderTarget(graphicsDevice, _swapchainTarget.Size, swapchain == null
+                ? PixelFormat.R8_G8_B8_A8_UNorm : PixelFormat.B8_G8_R8_A8_UNorm);
             OffscreenTexturePool = new ResourcePool<Texture>(CreateOffscreenTexture, initialSize: 4);
 
             TransferCommands = ResourceFactory.CreateCommandList();
@@ -263,7 +264,7 @@ namespace NitroSharp.Graphics
             var desc = TextureDescription.Texture2D(
                 size.Width, size.Height,
                 mipLevels: 1, arrayLayers: 1,
-                _swapchainTarget.ColorTarget.Format,
+                OffscreenTarget.ColorTarget.Format,
                 TextureUsage.Sampled
             );
             return ResourceFactory.CreateTexture(in desc);

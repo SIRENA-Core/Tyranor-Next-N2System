@@ -74,7 +74,11 @@ internal static unsafe class Exports
     }
 
     [UnmanagedCallersOnly(EntryPoint="n2system_status")]
-    static int Status(nint id) => 0;
+    static int Status(nint id)
+    {
+        try { return Get(id).Exiting ? 2 : 0; }
+        catch (Exception e) { return Fail(e); }
+    }
     [UnmanagedCallersOnly(EntryPoint="n2system_last_error")]
     static nint Error(nint id) => error;
 }
