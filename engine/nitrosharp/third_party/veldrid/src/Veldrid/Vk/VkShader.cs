@@ -37,7 +37,7 @@ namespace Veldrid.Vulkan
                 _shaderModule = shaderModule;
             }
 
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
         }
 
         public override string? Name

@@ -103,7 +103,7 @@ namespace Veldrid.Vulkan
                     VkMemoryRequirements2 memReqs2 = new()
                     {
                         sType = VkStructureType.VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2,
-                        pNext = &dedicatedReqs
+                        pNext = _gd.DedicatedRequirements ? &dedicatedReqs : null
                     };
                     _gd.GetImageMemoryRequirements2(_gd.Device, &memReqsInfo2, &memReqs2);
                     memoryRequirements = memReqs2.memoryRequirements;
@@ -179,7 +179,7 @@ namespace Veldrid.Vulkan
                     VkMemoryRequirements2 memReqs2 = new()
                     {
                         sType = VkStructureType.VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2,
-                        pNext = &dedicatedReqs
+                        pNext = _gd.DedicatedRequirements ? &dedicatedReqs : null
                     };
                     _gd.GetBufferMemoryRequirements2(_gd.Device, &memReqInfo2, &memReqs2);
                     bufferMemReqs = memReqs2.memoryRequirements;
@@ -219,7 +219,7 @@ namespace Veldrid.Vulkan
                 _imageLayouts = Array.Empty<VkImageLayout>();
             }
 
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
             ClearIfRenderTarget();
             TransitionIfSampled();
         }
@@ -260,7 +260,7 @@ namespace Veldrid.Vulkan
             _isSwapchainTexture = isSwapchainTexture;
             _leaveOpen = leaveOpen;
 
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
             ClearIfRenderTarget();
         }
 

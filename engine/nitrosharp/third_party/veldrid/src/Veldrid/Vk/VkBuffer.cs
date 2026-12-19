@@ -74,7 +74,7 @@ namespace Veldrid.Vulkan
                 VkMemoryRequirements2 memReqs2 = new()
                 {
                     sType = VkStructureType.VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2,
-                    pNext = &dedicatedReqs
+                    pNext = _gd.DedicatedRequirements ? &dedicatedReqs : null
                 };
                 _gd.GetBufferMemoryRequirements2(_gd.Device, &memReqInfo2, &memReqs2);
                 _bufferMemoryRequirements = memReqs2.memoryRequirements;
@@ -130,7 +130,7 @@ namespace Veldrid.Vulkan
             result = vkBindBufferMemory(gd.Device, _deviceBuffer, _memory.DeviceMemory, _memory.Offset);
             CheckResult(result);
 
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
 
             if (bd.InitialData != IntPtr.Zero)
             {

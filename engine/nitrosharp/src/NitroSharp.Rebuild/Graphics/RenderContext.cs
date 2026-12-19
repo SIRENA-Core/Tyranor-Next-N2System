@@ -413,6 +413,7 @@ namespace NitroSharp.Graphics
         {
             GraphicsDevice.WaitForIdle();
             OrthoProjection.Dispose();
+            PerspectiveViewProjection.Dispose();
             Icons.Dispose();
             TransferCommands.Dispose();
             _drawCommands.Dispose();
@@ -422,6 +423,8 @@ namespace NitroSharp.Graphics
             WhiteTexture.Dispose();
             Text.Dispose();
             Quads.Dispose();
+            QuadsUV3.Dispose();
+            CustomSampler.Dispose();
             Cubes.Dispose();
             _textureCache.Dispose();
             ResourceSetCache.Dispose();

@@ -148,8 +148,11 @@ internal sealed class Session : IDisposable
 
     public void Dispose()
     {
+        game.RenderContext.GraphicsDevice.WaitForIdle();
         game.InputContext.Dispose();
         game.Content.Dispose();
         game.RenderContext.Dispose();
+        game.GlyphRasterizer.Dispose();
+        game.AudioContext.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 }

@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <DefineConstants Condition="'$(N2_TEST_MISSING_VK)' == 'core'">$(DefineConstants);TEST_MISSING_CORE</DefineConstants>
+    <DefineConstants Condition="'$(N2_TEST_MISSING_VK)' == '1'">$(DefineConstants);TEST_MISSING_VK</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <VorticeWindowsVersion>3.5.0</VorticeWindowsVersion>
     <NoWarn Condition="'$(Configuration)' == 'Debug'">1591</NoWarn>

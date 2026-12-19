@@ -28,7 +28,7 @@ namespace Veldrid.Vulkan
             : base(description)
         {
             _gd = gd;
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
             VkResourceLayout vkLayout = Util.AssertSubtype<ResourceLayout, VkResourceLayout>(description.Layout);
 
             VkDescriptorSetLayout dsl = vkLayout.DescriptorSetLayout;

@@ -46,7 +46,7 @@ namespace Veldrid.Vulkan
             VulkanSampler sampler;
             vkCreateSampler(_gd.Device, &samplerCI, null, &sampler);
             _sampler = sampler;
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
         }
 
         public override string? Name

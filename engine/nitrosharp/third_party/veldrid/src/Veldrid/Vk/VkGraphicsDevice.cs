@@ -22,6 +22,11 @@ namespace Veldrid.Vulkan
         private string? _driverName;
         private string? _driverInfo;
         private VkDeviceMemoryManager _memoryManager;
+        internal bool DedicatedRequirements { get; private set; }
+
+        [DllImport("liblog.so", EntryPoint = "__android_log_write")]
+        private static extern int Log(int level, string tag, string message);
+
         private VkPhysicalDeviceProperties _physicalDeviceProperties;
         private VkPhysicalDeviceFeatures _physicalDeviceFeatures;
         private VkPhysicalDeviceMemoryProperties _physicalDeviceMemProperties;
@@ -152,6 +157,7 @@ namespace Veldrid.Vulkan
             _vulkanInfo = new BackendInfoVulkan(this);
 
             PostDeviceCreated();
+            Live = true;
         }
 
         private protected override void SubmitCommandsCore(CommandList cl, Fence? fence)
@@ -901,7 +907,9 @@ namespace Veldrid.Vulkan
             // first, then only aliases enabled in the device extension list.
             _getBufferMemoryRequirements2 = GetDeviceProcAddr<vkGetBufferMemoryRequirements2_t>("vkGetBufferMemoryRequirements2");
             _getImageMemoryRequirements2 = GetDeviceProcAddr<vkGetImageMemoryRequirements2_t>("vkGetImageMemoryRequirements2");
-            if (hasDedicatedAllocation && hasMemReqs2)
+            bool core = _getBufferMemoryRequirements2 != null && _getImageMemoryRequirements2 != null;
+            DedicatedRequirements = core || hasDedicatedAllocation;
+            if (hasMemReqs2)
             {
                 _getBufferMemoryRequirements2 ??= GetDeviceProcAddr<vkGetBufferMemoryRequirements2_t>("vkGetBufferMemoryRequirements2KHR");
                 _getImageMemoryRequirements2 ??= GetDeviceProcAddr<vkGetImageMemoryRequirements2_t>("vkGetImageMemoryRequirements2KHR");
@@ -912,6 +920,7 @@ namespace Veldrid.Vulkan
                 vkDestroyInstance(_instance, null);
                 throw new VeldridException("Vulkan memory requirements2 unavailable (core and KHR)");
             }
+            Log(4, "TYN-N2", core ? "Vulkan requirements2: core" : "Vulkan requirements2: KHR");
             if (_getPhysicalDeviceProperties2 != null && hasDriverProperties)
             {
                 VkPhysicalDeviceDriverProperties driverProps = new()
@@ -967,12 +976,19 @@ namespace Veldrid.Vulkan
         // trying the enabled KHR alias.
         private T? GetDeviceProcAddr<T>(string name) where T : Delegate
         {
+#if TEST_MISSING_VK
+            return null;
+#else
+#if TEST_MISSING_CORE
+            if (!name.EndsWith("KHR", StringComparison.Ordinal)) return null;
+#endif
             IntPtr funcPtr = GetDeviceProcAddr(name);
             if (funcPtr != IntPtr.Zero)
             {
                 return Marshal.GetDelegateForFunctionPointer<T>(funcPtr);
             }
             return null;
+#endif
         }
 
         private void GetQueueFamilyIndices(VkSurfaceKHR surface)
@@ -1109,7 +1125,22 @@ namespace Veldrid.Vulkan
             }
         }
 
+        internal object Lifetime { get; } = new();
+        internal bool Live { get; private set; }
+
         protected override void Dispose(bool disposing)
+        {
+            // Finalization also runs for partially constructed devices (e.g. missing
+            // requirements2). Only a completed device owns the resources below.
+            lock (Lifetime)
+            {
+                if (!Live) return;
+                Live = false;
+                DisposeDevice(disposing);
+            }
+        }
+
+        private void DisposeDevice(bool disposing)
         {
             base.Dispose(disposing);
 

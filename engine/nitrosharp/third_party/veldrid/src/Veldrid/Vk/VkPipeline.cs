@@ -35,7 +35,7 @@ namespace Veldrid.Vulkan
         {
             _gd = gd;
             IsComputePipeline = false;
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
 
             VkGraphicsPipelineCreateInfo pipelineCI = new()
             {
@@ -411,7 +411,7 @@ namespace Veldrid.Vulkan
         {
             _gd = gd;
             IsComputePipeline = true;
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
 
             // Pipeline Layout
             ResourceLayout[] resourceLayouts = description.ResourceLayouts;

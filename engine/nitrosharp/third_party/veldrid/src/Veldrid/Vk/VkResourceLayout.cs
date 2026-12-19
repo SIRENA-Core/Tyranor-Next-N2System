@@ -97,7 +97,7 @@ namespace Veldrid.Vulkan
             CheckResult(result);
             _dsl = dsl;
 
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
         }
 
         public override string? Name

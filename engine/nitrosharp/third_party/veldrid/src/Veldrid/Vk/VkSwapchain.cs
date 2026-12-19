@@ -79,7 +79,7 @@ namespace Veldrid.Vulkan
             vkGetDeviceQueue(_gd.Device, _presentQueueIndex, 0, &presentQueue);
             _presentQueue = presentQueue;
 
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
             PresentLock = new object();
 
             _framebuffer = new VkSwapchainFramebuffer(gd, this, _surface, description);

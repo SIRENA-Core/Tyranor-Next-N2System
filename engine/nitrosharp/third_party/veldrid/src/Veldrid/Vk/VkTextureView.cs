@@ -78,7 +78,7 @@ namespace Veldrid.Vulkan
             VkImageView imageView;
             vkCreateImageView(_gd.Device, &imageViewCI, null, &imageView);
             _imageView = imageView;
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
         }
 
         public override string? Name

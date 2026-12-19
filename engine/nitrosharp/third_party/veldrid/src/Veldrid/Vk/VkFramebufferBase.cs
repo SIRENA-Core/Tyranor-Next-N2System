@@ -5,17 +5,17 @@ namespace Veldrid.Vulkan
 {
     internal abstract class VkFramebufferBase : Framebuffer, IResourceRefCountTarget
     {
-        public VkFramebufferBase(
+        public VkFramebufferBase(VkGraphicsDevice gd,
             FramebufferAttachmentDescription? depthTexture,
             ReadOnlySpan<FramebufferAttachmentDescription> colorTextures)
             : base(depthTexture, colorTextures)
         {
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
         }
 
-        public VkFramebufferBase()
+        public VkFramebufferBase(VkGraphicsDevice gd)
         {
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
         }
 
         public ResourceRefCount RefCount { get; }

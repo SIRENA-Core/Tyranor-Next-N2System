@@ -1189,7 +1189,7 @@ namespace Veldrid.OpenGL
                 thread.Terminate();
             }
 
-            _selfHandle.Free();
+            if (_selfHandle.IsAllocated) _selfHandle.Free();
         }
 
         public override bool GetOpenGLInfo(out BackendInfoOpenGL info)

@@ -27,7 +27,7 @@ namespace Veldrid.Vulkan
             VulkanUtil.CheckResult(result);
             _fence = fence;
 
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
         }
 
         public override void Reset()

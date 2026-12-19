@@ -29,7 +29,7 @@ namespace Veldrid.Vulkan
         public override VkExtent2D RenderableExtent => new() { width = Width, height = Height };
 
         public VkFramebuffer(VkGraphicsDevice gd, in FramebufferDescription description, bool isPresented)
-            : base(description.DepthTarget, description.ColorTargets)
+            : base(gd, description.DepthTarget, description.ColorTargets)
         {
             _gd = gd;
 

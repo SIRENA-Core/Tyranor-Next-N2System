@@ -90,7 +90,7 @@ namespace Veldrid.Vulkan
 
             _cb = GetNextCommandBuffer();
             _stagingBufferName = $"Staging Buffer (CommandList)";
-            RefCount = new ResourceRefCount(this);
+            RefCount = new ResourceRefCount(this, gd);
         }
 
         private VkCommandBuffer GetNextCommandBuffer()

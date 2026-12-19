@@ -14,6 +14,7 @@ namespace Veldrid.Vulkan
     internal sealed class ResourceRefCount
     {
         private readonly IResourceRefCountTarget _target;
+        private readonly VkGraphicsDevice _owner;
 
         /// <summary>Combined ref count and closed/disposed flags (so we can atomically modify them).</summary>
         private volatile int _state;
@@ -21,9 +22,10 @@ namespace Veldrid.Vulkan
         public bool IsClosed => (_state & StateBits.Closed) == StateBits.Closed;
         public bool IsDisposed => (_state & StateBits.Disposed) == StateBits.Disposed;
 
-        public ResourceRefCount(IResourceRefCountTarget target)
+        public ResourceRefCount(IResourceRefCountTarget target, VkGraphicsDevice owner)
         {
             _target = target;
+            _owner = owner;
             _state = StateBits.RefCountOne; // Ref count 1 and not closed or disposed.
         }
 
@@ -188,7 +190,11 @@ namespace Veldrid.Vulkan
 
         ~ResourceRefCount()
         {
-            DecrementDispose();
+            // A late child finalizer must not dispatch through a destroyed VkDevice.
+            lock (_owner.Lifetime)
+            {
+                if (_owner.Live) DecrementDispose();
+            }
         }
 
         /// <summary>Bitmasks for the <see cref="_state"/> field.</summary>

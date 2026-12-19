@@ -38,7 +38,7 @@ namespace Veldrid.Vulkan
             VkSwapchain swapchain,
             VkSurfaceKHR surface,
             in SwapchainDescription description)
-            : base()
+            : base(gd)
         {
             swapchain.RefCount.Increment();
 
