@@ -30,10 +30,10 @@ pixels = (b"\0" + b"\xff" * 1440) * 24 + (b"\0" + row) * 216
 chapter main
 {
     CreateColor("sky", 500, center, middle, 1280, 720, "BLUE");
-    CreateSprite("chart", 1000, center, middle, "cg/bars.png");
+    CreateTexture("chart", 1000, center, middle, "cg/bars.png");
     WaitKey();
     CreateColor("next", 1500, center, middle, 1280, 720, "RED");
-    CreateSprite("chart2", 2000, center, middle, "cg/bars.png");
+    CreateTexture("chart2", 2000, center, middle, "cg/bars.png");
     WaitKey();
     CreateColor("end", 2500, center, middle, 1280, 720, "WHITE");
     WaitKey();
