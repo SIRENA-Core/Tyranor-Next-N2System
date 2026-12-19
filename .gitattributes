@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.patch -text -whitespace
+engine/n2system/fonts/OFL.txt -text -whitespace
+*.ttf binary
+*.jar binary
+LICENSE -text
+NOTICE -text
