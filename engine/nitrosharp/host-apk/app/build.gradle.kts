@@ -1,5 +1,10 @@
 plugins { id("com.android.application") }
 
+dependencies {
+    implementation("com.google.code.gson:gson:2.11.0")
+    testImplementation("junit:junit:4.13.2")
+}
+
 val libs = rootDir.resolve("../../../build/jni")
 val notices = tasks.register<Sync>("stageNotices") {
     from(listOf(rootDir.resolve("../../../LICENSE"), rootDir.resolve("../../../NOTICE.md"), rootDir.resolve("../../../build/licenses"))) { into("licenses"); exclude("OFL.txt") }

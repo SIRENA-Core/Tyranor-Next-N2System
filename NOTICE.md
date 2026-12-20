@@ -11,6 +11,8 @@ is implemented against NitroSharp directly.
 
 ## Android dependencies
 
+- Google Gson 2.11.0 (Apache License 2.0; see assets/licenses/Apache-2.0.txt).
+
 - Veldrid d07d54f013203b1d9eb5b0af951e30c20c5d970a (Eric Mellino and contributors,
   MIT; see third_party/veldrid/LICENSE). Android builds compile the included source
   with optional core/KHR command lookup; the upstream desktop build uses its local NuGet.

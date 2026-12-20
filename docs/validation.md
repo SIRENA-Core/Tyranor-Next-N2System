@@ -12,6 +12,12 @@
   - `LexerTests.ValidIdentifier(text: "bg165_03_3_O-FRONT見上げ_a")`
 - 在 Linux SDK 环境执行 `python3 tools/nitrosharp/test-upstream.py`。CI 按完整用例名比对这两个已知失败，不跳过执行；若上游修复，删除对应例外。
 
+### 启动设置（本地测试，无设备）
+
+- Android 构建入口执行 `testDebugUnitTest`。6 项 JVM 测试覆盖协议键、缺失/非法输入、长度、字段类型、四档帧率和默认 → 自定义 → 默认的行为。以 2340×1080 容器、1280×720 游戏为例，拉伸使视图从 1920×1080 变为 2340×1080；绘制耗时 5 ms 时，从 60 改为 30 的调度延时从 11 变为 28 ms；互换手柄后 A/B 键码由 40/41 变为 41/40。
+- 运行 `python3 tools/nitrosharp/make-fixture.py`，再执行 `dotnet run --project tools/nitrosharp/host-tests -c Release -- build/nitro-smoke ch-noah`。使用宿主的真实选择函数、模拟设备工厂，验证 Vulkan 与 GLES 两种优先顺序、首选失败回退和两者失败报错；对生成目录执行实际 profile 选择和启动脚本存在性检查。
+- 以上验证的是生产代码的计算、映射和选择逻辑，不是 Android 帧率实测或 GPU 初始化。以下 MuMu 记录早于设置接入，不代表新设置已完成设备联调。
+
 ### Android 15 · MuMu 0（非真机）
 
 运行 `python tools/nitrosharp/make-fixture.py` 生成独立的合成目录，使用标准 v1 显式 Intent 启动 debug APK。夹具含空 NPA/AFS、解出的 NSS 和本地 PNG；未覆盖非空封包解码、真实作品或 TYN 扫描。

@@ -13,7 +13,7 @@ import java.util.ArrayDeque;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 public final class N2SystemActivity extends Activity implements SurfaceHolder.Callback {
-    private static native long create(byte[] root, byte[] writable);
+    private static native long create(byte[] root, byte[] writable, boolean preferGles);
     private static native int size(long id);
     private static native int render(long id, Surface surface, double delta);
     private static native int pauseEngine(long id, boolean paused);
@@ -33,6 +33,7 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
     private FrameLayout container;
     private int width, height;
     private boolean touching;
+    private volatile LaunchSettings settings; // published to the engine thread as one immutable snapshot
 
     // Engine state and input queue are confined to the creating thread.
     private final ArrayDeque<Runnable> events = new ArrayDeque<>();
@@ -45,14 +46,29 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
         super.onCreate(state);
         container = new FrameLayout(this);
         setContentView(container);
+        settings = LaunchSettings.parse(getIntent().getStringExtra(LaunchSettings.EXTRA));
+        Log.i("TYN-N2", "Settings: " + settings);
         open(getIntent().getStringExtra("root"));
     }
 
     @Override protected void onNewIntent(Intent next) {
         super.onNewIntent(next);
-        if (getIntent().getStringExtra("root").equals(next.getStringExtra("root"))) return;
+        LaunchSettings updated = LaunchSettings.parse(next.getStringExtra(LaunchSettings.EXTRA));
+        boolean sameGame = getIntent().getStringExtra("root").equals(next.getStringExtra("root"));
         setIntent(next);
-        recreate();
+        if (!sameGame || settings.preferGles != updated.preferGles) {
+            // Device creation runs once per session; onDestroy queues disposal before open.
+            recreate();
+            return;
+        }
+        if (settings.swapConfirmCancel != updated.swapConfirmCancel) {
+            // A held button must not leave its old mapping pressed.
+            send(2, 40, 0, 0);
+            send(2, 41, 0, 0);
+        }
+        settings = updated;
+        Log.i("TYN-N2", "Settings: " + settings);
+        if (view != null) fit();
     }
 
     private void open(String path) {
@@ -61,7 +77,7 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
             try {
                 clearScriptCache(work);
                 System.loadLibrary("tyn_n2");
-                handle = create((path + "\0").getBytes(UTF_8), (work + "\0").getBytes(UTF_8));
+                handle = create((path + "\0").getBytes(UTF_8), (work + "\0").getBytes(UTF_8), settings.preferGles);
                 if (handle == 0) { failed(); return; }
                 int dimensions = size(handle);
                 if (dimensions == 0) { failed(); return; }
@@ -104,9 +120,9 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
     }
 
     private void fit() {
-        double scale = Math.min((double) container.getWidth() / width, (double) container.getHeight() / height);
-        if (scale > 0) view.setLayoutParams(new FrameLayout.LayoutParams(
-                (int) Math.round(width * scale), (int) Math.round(height * scale), Gravity.CENTER));
+        if (container.getWidth() <= 0 || container.getHeight() <= 0) return;
+        int[] size = settings.viewport(container.getWidth(), container.getHeight(), width, height);
+        view.setLayoutParams(new FrameLayout.LayoutParams(size[0], size[1], Gravity.CENTER));
     }
 
     @Override public void onWindowFocusChanged(boolean focus) {
@@ -176,7 +192,7 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
         int status = render(handle, surface, delta);
         if (status < 0) { failed(); return; }
         if (status == 2) { stop(null); return; }
-        engine.postDelayed(frame, Math.max(1, 16 - (System.nanoTime() - now) / 1000000));
+        engine.postDelayed(frame, settings.delayMillis(System.nanoTime() - now));
     }
 
     private void failed() { stop(new String(error(handle), UTF_8)); }
@@ -219,11 +235,11 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int code;
         switch (event.getKeyCode()) {
-            case KeyEvent.KEYCODE_BUTTON_A:
+            case KeyEvent.KEYCODE_BUTTON_A: code = settings.gamepadKey(true); break;
+            case KeyEvent.KEYCODE_BUTTON_B: code = settings.gamepadKey(false); break;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER: code = 40; break;
             case KeyEvent.KEYCODE_BACK:
-            case KeyEvent.KEYCODE_BUTTON_B:
             case KeyEvent.KEYCODE_ESCAPE: code = 41; break;
             case KeyEvent.KEYCODE_DPAD_RIGHT: code = 79; break;
             case KeyEvent.KEYCODE_DPAD_LEFT: code = 80; break;

@@ -10,13 +10,20 @@ libraries = {"libtyn_n2.so"} | {
 }
 for name in ("debug/app-debug.apk", "release/app-release-unsigned.apk"):
     with ZipFile(base / name) as apk:
-        if apk.read("assets/tyn/profiles.json") != (root / "engine/nitrosharp/profiles.json").read_bytes():
+        profiles = apk.read("assets/tyn/profiles.json")
+        if profiles != (root / "engine/nitrosharp/profiles.json").read_bytes():
             raise SystemExit("Profile manifest mismatch")
         files = {f for f in apk.namelist() if f.startswith("lib/") and f.endswith(".so")}
         if files != {"lib/arm64-v8a/" + lib for lib in libraries}:
             raise SystemExit(f"{name}: unexpected native payload: {files}")
         for entry in files:
             elf = apk.read(entry)
+            # NativeAOT embeds this resource verbatim. An APK-only repack with
+            # stale native libraries would scan a game but fail to launch it.
+            if entry.endswith("/libn2system.so") and profiles not in elf:
+                raise SystemExit(f"{name}: rebuild NativeAOT with the same profile manifest")
+            if entry.endswith(("/libn2system.so", "/libtyn_n2.so")) and b"n2system_create_with_renderer\0" not in elf:
+                raise SystemExit(f"{name}: stale renderer bridge in {entry}")
             if elf[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<HH", elf, 16) != (3, 183):
                 raise SystemExit(f"Not AArch64 ELF64 shared object: {entry}")
             offset = struct.unpack_from("<Q", elf, 32)[0]
@@ -28,7 +35,7 @@ for name in ("debug/app-debug.apk", "release/app-release-unsigned.apk"):
         for notice in ("LICENSE", "NOTICE.md"):
             if apk.read("assets/licenses/" + notice) != (root / notice).read_bytes():
                 raise SystemExit("License mismatch: " + notice)
-        for license_file in ("FFmpeg-LGPL.txt", "OpenAL-Soft.txt", "FreeType.txt", "LICENSE.TXT", "THIRDPARTY.md", "Veldrid.txt", "fonts/LICENSE"):
+        for license_file in ("Apache-2.0.txt", "FFmpeg-LGPL.txt", "OpenAL-Soft.txt", "FreeType.txt", "LICENSE.TXT", "THIRDPARTY.md", "Veldrid.txt", "fonts/LICENSE"):
             if not apk.read("assets/licenses/" + license_file):
                 raise SystemExit("Missing license: " + license_file)
         print(name, "OK: five arm64-v8a libraries, 16 KiB LOAD alignment, notices")

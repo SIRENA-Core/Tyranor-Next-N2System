@@ -7,5 +7,6 @@
 - 识别规则用 `detect.allOf` 与可选的 `detect.noneOf`，条目按精确大小写匹配；`tools/nitrosharp/test-profiles.py` 校验格式与不同 profile 之间的歧义。
 - 存档优先写入 `savedata/N2System/ch-noah/`，不可写时回退宿主私有目录；线性 WaitKey 进度覆盖时保留一代 `.bak`。移除旧的自定义配置读取路径。
 - 新增 Android 11+ ARM64 外置宿主，接入标准启动协议 v1（包名、Action、extras 与校验规则不变）。
+- 启动时从 `SETTINGS_JSON` 读取画面拉伸、目标帧率、手柄 A/B 互换与渲染后端偏好，缺省保持旧行为，详见[启动协议](docs/launch-protocol.md)。
 - 新增 NativeAOT 构建、JNI 帧显示、横屏沉浸模式、触摸、返回键和手柄按键映射、后台暂停及恢复。
 - Vulkan 内存需求查询按核心、KHR 顺序查找，均不可用时转 OpenGL ES 3。提供启动协议测试、引擎单测、归档冒烟及 APK 构建检查。设备结论见 docs/validation.md。

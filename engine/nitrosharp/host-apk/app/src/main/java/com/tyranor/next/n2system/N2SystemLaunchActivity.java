@@ -34,7 +34,9 @@ public final class N2SystemLaunchActivity extends Activity {
             }
             File root = LaunchRequest.resolve(raw);
             if (!root.isDirectory() || !root.canRead()) throw new IOException("Cannot read game directory");
-            startActivity(new Intent(this, N2SystemActivity.class).putExtra("root", root.getPath()));
+            String settings = LaunchSettings.bounded(extras.get(LaunchSettings.EXTRA));
+            startActivity(new Intent(this, N2SystemActivity.class)
+                    .putExtra("root", root.getPath()).putExtra(LaunchSettings.EXTRA, settings));
         } catch (IOException | RuntimeException ex) {
             Toast.makeText(this, ex.getMessage(), Toast.LENGTH_LONG).show();
         }

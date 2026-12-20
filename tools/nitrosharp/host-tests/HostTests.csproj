@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Engine>../../../engine/nitrosharp</Engine>
+    <RestoreAdditionalProjectSources>$(MSBuildProjectDirectory)/$(Engine)/packages</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Engine)/host-build/RendererPolicy.cs" />
+    <Compile Include="$(Engine)/host-build/Profiles.cs" />
+    <ProjectReference Include="$(Engine)/src/NitroSharp.Rebuild/NitroSharp.Rebuild.csproj" />
+    <EmbeddedResource Include="$(Engine)/profiles.json" LogicalName="profiles.json" />
+  </ItemGroup>
+</Project>

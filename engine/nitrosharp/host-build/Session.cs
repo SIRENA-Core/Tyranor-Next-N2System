@@ -16,7 +16,7 @@ internal sealed class Session : IDisposable
     public int Width => (int)window.Size.Width;
     public int Height => (int)window.Size.Height;
 
-    public Session(string root, string work)
+    public Session(string root, string work, bool preferGles)
     {
         this.root = root;
         this.work = work;
@@ -31,17 +31,8 @@ internal sealed class Session : IDisposable
         window = new Window(profile);
         Pixels = GC.AllocateArray<byte>(checked(Width * Height * 4), pinned: true);
         var options = new GraphicsDeviceOptions(false, null, false) { PreferStandardClipSpaceYDirection = true };
-        GraphicsDevice device;
-        try { device = GraphicsDevice.CreateVulkan(options); }
-        catch (Exception vk)
-        {
-            Log("Vulkan unavailable: " + vk.Message);
-            try { device = Egl.Create(options, window); }
-            catch (Exception gl)
-            {
-                throw new Exception($"No renderer: Vulkan: {vk.Message}; GLES 3: {gl.Message}");
-            }
-        }
+        GraphicsDevice device = RendererPolicy.Create(preferGles,
+            () => GraphicsDevice.CreateVulkan(options), () => Egl.Create(options, window), Log);
         Log($"{profile.Name} backend={device.BackendType}");
         try { game = GameContext.Create(window, new Config(), profile, device, work).GetAwaiter().GetResult(); }
         catch { device.Dispose(); throw; }

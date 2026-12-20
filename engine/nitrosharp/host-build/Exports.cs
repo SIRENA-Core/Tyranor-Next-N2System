@@ -17,11 +17,18 @@ internal static unsafe class Exports
 
     [UnmanagedCallersOnly(EntryPoint="n2system_create")]
     static int Create(nint root, nint work, int width, int height, nint* result)
+        => Open(root, work, false, result);
+
+    [UnmanagedCallersOnly(EntryPoint="n2system_create_with_renderer")]
+    static int CreateWithRenderer(nint root, nint work, int preferGles, nint* result)
+        => Open(root, work, preferGles == 1, result);
+
+    static int Open(nint root, nint work, bool preferGles, nint* result)
     {
         try
         {
             logger ??= Game.InitLogManager();
-            var session = new Session(Marshal.PtrToStringUTF8(root)!, Marshal.PtrToStringUTF8(work)!);
+            var session = new Session(Marshal.PtrToStringUTF8(root)!, Marshal.PtrToStringUTF8(work)!, preferGles);
             *result = GCHandle.ToIntPtr(GCHandle.Alloc(session));
             return 0;
         }

@@ -6,6 +6,7 @@ typedef struct {
 } n2system_frame_info;
 int n2system_abi_version(void);
 int n2system_create(const char *, const char *, int, int, void **);
+int n2system_create_with_renderer(const char *, const char *, int prefer_gles, void **);
 void n2system_destroy(void *);
 int n2system_event(void *, int, int, float, float);
 int n2system_pause(void *, int);

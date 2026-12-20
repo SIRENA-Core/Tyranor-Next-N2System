@@ -13,5 +13,5 @@ if (!$ApkOnly) {
 }
 javac -encoding UTF-8 -d build/tests engine/nitrosharp/host-apk/app/src/main/java/com/tyranor/next/n2system/LaunchRequest.java engine/nitrosharp/host-apk/tests/LaunchRequestTest.java
 java -cp build/tests com.tyranor.next.n2system.LaunchRequestTest
-.\gradlew.bat -p engine/nitrosharp/host-apk assembleDebug assembleRelease --no-daemon
+.\gradlew.bat -p engine/nitrosharp/host-apk testDebugUnitTest assembleDebug assembleRelease --no-daemon
 python tools/nitrosharp/check-apk.py

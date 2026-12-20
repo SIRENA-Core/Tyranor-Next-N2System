@@ -35,11 +35,13 @@ jobs:
         run: |
           python3 tools/nitrosharp/test-profiles.py
           python3 tools/nitrosharp/test-upstream.py
+          python3 tools/nitrosharp/make-fixture.py
+          dotnet run --project tools/nitrosharp/host-tests -c Release -- build/nitro-smoke ch-noah
       - name: Build NitroSharp and JNI
         run: bash tools/nitrosharp/build-native.sh
       - name: APK
         run: |
-          bash gradlew -p engine/nitrosharp/host-apk assembleDebug assembleRelease --no-daemon
+          bash gradlew -p engine/nitrosharp/host-apk testDebugUnitTest assembleDebug assembleRelease --no-daemon
           python3 tools/nitrosharp/check-apk.py
       - uses: actions/upload-artifact@v4
         with:

@@ -9,14 +9,14 @@
 
 // Only the engine thread calls this bridge. Android paths arrive as UTF-8,
 // not JNI modified UTF-8 (which splits supplementary characters).
-JNIEXPORT jlong JNICALL JNI(create)(JNIEnv *env, jclass cls, jbyteArray dir, jbyteArray data) {
+JNIEXPORT jlong JNICALL JNI(create)(JNIEnv *env, jclass cls, jbyteArray dir, jbyteArray data, jboolean prefer_gles) {
     if (n2system_abi_version() != 1) return 0;
     jbyte *root = (*env)->GetByteArrayElements(env, dir, NULL);
     if (!root) return 0;
     jbyte *work = (*env)->GetByteArrayElements(env, data, NULL);
     void *handle = NULL;
     if (work) {
-        int rc = n2system_create((char *)root, (char *)work, 0, 0, &handle);
+        int rc = n2system_create_with_renderer((char *)root, (char *)work, prefer_gles, &handle);
         (*env)->ReleaseByteArrayElements(env, data, work, JNI_ABORT);
         if (rc) handle = NULL;
     }
