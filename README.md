@@ -50,3 +50,6 @@ python tools/nitrosharp/test-profiles.py
 ```
 
 上游 Linux 单测基线与限制见 [验证范围](docs/validation.md)。产物在 `engine/nitrosharp/host-apk/app/build/outputs/apk/` 下：debug 包可供测试，release 包未签名。仓库不含游戏、汉化或正式签名。许可见 [LICENSE](LICENSE) 和 [NOTICE.md](NOTICE.md)。
+## 许可证
+
+本项目基于 **GNU General Public License v3.0 或更新版本** 发布（GPL-3.0-or-later），详见 [LICENSE](LICENSE)。
