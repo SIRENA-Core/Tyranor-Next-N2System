@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="touch_hint_ok">确定</string>
+    <string name="touch_hint_back">返回</string>
+    <string name="touch_hint_save">存档</string>
+    <string name="touch_page_main">常用</string>
+    <string name="touch_page_nav">方向</string>
+    <string name="touch_settings">设置</string>
+    <string name="touch_set_title">屏幕按键</string>
+    <string name="touch_set_opacity">透明度</string>
+    <string name="touch_set_size">大小</string>
+    <string name="touch_set_expand">展开方向</string>
+    <string name="touch_set_horizontal">横向</string>
+    <string name="touch_set_vertical">竖向</string>
+    <string name="touch_set_hints">显示按键功能提示</string>
+    <string name="touch_set_fade">空闲时淡出</string>
+    <string name="touch_set_fold">自动收起</string>
+    <string name="touch_set_debug">调试信息（实测数值）</string>
+    <string name="touch_set_reset">重置位置</string>
+    <string name="touch_set_done">完成</string>
+    <string name="touch_debug_waiting">尚未测得画面</string>
+</resources>

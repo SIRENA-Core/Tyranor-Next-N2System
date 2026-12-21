@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="touch_hint_ok">決定</string>
+    <string name="touch_hint_back">戻る</string>
+    <string name="touch_hint_save">セーブ</string>
+    <string name="touch_page_main">基本</string>
+    <string name="touch_page_nav">移動</string>
+    <string name="touch_settings">設定</string>
+    <string name="touch_set_title">画面キー</string>
+    <string name="touch_set_opacity">透明度</string>
+    <string name="touch_set_size">大きさ</string>
+    <string name="touch_set_expand">展開方向</string>
+    <string name="touch_set_horizontal">横</string>
+    <string name="touch_set_vertical">縦</string>
+    <string name="touch_set_hints">キーの機能を表示</string>
+    <string name="touch_set_fade">未操作で薄くする</string>
+    <string name="touch_set_fold">自動で閉じる</string>
+    <string name="touch_set_debug">デバッグ表示（実測値）</string>
+    <string name="touch_set_reset">位置をリセット</string>
+    <string name="touch_set_done">完了</string>
+    <string name="touch_debug_waiting">まだ画面を計測していません</string>
+</resources>

@@ -31,14 +31,21 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
     }
     private SurfaceView view;
     private FrameLayout container;
+    private TouchControls controls;
     private int width, height;
     private boolean touching;
     private volatile LaunchSettings settings; // published to the engine thread as one immutable snapshot
 
+    // Measured on the engine thread, read by the debug readout on the UI thread. Only real numbers:
+    // frames actually presented, the time render() took, and the real view and frame sizes.
+    private volatile String timing;
+    private long measuredSince, measuredFrames, measuredNanos;
+
     // Engine state and input queue are confined to the creating thread.
     private final ArrayDeque<Runnable> events = new ArrayDeque<>();
     private Surface surface;
-    private boolean resumed, running, stopped;
+    private boolean resumed, stopped;
+    private volatile boolean running;
     private long handle, previous;
     private final Runnable frame = this::draw;
 
@@ -117,6 +124,30 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
         container.addView(view);
         container.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> fit());
         fit();
+        // Added after the SurfaceView, so only the overlay's own views take its touches; the rest of the
+        // screen still reaches the game. It presses keys through the same queue as real input.
+        controls = TouchControls.attach(this, container, new TouchControls.Sink() {
+            @Override public void tap(int code) {
+                // Down now, up a few ticks later: the engine samples once per frame, so a press that ends in
+                // the same tick would be missed. send() drops both when the game is not running.
+                send(1, code, 0, 0);
+                engine.postDelayed(() -> send(2, code, 0, 0), 80);
+            }
+
+            @Override public void releaseAll() {
+                for (int code : TouchKeys.CODES) send(2, code, 0, 0);
+            }
+        }, this::debugSnapshot);
+    }
+
+    /** The debug readout's content: facts this host measures, never a placeholder. */
+    private String debugSnapshot() {
+        String text = timing;
+        if (text == null) return null;
+        int[] size = view == null ? null : new int[] {view.getWidth(), view.getHeight()};
+        return text + "\nview " + (size == null ? "-" : size[0] + "x" + size[1]) + " of "
+                + container.getWidth() + "x" + container.getHeight()
+                + "\n" + settings + (running ? " \u00b7 running" : " \u00b7 paused");
     }
 
     private void fit() {
@@ -133,6 +164,8 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
                 control.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 control.hide(WindowInsets.Type.systemBars());
             }
+            // The insets settle a moment after focus; re-place the overlay then.
+            if (controls != null) controls.refresh();
         }
     }
 
@@ -150,9 +183,11 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
     }
     @Override protected void onPause() {
         touching = false;
+        if (controls != null) controls.release();
         engine.post(() -> { resumed = false; sync(); });
         super.onPause();
     }
+
     @Override protected void onDestroy() {
         engine.post(() -> {
             stopped = true;
@@ -173,10 +208,14 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
             events.clear();
             input(handle, 5, 1, 0, 0);
             for (int code : KEYS) input(handle, 2, code, 0, 0);
+            for (int code : TouchKeys.CODES) input(handle, 2, code, 0, 0);
         }
         if (pauseEngine(handle, !play) != 0) { failed(); return; }
         if (play) {
             previous = 0;
+            measuredSince = System.nanoTime();
+            measuredFrames = 0;
+            measuredNanos = 0;
             engine.post(frame);
         }
     }
@@ -191,6 +230,18 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
         previous = now;
         int status = render(handle, surface, delta);
         if (status < 0) { failed(); return; }
+        // Publish measured timing for the debug readout, at most a few times a second.
+        measuredNanos += System.nanoTime() - now;
+        if (++measuredFrames >= 30) {
+            long span = System.nanoTime() - measuredSince;
+            if (span > 0) {
+                timing = String.format(java.util.Locale.ROOT, "%.1f fps \u00b7 %.1f ms tick \u00b7 %d queued",
+                        measuredFrames * 1e9 / span, measuredNanos / 1e6 / measuredFrames, events.size());
+            }
+            measuredSince = System.nanoTime();
+            measuredFrames = 0;
+            measuredNanos = 0;
+        }
         if (status == 2) { stop(null); return; }
         engine.postDelayed(frame, settings.delayMillis(System.nanoTime() - now));
     }
