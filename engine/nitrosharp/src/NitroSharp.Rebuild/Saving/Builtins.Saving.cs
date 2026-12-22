@@ -26,7 +26,13 @@ internal sealed partial class Builtins
     // Slot files are reachable through #SYSTEM_save_path at any time; nothing to mount.
     public override bool MountSaveData(uint slot) => _ctx.Saves.Exists(slot);
 
-    public override void SaveGame(uint slot) => _ctx.Saves.RequestSave(slot);
+    // Saving happens between frames, on a consistent world. The calling script waits for it: its
+    // next lines read the slot back (the thumbnail of the slot just saved).
+    public override void SaveGame(uint slot)
+    {
+        _ctx.Saves.RequestSave(slot);
+        CurrentThread.Wait(Thread.WaitOperation.Suspend(Clock.Elapsed));
+    }
 
     public override void LoadGame(uint slot) => _ctx.Saves.RequestLoad(slot);
 
