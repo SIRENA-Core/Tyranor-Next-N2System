@@ -351,7 +351,7 @@ namespace NitroSharp.Media
 
         public void Start()
         {
-            if (_started) { return; }
+            if (_started || _cts.IsCancellationRequested) { return; }
             _started = true;
             _unpauseSignal.Set();
             var tasks = new List<Task>(5);
@@ -388,6 +388,14 @@ namespace NitroSharp.Media
         public void SetLoopRegion(LoopRegion loopRegion)
         {
             _loopRegion = loopRegion;
+        }
+
+        public void Stop()
+        {
+            _cts.Cancel();
+            _resumeReading.Set();
+            _audioSource?.Stop();
+            _videoEnded = true;
         }
 
         public void Pause()

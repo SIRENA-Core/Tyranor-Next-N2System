@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using NitroSharp.Input;
+using NitroSharp.Graphics;
+using NitroSharp.Media;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.VM;
 
@@ -22,6 +24,8 @@ internal sealed class Thread : Entity, IVmThread
     }
 
     internal bool Waiting => _waitOperation?.Condition == WaitCondition.UserInput;
+    internal WaitOperation? PendingWait => _waitOperation;
+    internal bool HasWaitExpiredFor(GameContext ctx) => HasWaitExpired(ctx);
     public bool IsMain { get; }
     public bool IsRunning => _isRunning;
     public bool IsPaused => _isPaused;
@@ -97,8 +101,12 @@ internal sealed class Thread : Entity, IVmThread
                 Condition: WaitCondition.MoveCompleted or WaitCondition.FadeCompleted or WaitCondition.ZoomCompleted or WaitCondition.RotateCompleted,
                 EntityQuery: { } query
             } => hasAnimationCompleted(query, waitOperation.Condition),
+            { Condition: WaitCondition.MediaCompleted, EntityQuery: { } mediaQuery }
+                => isMediaCompleted(mediaQuery),
             _ => false
         };
+
+        bool isMediaCompleted(in EntityQuery query) => IsMediaIdle(World, query);
 
         bool hasAnimationCompleted(in EntityQuery query, WaitCondition condition)
         {
@@ -120,6 +128,24 @@ internal sealed class Thread : Entity, IVmThread
         }
     }
 
+    /// <summary>
+    /// True when no matching entity is still playing. A query that matches
+    /// nothing counts as finished so a missing or already destroyed sound can
+    /// never park the script thread.
+    /// </summary>
+    internal static bool IsMediaIdle(World world, in EntityQuery query)
+    {
+        foreach (Entity entity in world.Query(query))
+        {
+            if (entity is IMediaEntity media && media.IsMediaPlaying)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     internal enum WaitCondition
     {
         Timeout,
@@ -131,12 +157,15 @@ internal sealed class Thread : Entity, IVmThread
         BezierMoveCompleted,
         TransitionCompleted,
         EntityIdle,
+        MediaCompleted,
     }
 
     internal record struct WaitOperation(WaitCondition Condition, EntityQuery? EntityQuery, TimeSpan? Deadline)
     {
         public static WaitOperation Suspend(TimeSpan deadline) => new(WaitCondition.Timeout, null, deadline);
         public static WaitOperation UserInput(TimeSpan? deadline) => new(WaitCondition.UserInput, null, deadline);
+        public static WaitOperation MediaCompleted(EntityQuery query, TimeSpan deadline)
+            => new(WaitCondition.MediaCompleted, query, deadline);
 
     }
 }

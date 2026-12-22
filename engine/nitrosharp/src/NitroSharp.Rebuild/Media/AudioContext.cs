@@ -54,5 +54,15 @@ internal sealed class AudioContext : IAsyncDisposable
         _freeSources.Enqueue(audioSource);
     }
 
-    public ValueTask DisposeAsync() => Device.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        // Pooled sources hold device handles; the device can only be closed
+        // once every source is released.
+        while (_freeSources.TryDequeue(out AudioSource? source))
+        {
+            await source.DisposeAsync();
+        }
+        await VoiceAudioSource.DisposeAsync();
+        await Device.DisposeAsync();
+    }
 }

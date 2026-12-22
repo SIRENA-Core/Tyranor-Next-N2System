@@ -1,0 +1,193 @@
+using System;
+using System.IO;
+using System.Numerics;
+using NitroSharp.Graphics.Core;
+using NitroSharp.Media;
+using NitroSharp.NsScript;
+using Veldrid;
+
+namespace NitroSharp.Graphics;
+
+/// <summary>
+/// A decoded movie rendered straight into the main batch. Video frames arrive
+/// from FFmpeg on worker threads and are copied to the device on the engine
+/// thread during Render, which is the only place the command list is valid.
+/// </summary>
+internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
+{
+    private readonly bool _enableAlpha;
+    private readonly PooledAudioSource _audioSource;
+    private VolumeAnimation? _volumeAnimation;
+    private bool _playbackStarted;
+    private bool _disposed;
+
+    public Video(
+        EntityName name,
+        Entity? parent,
+        int priority,
+        RenderContext renderContext,
+        AudioContext audioContext,
+        Stream stream,
+        bool alpha,
+        ZeroLog.Log log)
+        : base(name, parent, priority)
+    {
+        _enableAlpha = alpha;
+        Log = log;
+        _audioSource = audioContext.RentAudioSource();
+        try
+        {
+            Stream = new MediaStream(
+                stream,
+                renderContext.GraphicsDevice,
+                _audioSource.Value,
+                audioContext.Device.AudioParameters);
+        }
+        catch
+        {
+            stream.Dispose();
+            _audioSource.Dispose();
+            throw;
+        }
+
+        Color = RgbaFloat.White;
+    }
+
+    public MediaStream Stream { get; }
+
+    public bool IsMediaPlaying => Stream.IsPlaying;
+
+    public bool DestroyWhenIdle { get; private set; }
+    public ZeroLog.Log Log { get; }
+
+    public override DesignSize GetSize(RenderContext ctx)
+    {
+        TextureSizeU resolution = Stream.VideoResolution;
+        uint height = _enableAlpha ? resolution.Height / 2 : resolution.Height;
+        return new DesignSize(resolution.Width, height);
+    }
+
+    public override void Update(GameContext ctx)
+    {
+        base.Update(ctx);
+        _volumeAnimation?.Update(ctx.DeltaTime);
+        if (_volumeAnimation is { HasCompleted: true })
+        {
+            _volumeAnimation = null;
+        }
+    }
+
+    public override void Render(GameContext ctx)
+    {
+        if (!Stream.IsPlaying) { return; }
+
+        RenderContext renderContext = ctx.RenderContext;
+        if (Stream.GetNextFrame(out YCbCrFrame frame))
+        {
+            _playbackStarted = true;
+            using (frame)
+            {
+                CommandList commandList = renderContext.CommandListPool.Rent();
+                commandList.Begin();
+                frame.CopyToDeviceMemory(commandList);
+                commandList.End();
+                renderContext.GraphicsDevice.SubmitCommands(commandList);
+                renderContext.CommandListPool.Return(commandList);
+            }
+        }
+
+        if (!_playbackStarted) { return; }
+
+        (Texture luma, Texture chroma) = Stream.VideoFrames.GetDeviceTextures();
+        VideoShaderResources shaderResources = renderContext.ShaderResources.Video;
+        DesignSize size = GetSize(renderContext);
+        Matrix4x4 transform = renderContext.GetTransformMatrix(Transform, size, useScaling: true, aligned: false);
+        QuadPrimitive quad = QuadPrimitive.Create(
+            size,
+            transform,
+            Vector2.Zero,
+            Vector2.One,
+            Color.ToVector4()
+        );
+
+        renderContext.MainBatch.UpdateBuffer(
+            shaderResources.EnableAlphaBuffer,
+            _enableAlpha ? Vector4.One : Vector4.Zero
+        );
+        renderContext.MainBatch.PushQuad(
+            quad,
+            shaderResources.GetPipeline(BlendMode),
+            new ResourceBindings(
+                new ResourceSetKey(renderContext.OrthoProjection.ResourceLayout, renderContext.OrthoProjection.Buffer.VdBuffer),
+                new ResourceSetKey(
+                    shaderResources.InputLayout,
+                    luma,
+                    chroma,
+                    renderContext.GetSampler(FilterMode.Linear)
+                ),
+                new ResourceSetKey(shaderResources.ParamLayout, shaderResources.EnableAlphaBuffer.VdBuffer)
+            ),
+            scissor: null
+        );
+    }
+
+    public void AnimateVolume(float target, TimeSpan duration)
+    {
+        float clamped = Math.Clamp(target, 0.0f, 1.0f);
+        if (duration > TimeSpan.Zero)
+        {
+            _volumeAnimation = new VolumeAnimation(this, Volume, clamped, duration, NsEaseFunction.Linear);
+        }
+        else
+        {
+            _volumeAnimation = null;
+            Volume = clamped;
+        }
+    }
+
+    public float Volume
+    {
+        get => _audioSource.Value.Volume;
+        set => _audioSource.Value.Volume = Math.Clamp(value, 0.0f, 1.0f);
+    }
+
+    public void Stop() => Stream.Stop();
+    public void Pause() => Stream.Pause();
+    public void Resume() => Stream.Resume();
+
+    public override bool Request(NsEntityAction action)
+    {
+        if (base.Request(action)) { return true; }
+        switch (action)
+        {
+            case NsEntityAction.Play:
+                Stream.Start();
+                return true;
+            case NsEntityAction.Stop:
+                Stop();
+                return true;
+            case NsEntityAction.Pause:
+            case NsEntityAction.Suspend:
+                Pause();
+                return true;
+            case NsEntityAction.Resume:
+                Resume();
+                return true;
+            case NsEntityAction.DestroyWhenIdle:
+                // The game uses Disused to let a one-shot sound/video finish and
+                // then be collected; it must not cut playback short.
+                DestroyWhenIdle = true;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public override void Dispose()
+    {
+        if (_disposed) { return; }
+        _disposed = true;
+        Stream.Dispose();
+        _audioSource.Dispose();
+    }
+}

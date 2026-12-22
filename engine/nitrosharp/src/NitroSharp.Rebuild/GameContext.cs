@@ -279,6 +279,7 @@ internal sealed class GameContext
 
     private static AudioContext InitAudio(Config config)
     {
+        Log log = LogManager.GetLogger("audio");
         var audioParameters = AudioParameters.Default;
         AudioBackend backend = AudioDevice.GetPlatformDefaultBackend();
         if (config.PreferredAudioBackend is { } preferredBackend && AudioDevice.IsBackendAvailable(preferredBackend))
@@ -286,7 +287,7 @@ internal sealed class GameContext
             backend = preferredBackend;
         }
 
-        var audioDevice = AudioDevice.Create(backend, audioParameters);
+        var audioDevice = AudioDevice.Create(backend, audioParameters, log);
         return new AudioContext(audioDevice);
     }
 

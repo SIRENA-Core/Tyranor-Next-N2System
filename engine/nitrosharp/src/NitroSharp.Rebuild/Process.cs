@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NitroSharp.Graphics;
+using NitroSharp.Media;
 using NitroSharp.NsScript;
 using NitroSharp.Text;
 
@@ -11,6 +12,7 @@ internal sealed class Process : Entity
     private readonly FontSettings _fontSettings;
     private readonly List<Entity> _updateList = [];
     private readonly List<RenderItem> _renderList = [];
+    private readonly List<Entity> _finishedMedia = [];
 
     public Process(EntityName name, Entity? parent, FontSettings fontSettings)
         : base(name, parent)
@@ -65,6 +67,7 @@ internal sealed class Process : Entity
     public override void Update(GameContext ctx)
     {
         if (!IsEnabled) { return; }
+        CollectFinishedMedia();
         _updateList.Clear();
 
         foreach (Entity node in GetDescendants())
@@ -86,6 +89,28 @@ internal sealed class Process : Entity
                 node.Update(ctx);
             }
         }
+    }
+
+    /// <summary>
+    /// Removes sounds and movies that were marked Disused and have finished
+    /// playing. Collected entities release their decoder and audio source.
+    /// </summary>
+    internal void CollectFinishedMedia()
+    {
+        _finishedMedia.Clear();
+        foreach (Entity entity in GetDescendants())
+        {
+            if (entity is IMediaEntity { DestroyWhenIdle: true, IsMediaPlaying: false })
+            {
+                _finishedMedia.Add(entity);
+            }
+        }
+
+        foreach (Entity entity in _finishedMedia)
+        {
+            World?.DestroyEntity(entity);
+        }
+        _finishedMedia.Clear();
     }
 
     private bool IsNodeEffectivelyEnabled(Entity entity)

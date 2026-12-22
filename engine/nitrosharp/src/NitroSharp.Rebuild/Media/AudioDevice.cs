@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Threading.Tasks;
 using NitroSharp.Media.NullAudio;
+using NitroSharp.Media.OpenAL;
 using NitroSharp.Media.XAudio2;
+using ZeroLog;
 
 namespace NitroSharp.Media;
 
@@ -21,28 +23,52 @@ internal abstract class AudioDevice(in AudioParameters audioParameters) : IAsync
 
     public static AudioBackend GetPlatformDefaultBackend()
     {
-        return OperatingSystem.IsWindows()
-            ? AudioBackend.XAudio2
-            : AudioBackend.Null;
-    }
-
-        public static bool IsBackendAvailable(AudioBackend backend)
+        if (OperatingSystem.IsWindows())
         {
-            if (backend == AudioBackend.XAudio2)
-            {
-                return OperatingSystem.IsWindows();
-            }
-
-            return true;
+            return AudioBackend.XAudio2;
         }
 
-    public static AudioDevice Create(AudioBackend backend, in AudioParameters audioParameters)
-        => backend switch
+        // Android ships OpenAL Soft as libn2system_openal.so; other Unix hosts
+        // use the system OpenAL. Either way Create() falls back to Null when the
+        // device cannot be opened.
+        return AudioBackend.OpenAL;
+    }
+
+    public static bool IsBackendAvailable(AudioBackend backend)
+    {
+        if (backend == AudioBackend.XAudio2)
         {
-            AudioBackend.Null => new NullAudioDevice(audioParameters),
-            AudioBackend.XAudio2 => new XAudio2AudioDevice(audioParameters),
-            _ => throw new NotImplementedException($"Backend '{backend}' is not implemented")
-        };
+            return OperatingSystem.IsWindows();
+        }
+
+        return true;
+    }
+
+    public static AudioDevice Create(
+        AudioBackend backend,
+        in AudioParameters audioParameters,
+        Log? log = null)
+    {
+        switch (backend)
+        {
+            case AudioBackend.Null:
+                return new NullAudioDevice(in audioParameters);
+            case AudioBackend.XAudio2:
+                return new XAudio2AudioDevice(in audioParameters);
+            case AudioBackend.OpenAL:
+            {
+                if (OpenALAudioDevice.TryCreate(in audioParameters, log) is { } openAl)
+                {
+                    return openAl;
+                }
+
+                log?.Warn("Audio backend 'OpenAL' unavailable; falling back to Null (no sound).");
+                return new NullAudioDevice(in audioParameters);
+            }
+            default:
+                throw new NotImplementedException($"Backend '{backend}' is not implemented");
+        }
+    }
 }
 
 public enum AudioBackend
