@@ -32,6 +32,7 @@ internal sealed partial class GameContext : ISaveHost
             Path.Combine(private_, "savedata", Profile.Name),
             LogManager.GetLogger("Saves"));
         Saves = new SaveManager(this, store, Profile.Name, LogManager.GetLogger("Saves"));
+        Saves.Register(Builtins.ReadRecord);
         Saves.LoadGlobals();
         VM.SystemVariables.SavePath = ConstantValue.String(SaveStore.VirtualRoot);
     }

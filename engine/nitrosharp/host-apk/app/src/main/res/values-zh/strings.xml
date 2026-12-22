@@ -2,6 +2,16 @@
 <resources>
     <string name="touch_hint_ok">确定</string>
     <string name="touch_hint_back">返回</string>
+    <string name="touch_hint_menu">菜单</string>
+    <string name="touch_hint_save">存档</string>
+    <string name="touch_hint_load">读档</string>
+    <string name="touch_hint_backlog">回看</string>
+    <string name="touch_hint_auto">自动</string>
+    <string name="touch_hint_skip">快进</string>
+    <string name="touch_hint_quick_save">快存</string>
+    <string name="touch_hint_quick_load">快读</string>
+    <string name="touch_hint_config">设定</string>
+    <string name="touch_page_menu">菜单</string>
     <string name="touch_page_main">常用</string>
     <string name="touch_page_nav">方向</string>
     <string name="touch_settings">设置</string>

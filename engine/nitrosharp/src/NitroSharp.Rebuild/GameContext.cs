@@ -433,19 +433,13 @@ internal sealed partial class GameContext
                 sysScripts.Backlog,
                 sysScripts.Menu,
                 sysScripts.Load,
-                sysScripts.Save,
-                // Reached only through SetShortcut or menu choices, so nothing else compiles them.
-                "sys_quicksave.nss",
-                "sys_quickload.nss",
-                "sys_backselect.nss",
-                "sys_config.nss"
+                sysScripts.Save
             ];
 
             string[] existingModules = moduleNames
                 .Where(x => resolver.TryResolvePath(x) is not null)
                 .ToArray();
             IEnumerable<string> nonExistingModules = moduleNames.Except(existingModules);
-            existingModules = existingModules.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
             foreach (string nonExistingModule in nonExistingModules)
             {

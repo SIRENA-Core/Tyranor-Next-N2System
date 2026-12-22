@@ -7,6 +7,7 @@ using System.Numerics;
 using System.Text;
 using NitroSharp.Content;
 using NitroSharp.Graphics;
+using NitroSharp.Input;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.Compiler;
 using NitroSharp.NsScript.VM;
@@ -249,6 +250,136 @@ public sealed class SaveTests : IDisposable
     public void OnlySafePathsMapIntoTheSaveDirectory(string path, string? expected)
         => Assert.Equal(expected, SaveStore.MapVirtual(path));
 
+    private const string ReadScript = """
+        chapter main
+        {
+            $q1 = Conquest("nss/game.nss", "block", null);
+            $m = Conquest("nss/game.nss", "block", true);
+            $q2 = Conquest("nss/game.nss", "block", null);
+            $q3 = Conquest("nss/lib.nss", "anything", null);
+            Conquest("nss/lib.nss", null, true);
+            $q4 = Conquest("nss/lib.nss", "anything", null);
+            $q5 = Conquest("nss/game.nss", "story.nss", null);
+            WaitKey();
+        }
+        scene story.nss
+        {
+            $done = 1;
+        }
+        """;
+
+    [Fact]
+    public void ReadRecordAnswersQueriesMarksScenesAndIsSharedByAllSlots()
+    {
+        using var game = new Harness(_root, ReadScript);
+        game.RunToInput();
+        Assert.Equal(0, game.Number("q1"));
+        Assert.Equal(1, game.Number("m"));
+        Assert.Equal(1, game.Number("q2"));
+        Assert.Equal(0, game.Number("q3"));
+        Assert.Equal(1, game.Number("q4"));
+        Assert.Equal(0, game.Number("q5"));
+
+        game.RunScene("story.nss");
+        Assert.True(game.Read.Conquest("nss/game.nss", "story.nss", null));
+        Assert.True(game.Saves.Save(0));
+
+        using var cold = new Harness(_root, ReadScript);
+        Assert.True(cold.Read.Conquest("nss/game.nss", "story.nss", null));
+        Assert.True(cold.Read.Conquest("nss/lib.nss", "other", null));
+        Assert.False(cold.Read.Conquest("nss/game.nss", "unread", null));
+    }
+
+    [Fact]
+    public void EveryShortcutTargetIsCompiledAndCanStartAThread()
+    {
+        string source = Path.Combine(_root, "nss");
+        Directory.CreateDirectory(Path.Combine(source, "sub"));
+        void Write(string name, string text) => File.WriteAllText(Path.Combine(source, name), text, Encoding.UTF8);
+        Write("boot.nss", """
+            chapter main
+            {
+                SetShortcut("S", "nss/first.nss");
+                SetShortcut("X", "nss/absent.nss");
+            }
+            """);
+        // Registered by another shortcut target only, and kept in a sub directory.
+        Write("first.nss", """
+            chapter main { SetShortcut("L", "nss/sub/second.nss"); }
+            """);
+        Write("sub/second.nss", "chapter main { $loaded = 1; }");
+
+        string output = Path.Combine(_root, "shortcut-out");
+        Directory.CreateDirectory(output);
+        var compilation = new Compilation(source, Encoding.UTF8);
+        EmittedCompilation emitted = compilation.Emit([compilation.GetSourceModule("boot.nss")], output, "_globals");
+        Assert.DoesNotContain(emitted.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        using FileStream globals = File.OpenRead(Path.Combine(output, "_globals"));
+        var vm = new NsScriptVM(new FileSystemNsxModuleLocator(output, source), globals);
+        foreach (string path in new[] { "nss/first.nss", "nss/sub/second.nss" })
+        {
+            Assert.NotNull(vm.CreateThread(Builtins.ShortcutModuleName(path, "nss"), "main"));
+        }
+    }
+
+    [Theory]
+    [InlineData(4, "A")]
+    [InlineData(5, "B")]
+    [InlineData(6, "C")]
+    [InlineData(15, "L")]
+    [InlineData(16, "M")]
+    [InlineData(17, "N")]
+    [InlineData(19, "P")]
+    [InlineData(20, "Q")]
+    [InlineData(22, "S")]
+    public void ScancodeSentByTheTouchBarTriggersTheScriptShortcut(int scancode, string key)
+    {
+        using var game = new Harness(_root);
+        var window = new KeyWindow();
+        using var input = new InputContext(window);
+        input.RegisterShortcut(key, "nss/menu.nss");
+
+        window.Press((Key)scancode, down: true);
+        input.Update(window, game.Vm.SystemVariables);
+        Assert.True(input.TryConsumeShortcut(out string script));
+        Assert.Equal("nss/menu.nss", script);
+        // A letter must not advance the story as a side effect.
+        Assert.False(input.Consume(InputAction.Advance));
+        Assert.False(input.ConsumeConfirm());
+
+        window.Press((Key)scancode, down: false);
+        input.Update(window, game.Vm.SystemVariables);
+        Assert.False(input.TryConsumeShortcut(out _));
+    }
+
+    private sealed class KeyWindow : InputSnapshot, GameWindow
+    {
+        private KeyEvent[] _keys = [];
+
+        public void Press(Key key, bool down) => _keys = [new KeyEvent(0, 0, down, false, key, default, default)];
+
+        public SizeU<ScreenPixel> Size => new(1024, 576);
+        public SwapchainSource SwapchainSource => throw new NotSupportedException();
+        public bool Exists => true;
+        public event Action? CloseRequested { add { } remove { } }
+        public event Action Resized { add { } remove { } }
+        public void SetCursor(SystemCursor cursor) { }
+        public void SetMousePosition(Vector2 position) { }
+        public InputSnapshot PumpEvents()
+        {
+            Refresh();
+            _keys = [];
+            return this;
+        }
+        public void Dispose() { }
+
+        public override ReadOnlySpan<KeyEvent> KeyEvents => _keys;
+        public override ReadOnlySpan<MouseButtonEvent> MouseEvents => [];
+        public override ReadOnlySpan<GamepadEvent> GamepadEvents => [];
+        public override ReadOnlySpan<TouchEvent> TouchEvents => [];
+    }
+
     private sealed class Participant(string key, SaveScope scope) : ISaveParticipant
     {
         public string? Value { get; set; }
@@ -267,7 +398,11 @@ public sealed class SaveTests : IDisposable
     private sealed class Input : BuiltInFunctions
     {
         public bool Waiting;
+        public readonly ReadRecord Read = new("nss");
         public override void WaitForInput() => Waiting = true;
+        public override ConstantValue ConquestValue(string file, string? name, bool? mark)
+            => ConstantValue.Boolean(Read.Conquest(file, name, mark));
+        public override void SceneCompleted(string moduleName, string sceneName) => Read.Mark(moduleName, sceneName);
     }
 
     private sealed class Host(World world, NsScriptVM vm, ContentManager content) : ISaveHost
@@ -333,6 +468,7 @@ public sealed class SaveTests : IDisposable
             Fallback = Path.Combine(root, "private", "savedata");
             Log log = LogManager.GetLogger("test");
             Saves = new SaveManager(Host, new SaveStore(Primary, Fallback, log), "test", log);
+            Saves.Register(_builtins.Read);
             Saves.LoadGlobals();
         }
 
@@ -341,6 +477,15 @@ public sealed class SaveTests : IDisposable
         public SaveManager Saves { get; }
         public string Primary { get; }
         public string Fallback { get; }
+
+        public ReadRecord Read => _builtins.Read;
+
+        public void RunScene(string name)
+        {
+            NsScriptThreadState scene = Vm.CreateThread("game", name)!.Value;
+            for (int i = 0; i < 100 && !scene.IsFinished; i++) { Vm.Tick(ref scene, _builtins); }
+            Assert.True(scene.IsFinished);
+        }
 
         public NsScriptThreadState NewThread() => Vm.CreateThread("game", "main")!.Value;
 

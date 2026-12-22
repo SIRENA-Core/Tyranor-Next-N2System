@@ -3,6 +3,16 @@
     <!-- On-screen controls (TouchControls). The hints name the engine action each key is bound to. -->
     <string name="touch_hint_ok">OK</string>
     <string name="touch_hint_back">Back</string>
+    <string name="touch_hint_menu">Menu</string>
+    <string name="touch_hint_save">Save</string>
+    <string name="touch_hint_load">Load</string>
+    <string name="touch_hint_backlog">Log</string>
+    <string name="touch_hint_auto">Auto</string>
+    <string name="touch_hint_skip">Skip</string>
+    <string name="touch_hint_quick_save">Q.Save</string>
+    <string name="touch_hint_quick_load">Q.Load</string>
+    <string name="touch_hint_config">Config</string>
+    <string name="touch_page_menu">Menu</string>
     <string name="touch_page_main">Main</string>
     <string name="touch_page_nav">Nav</string>
     <string name="touch_settings">Set</string>

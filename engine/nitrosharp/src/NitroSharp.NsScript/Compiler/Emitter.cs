@@ -625,6 +625,10 @@ internal ref struct Emitter
             EmitOpcode(Opcode.Dispatch);
             _code.WriteByte((byte)lookupResult.BuiltInFunction);
             _code.WriteByte((byte)arguments.Length);
+            if (lookupResult.BuiltInFunction == BuiltInFunction.SetShortcut)
+            {
+                CompileShortcutTarget(arguments);
+            }
         }
         else
         {
@@ -642,6 +646,18 @@ internal ref struct Emitter
 
             // TODO: is it still necessary?
             EmitLoadImm(ConstantValue.Null);
+        }
+    }
+
+    // A shortcut launches its script by name at run time, and nothing else may refer to
+    // that module: schedule it for compilation like the target of call_chapter.
+    private void CompileShortcutTarget(ImmutableArray<Expression> arguments)
+    {
+        if (arguments is [_, LiteralExpression literal, ..]
+            && literal.Value.AsString() is { Length: > 0 } path
+            && _context.Compilation.TryGetSourceModule(path) is { } target)
+        {
+            _context.GetNsxModuleBuilder(target.RootSourceFile);
         }
     }
 

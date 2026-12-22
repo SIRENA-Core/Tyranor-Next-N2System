@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using NitroSharp.Content;
 using NitroSharp.Graphics;
+using NitroSharp.NsScript;
 using NitroSharp.NsScript.VM;
 using NitroSharp.Saving;
 using Veldrid;
@@ -11,6 +12,15 @@ namespace NitroSharp;
 
 internal sealed partial class Builtins
 {
+    internal ReadRecord ReadRecord => _readRecord ??= new ReadRecord(_ctx.Profile.ScriptRoot);
+    private ReadRecord? _readRecord;
+
+    public override ConstantValue ConquestValue(string file, string? name, bool? mark)
+        => ConstantValue.Boolean(ReadRecord.Conquest(file, name, mark));
+
+    public override void SceneCompleted(string moduleName, string sceneName)
+        => ReadRecord.Mark(moduleName, sceneName);
+
     public override bool SaveExists(uint slot) => _ctx.Saves.Exists(slot);
 
     // Slot files are reachable through #SYSTEM_save_path at any time; nothing to mount.

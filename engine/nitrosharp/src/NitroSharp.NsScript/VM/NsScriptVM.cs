@@ -286,6 +286,10 @@ public sealed partial class NsScriptVM
                 case Opcode.Return:
                     if (thread.CallFrameStack.Count > 0)
                     {
+                        if (frame.RuntimeInfo.SubroutineKind == SubroutineKind.Scene)
+                        {
+                            builtins.SceneCompleted(thisModule.Name, frame.RuntimeInfo.SubroutineName);
+                        }
                         thread.CallFrameStack.Pop();
                     }
                     return TickResult.Ok;

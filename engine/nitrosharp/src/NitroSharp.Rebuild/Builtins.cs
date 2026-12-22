@@ -81,11 +81,20 @@ internal sealed partial class Builtins : BuiltInFunctions
         _ctx.InputContext.RegisterShortcut(key, scriptPath);
     }
 
+    /// <summary>"nss/dir/x.nss" names the module "dir/x".</summary>
+    internal static string ShortcutModuleName(string scriptPath, string scriptRoot)
+    {
+        string path = scriptPath.Replace('\\', '/').TrimStart('/');
+        string prefix = scriptRoot.Replace('\\', '/').Trim('/') + "/";
+        if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { path = path[prefix.Length..]; }
+        return path.EndsWith(".nss", StringComparison.OrdinalIgnoreCase) ? path[..^4] : path;
+    }
+
     public void LaunchShortcut(string scriptPath)
     {
-        string normalized = scriptPath.Replace('\\', '/');
-        string moduleName = Path.GetFileNameWithoutExtension(normalized);
-        if (string.IsNullOrEmpty(moduleName)) { return; }
+        string moduleName = ShortcutModuleName(scriptPath, _ctx.Profile.ScriptRoot);
+        string threadName = Path.GetFileName(moduleName);
+        if (string.IsNullOrEmpty(threadName)) { return; }
         // One system menu at a time; it must not replace itself while running.
         if (_world.HasActiveSystemThread) { return; }
         NsScriptThreadState? state;
@@ -99,7 +108,7 @@ internal sealed partial class Builtins : BuiltInFunctions
         {
             _ctx.Saves.BeginSystemMenu();
             var thread = new Thread(
-                EntityName.Parse(moduleName),
+                EntityName.Parse(threadName),
                 _world.CurrentProcess,
                 state.Value,
                 isMain: false)
@@ -206,8 +215,6 @@ internal sealed partial class Builtins : BuiltInFunctions
 
     public override bool Strstr(string haystack, string needle)
         => haystack.Contains(needle, StringComparison.Ordinal);
-
-    public override ConstantValue ConquestValue() => ConstantValue.Number(0);
 
     public override void CreateStencil() => WarnUnsupported("CreateStencil");
 

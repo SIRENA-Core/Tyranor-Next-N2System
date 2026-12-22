@@ -365,9 +365,16 @@ internal sealed class BuiltInFunctionDispatcher
                 break;
             }
             case BuiltInFunction.Conquest:
-                SkipAll(ref args);
-                SetResult(_impl.ConquestValue());
+            {
+                string file = args.TakeString();
+                ConstantValue name = args.TakeOpt(ConstantValue.Null);
+                ConstantValue mark = args.TakeOpt(ConstantValue.Null);
+                SetResult(_impl.ConquestValue(
+                    file,
+                    name.IsNull ? null : name.ConvertToString(),
+                    mark.IsNull ? null : mark.AsBool()));
                 break;
+            }
             case BuiltInFunction.CreateStencil:
                 SkipAll(ref args);
                 _impl.CreateStencil();

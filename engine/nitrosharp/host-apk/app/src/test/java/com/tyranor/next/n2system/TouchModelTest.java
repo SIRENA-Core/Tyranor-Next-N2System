@@ -26,11 +26,13 @@ public class TouchModelTest {
 
     @Test public void everyKeySendsAKeyCodeTheEngineBinds() {
         // The engine binds Return, Space, KeypadEnter (advance), Escape and Backspace (back), the four arrows
-        // (menu movement and SYSTEM_x360_* variables).
+        // (menu movement and SYSTEM_x360_* variables). The letters are script shortcuts (SetShortcut).
         Set<Integer> bound = new HashSet<>();
         for (int code : new int[] {TouchKeys.RETURN, TouchKeys.SPACE, TouchKeys.KEYPAD_ENTER,
                 TouchKeys.ESCAPE, TouchKeys.BACKSPACE, TouchKeys.UP, TouchKeys.DOWN,
-                TouchKeys.LEFT, TouchKeys.RIGHT}) {
+                TouchKeys.LEFT, TouchKeys.RIGHT,
+                TouchKeys.M, TouchKeys.S, TouchKeys.L, TouchKeys.B, TouchKeys.A, TouchKeys.N,
+                TouchKeys.Q, TouchKeys.P, TouchKeys.C}) {
             bound.add(code);
         }
         for (TouchKeys.Page page : TouchKeys.PAGES) {
@@ -46,8 +48,20 @@ public class TouchModelTest {
         for (TouchKeys.Key key : TouchKeys.PAGES[0].keys) {
             first.add(key.code);
         }
-        for (int needed : new int[] {TouchKeys.RETURN, TouchKeys.ESCAPE}) {
+        for (int needed : new int[] {TouchKeys.RETURN, TouchKeys.ESCAPE, TouchKeys.M}) {
             assertTrue("key code " + needed + " missing from the first page", first.contains(needed));
+        }
+    }
+
+    @Test public void everyScriptShortcutHasAKeyOnTheMenuPage() {
+        Set<Integer> menu = new HashSet<>();
+        for (TouchKeys.Key key : TouchKeys.PAGES[1].keys) {
+            menu.add(key.code);
+            assertTrue(key.label + " has no hint", key.hint != 0);
+        }
+        // SDL3 scancodes of A B C L M N P Q S.
+        for (int code : new int[] {4, 5, 6, 15, 16, 17, 19, 20, 22}) {
+            assertTrue("key code " + code + " missing from the menu page", menu.contains(code));
         }
     }
 

@@ -2,6 +2,16 @@
 <resources>
     <string name="touch_hint_ok">決定</string>
     <string name="touch_hint_back">戻る</string>
+    <string name="touch_hint_menu">メニュー</string>
+    <string name="touch_hint_save">セーブ</string>
+    <string name="touch_hint_load">ロード</string>
+    <string name="touch_hint_backlog">履歴</string>
+    <string name="touch_hint_auto">オート</string>
+    <string name="touch_hint_skip">スキップ</string>
+    <string name="touch_hint_quick_save">Qセーブ</string>
+    <string name="touch_hint_quick_load">Qロード</string>
+    <string name="touch_hint_config">環境設定</string>
+    <string name="touch_page_menu">メニュー</string>
     <string name="touch_page_main">基本</string>
     <string name="touch_page_nav">移動</string>
     <string name="touch_settings">設定</string>

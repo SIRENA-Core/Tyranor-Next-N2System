@@ -183,8 +183,11 @@ public abstract class BuiltInFunctions
     public virtual void DialogConfigStorage() { NotImplemented(); }
     public virtual void DialogCautionSignIn() { NotImplemented(); }
     public virtual bool Strstr(string haystack, string needle) => NotImplemented<bool>();
-    public virtual void Conquest() { NotImplemented(); }
-    public virtual ConstantValue ConquestValue() => NotImplemented<ConstantValue>();
+    /// <summary>Original name: Conquest. A null <paramref name="mark"/> queries the read record.</summary>
+    public virtual ConstantValue ConquestValue(string file, string? name, bool? mark) => NotImplemented<ConstantValue>();
+
+    /// <summary>A scene ran to its end.</summary>
+    public virtual void SceneCompleted(string moduleName, string sceneName) { }
     public virtual void CreateStencil() { NotImplemented(); }
     public virtual void CreateSurface() { NotImplemented(); }
     public virtual void SetSurface() { NotImplemented(); }

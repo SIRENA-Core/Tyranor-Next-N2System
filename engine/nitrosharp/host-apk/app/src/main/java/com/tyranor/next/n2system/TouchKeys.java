@@ -8,7 +8,8 @@ import java.util.TreeSet;
  * <p>Only codes this host can really deliver are listed. Each one is an SDL3 scancode that
  * {@code NitroSharp.Rebuild/Input/InputContext.CreateDefaultMap} binds to an action (Return, Space and the
  * mouse buttons advance; Escape and Backspace go back; the arrows are exported to the
- * {@code SYSTEM_x360_*_button_down} variables scripts read). Saving and loading use the game's own screens. Keys the engine binds but never consumes or
+ * {@code SYSTEM_x360_*_button_down} variables scripts read). The letters are the shortcuts the
+ * scripts register with {@code SetShortcut}; they open the game's own screens, nothing is drawn by the host. Keys the engine binds but never consumes or
  * exports (left/right Ctrl for Skip, the wheel, shoulders and NorthY on the null gamepad) are deliberately
  * absent: a button that presses them would look like a control while doing nothing.
  */
@@ -47,6 +48,15 @@ final class TouchKeys {
     // SDL3 scancodes, the values the engine's default input map expects.
     static final int RETURN = 40;
     static final int ESCAPE = 41;
+    static final int A = 4;
+    static final int B = 5;
+    static final int C = 6;
+    static final int L = 15;
+    static final int M = 16;
+    static final int N = 17;
+    static final int P = 19;
+    static final int Q = 20;
+    static final int S = 22;
     static final int BACKSPACE = 42;
     static final int SPACE = 44;
     static final int RIGHT = 79;
@@ -64,13 +74,24 @@ final class TouchKeys {
     }
 
     static final Page[] PAGES = {
-            // What a touch-only player cannot reach otherwise: advance and back.
+            // What a touch-only player cannot reach otherwise: advance, back and the game's menu.
             new Page(R.string.touch_page_main,
                     key("Enter", RETURN, R.string.touch_hint_ok),
                     key("Space", SPACE, R.string.touch_hint_ok),
                     key("Esc", ESCAPE, R.string.touch_hint_back),
                     key("Bksp", BACKSPACE, R.string.touch_hint_back),
-                    key("KP-Ent", KEYPAD_ENTER, R.string.touch_hint_ok)),
+                    key("KP-Ent", KEYPAD_ENTER, R.string.touch_hint_ok),
+                    key("M", M, R.string.touch_hint_menu)),
+            new Page(R.string.touch_page_menu,
+                    key("M", M, R.string.touch_hint_menu),
+                    key("S", S, R.string.touch_hint_save),
+                    key("L", L, R.string.touch_hint_load),
+                    key("B", B, R.string.touch_hint_backlog),
+                    key("A", A, R.string.touch_hint_auto),
+                    key("N", N, R.string.touch_hint_skip),
+                    key("Q", Q, R.string.touch_hint_quick_save),
+                    key("P", P, R.string.touch_hint_quick_load),
+                    key("C", C, R.string.touch_hint_config)),
             // The arrows: menus, choices and the script variables the engine exports from them.
             new Page(R.string.touch_page_nav,
                     key("\u2191", UP),
