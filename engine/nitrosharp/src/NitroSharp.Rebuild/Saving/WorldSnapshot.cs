@@ -378,6 +378,13 @@ internal static class WorldSnapshot
         writer.Write(item.Transform.Rotation);
         writer.Write((byte)item.BlendMode);
         writer.Write((byte)item.FilterMode);
+        // SetVertex: what rotation and zoom turn around. Vertical text depends on it.
+        writer.Write(item.Pivot is not null);
+        if (item.Pivot is { } pivot)
+        {
+            writer.Write(pivot.X);
+            writer.Write(pivot.Y);
+        }
         item.SaveAnimations(writer);
     }
 
@@ -392,6 +399,9 @@ internal static class WorldSnapshot
         item.Transform.Rotation = reader.ReadVector3();
         item.BlendMode = (BlendMode)reader.ReadByte();
         item.FilterMode = (FilterMode)reader.ReadByte();
+        item.Pivot = reader.ReadBoolean()
+            ? new System.Numerics.Vector2(reader.ReadSingle(), reader.ReadSingle())
+            : null;
         item.LoadAnimations(reader);
         return sequence;
     }

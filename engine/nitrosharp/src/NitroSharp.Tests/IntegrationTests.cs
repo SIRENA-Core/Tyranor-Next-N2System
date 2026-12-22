@@ -69,6 +69,8 @@ public sealed partial class SaveTests
             NoLog: false, NoIcon: true, Instant: false);
         DialogueText text = game.Host.RestoreDialogueText(EntityName.Parse("page"), main, 7, position);
         world.AddEntity(text).SetAlias(EntityAlias.Parse("text001"));
+        // SetVertex: the scripts turn vertical text around its corner.
+        text.Pivot = Vector2.Zero;
         main.Wait(new Thread.WaitOperation(Thread.WaitCondition.TextPage, EntityQuery.Parse("@text001"), null));
         world.BeginFrame();
         DesignSize size = text.GetSize(null!);
@@ -90,6 +92,7 @@ public sealed partial class SaveTests
         Assert.True(state.NoIcon);
         Assert.Equal(size, restored.GetSize(null!));
         Assert.Equal(7, restored.Priority);
+        Assert.Equal(Vector2.Zero, restored.Pivot);
     }
 
     [Fact]
