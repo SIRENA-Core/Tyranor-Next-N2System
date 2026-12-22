@@ -50,6 +50,17 @@ internal abstract class AudioSource : IAsyncDisposable
         set { }
     }
 
+    /// <summary>
+    /// Restores every per-sound setting before a pooled source gets a new owner,
+    /// so one sound's speed or position cannot carry over to the next.
+    /// </summary>
+    public virtual void ResetForReuse()
+    {
+        Volume = 1.0f;
+        PlaybackRate = 1.0f;
+        Pan = 0.0f;
+    }
+
     public abstract void Play(PipeReader audioData);
     public abstract void Pause();
     public abstract void Resume();

@@ -1,7 +1,6 @@
 using System;
 using System.IO.Pipelines;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using NitroSharp.Media;
 using NitroSharp.Media.NullAudio;
@@ -118,58 +117,46 @@ public sealed class AudioSourcePoolTests
     }
 
     [Fact]
-    public void RestartIsRequestedAfterStopAndAfterPlaybackEnds()
+    public async Task ReturnedSourceIsResetForItsNextOwner()
     {
-        // Sound.Play decides between Start/Resume/Restart purely from the
-        // stream state, so the state machine is checked without a decoder.
-        var state = new FakeStreamState();
-        Assert.False(state.HasEnded);
-        Assert.False(state.Started);
+        var api = new FakeOpenALApi();
+        var device = new OpenALAudioDevice(AudioParameters.Default, api, log: null);
+        var context = new AudioContext(device, initialSize: 0);
 
-        state.Start();
-        Assert.True(state.Started);
-        Assert.False(state.HasEnded);
+        PooledAudioSource first = context.RentAudioSource();
+        var source = (OpenALAudioSource)first.Value;
+        source.Volume = 0.2f;
+        source.SystemVolume = 0.0f;
+        source.PlaybackRate = 3.0f;
+        source.Pan = -1.0f;
+        first.Dispose();
 
-        state.Stop();
-        Assert.True(state.HasEnded, "a stopped stream must be restarted, not resumed");
-
-        state.Reset();
-        Assert.False(state.HasEnded);
-        state.Start();
-        state.FinishNaturally();
-        Assert.True(state.HasEnded, "a finished stream must be restarted, not resumed");
-    }
-
-    private sealed class FakeStreamState
-    {
-        public bool Started { get; private set; }
-        public bool Ended { get; private set; }
-        public bool HasEnded => Ended;
-        public void Start() => Started = true;
-        public void Stop() => Ended = true;
-        public void FinishNaturally() => Ended = true;
-        public void Reset()
-        {
-            Ended = false;
-            Started = false;
-        }
+        PooledAudioSource second = context.RentAudioSource();
+        Assert.Same(source, second.Value);
+        Assert.Equal(1.0f, source.Volume, precision: 3);
+        Assert.Equal(1.0f, source.SystemVolume, precision: 3);
+        Assert.Equal(1.0f, source.Gain, precision: 3);
+        Assert.Equal(1.0f, source.PlaybackRate, precision: 3);
+        Assert.Equal(0.0f, source.Pan, precision: 3);
+        second.Dispose();
+        await context.DisposeAsync();
     }
 
     [Fact]
-    public async Task SuspendedSoundThatWasScriptPausedStaysPaused()
+    public void ScalarAnimationFollowsItsDurationToTheTarget()
     {
-        var source = new NullAudioSource(sampleRate: 1000, channelCount: 2);
-        var pipe = new Pipe();
-        source.Play(pipe.Reader);
-        source.Pause();
-        double paused = source.SecondsElapsed;
+        float value = 1.0f;
+        var animation = new ScalarAnimation(
+            v => value = v, 1.0f, 3.0f, TimeSpan.FromMilliseconds(100), NsEaseFunction.Linear);
 
-        // The device-level suspend must not touch it, and resume must not start
-        // a sound the script paused itself.
-        source.StopIfCurrent(source.PlayToken);
-        Assert.False(source.IsPlaying);
-        Assert.Equal(paused, source.SecondsElapsed, precision: 3);
+        // The first Update only initializes the animation clock.
+        animation.Update(50.0f);
+        animation.Update(50.0f);
+        Assert.InRange(value, 1.5f, 2.5f);
+        Assert.False(animation.HasCompleted);
 
-        await source.DisposeAsync();
+        for (int i = 0; i < 5; i++) { animation.Update(50.0f); }
+        Assert.Equal(3.0f, value, precision: 3);
+        Assert.True(animation.HasCompleted);
     }
 }

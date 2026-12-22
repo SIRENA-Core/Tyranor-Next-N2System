@@ -274,6 +274,30 @@ internal sealed class VolumeAnimation : AnimationWithDuration
     }
 }
 
+internal sealed class ScalarAnimation : AnimationWithDuration
+{
+    private readonly Action<float> _apply;
+    private readonly float _start;
+    private readonly float _end;
+
+    public ScalarAnimation(
+        Action<float> apply,
+        float start, float end,
+        TimeSpan duration,
+        NsEaseFunction easeFunction) : base(duration, easeFunction)
+    {
+        _apply = apply;
+        _start = start;
+        _end = end;
+    }
+
+    protected override AdvanceResult Advance()
+    {
+        _apply(_start + (_end - _start) * GetFactor(Progress, EaseFunction));
+        return base.Advance();
+    }
+}
+
 internal abstract class Vector3Animation<TEntity> : PropertyAnimation<TEntity, Vector3>
     where TEntity : Entity
 {

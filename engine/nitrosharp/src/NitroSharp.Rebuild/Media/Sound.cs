@@ -24,6 +24,14 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
     private readonly Func<Stream?> _openStream;
     private PooledAudioSource _audioSource;
     private VolumeAnimation? _volumeAnimation;
+    private ScalarAnimation? _rateAnimation;
+    private ScalarAnimation? _panAnimation;
+    private float _playbackRate = 1.0f;
+    private float _pan;
+    // Where the next start begins; set by SetStream.
+    private TimeSpan _startAt;
+    // The old stream is being torn down and the new one is not running yet.
+    private bool _restartPending;
     private bool _playbackStarted;
     private bool _disposed;
     private bool _suspended;
@@ -92,7 +100,11 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
 
     public ReadOnlySpan<short> CurrentBuffer => _audioSource.Value.GetCurrentBuffer();
 
-    public bool IsMediaPlaying => Stream.IsPlaying;
+    /// <summary>A rebuild in progress counts as playing: the sound must neither
+    /// be collected as Disused nor release a WaitPlay.</summary>
+    public bool IsMediaPlaying => _restartPending || Stream.IsPlaying;
+
+    public TimeSpan Elapsed => _restartPending ? _startAt : Stream.Elapsed;
 
     /// <summary>
     /// Set by the Disused action: the entity is collected once playback ends.
@@ -159,11 +171,24 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
     public override void Update(GameContext ctx)
     {
         base.Update(ctx);
-        _volumeAnimation?.Update(ctx.DeltaTime);
-        if (_volumeAnimation is { HasCompleted: true })
-        {
-            _volumeAnimation = null;
-        }
+        Advance(ctx.DeltaTime);
+    }
+
+    /// <summary>
+    /// One frame of upkeep on the engine thread: finishes a pending rebuild and
+    /// runs the volume, speed and position ramps.
+    /// </summary>
+    internal void Advance(float milliseconds)
+    {
+        if (_disposed) { return; }
+        CompleteRestart();
+
+        _volumeAnimation?.Update(milliseconds);
+        if (_volumeAnimation is { HasCompleted: true }) { _volumeAnimation = null; }
+        _rateAnimation?.Update(milliseconds);
+        if (_rateAnimation is { HasCompleted: true }) { _rateAnimation = null; }
+        _panAnimation?.Update(milliseconds);
+        if (_panAnimation is { HasCompleted: true }) { _panAnimation = null; }
 
         ApplyGain();
     }
@@ -175,10 +200,14 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
     /// </summary>
     public void Play()
     {
+        _scriptPaused = false;
+        if (_restartPending) { return; }
+
         if (!_playbackStarted)
         {
             _playbackStarted = true;
-            Stream.Start();
+            Stream.Start(_startAt);
+            _startAt = TimeSpan.Zero;
             return;
         }
 
@@ -194,25 +223,34 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
         Stream.Resume();
     }
 
+    /// <summary>
+    /// Disposes the current stream and starts a new one once its decoder has
+    /// stopped: at once when it already has, otherwise from a later frame.
+    /// </summary>
     private void Restart()
     {
-        MediaStream previous = Stream;
-        previous.Dispose();
-
-        // Rebuild only after the old decoder stopped touching the shared
-        // source; ContinueWith runs synchronously when it is already done.
-        previous.DisposalTask.ContinueWith(
-            _ => RestartCore(),
-            TaskContinuationOptions.ExecuteSynchronously);
+        _restartPending = true;
+        Stream.Dispose();
+        CompleteRestart();
     }
 
-    private void RestartCore()
+    // Only ever called on the engine thread, so it cannot race Dispose.
+    private void CompleteRestart()
     {
-        if (_disposed) { return; }
+        if (!_restartPending || !Stream.DisposalTask.IsCompleted) { return; }
+        _restartPending = false;
+
+        MediaStream previous = Stream;
+        TimeSpan startAt = _startAt;
+        _startAt = TimeSpan.Zero;
         try
         {
-            Stream = OpenStream(_audioSource);
-            Stream.Start();
+            MediaStream next = OpenStream(_audioSource);
+            next.ToggleLooping(previous.Looping);
+            if (previous.LoopRegion is { } region) { next.SetLoopRegion(region); }
+            Stream = next;
+            next.Start(startAt);
+            if (_scriptPaused || _suspended) { next.Pause(); }
         }
         catch (Exception e)
         {
@@ -221,24 +259,31 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
     }
 
     /// <summary>
-    /// Seeks the stream. MediaStream has no seek API, so the closest behaviour
-    /// is to restart from the beginning when the target is near zero; other
-    /// positions are ignored and reported.
+    /// SetStream: moves playback to <paramref name="position"/>. A playing sound
+    /// is rebuilt there, so that audio already queued from the old position is
+    /// dropped; otherwise the next Play starts from it.
     /// </summary>
     public void Seek(TimeSpan position)
     {
-        if (position <= TimeSpan.FromMilliseconds(1))
+        if (position < TimeSpan.Zero
+            || (Stream.Duration > TimeSpan.Zero && position >= Stream.Duration))
         {
-            if (_playbackStarted && Stream.HasEnded) { Play(); }
+            Log.Warn($"Seek to {position.TotalMilliseconds} ms is out of range; ignored.");
             return;
         }
 
-        Log.Warn($"Seek to {position.TotalMilliseconds} ms is not supported; ignored.");
+        _startAt = position;
+        if (_playbackStarted && !_restartPending && !Stream.HasEnded)
+        {
+            Restart();
+        }
     }
 
     public void Stop()
     {
         _scriptPaused = false;
+        _restartPending = false;
+        _startAt = TimeSpan.Zero;
         Stream.Stop();
     }
 
@@ -260,7 +305,7 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
     /// </summary>
     public void SuspendMedia()
     {
-        if (_suspended || !Stream.IsPlaying || _scriptPaused) { return; }
+        if (_suspended || !IsMediaPlaying || _scriptPaused) { return; }
         _suspended = true;
         Stream.Pause();
     }
@@ -275,15 +320,51 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
     /// <summary>Playback rate; 1.0 is the original speed (SetFrequency / 1000).</summary>
     public float PlaybackRate
     {
-        get => _audioSource.Value.PlaybackRate;
-        set => _audioSource.Value.PlaybackRate = value;
+        get => _playbackRate;
+        set
+        {
+            _playbackRate = Math.Clamp(value, 0.1f, 4.0f);
+            _audioSource.Value.PlaybackRate = _playbackRate;
+        }
     }
 
     /// <summary>Stereo pan, -1 left .. 1 right (SetPan / 1000).</summary>
     public float Pan
     {
-        get => _audioSource.Value.Pan;
-        set => _audioSource.Value.Pan = value;
+        get => _pan;
+        set
+        {
+            _pan = Math.Clamp(value, -1.0f, 1.0f);
+            _audioSource.Value.Pan = _pan;
+        }
+    }
+
+    public void AnimatePlaybackRate(float target, TimeSpan duration, NsEaseFunction easeFunction)
+    {
+        _rateAnimation = null;
+        if (duration > TimeSpan.Zero)
+        {
+            _rateAnimation = new ScalarAnimation(
+                value => PlaybackRate = value, PlaybackRate, target, duration, easeFunction);
+        }
+        else
+        {
+            PlaybackRate = target;
+        }
+    }
+
+    public void AnimatePan(float target, TimeSpan duration, NsEaseFunction easeFunction)
+    {
+        _panAnimation = null;
+        if (duration > TimeSpan.Zero)
+        {
+            _panAnimation = new ScalarAnimation(
+                value => Pan = value, Pan, target, duration, easeFunction);
+        }
+        else
+        {
+            Pan = target;
+        }
     }
 
     public void AnimateVolume(float target, TimeSpan duration)

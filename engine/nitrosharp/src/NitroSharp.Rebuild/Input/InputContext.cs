@@ -49,6 +49,25 @@ internal sealed class InputContext(GameWindow window) : IDisposable
         _confirmTriggered = false;
         return result;
     }
+
+    /// <summary>
+    /// True when the player asked to skip a movie this frame. The press is then
+    /// used up for every reader (dialogue waits, choice confirm and pointer
+    /// click), because menu threads keep running while a movie plays.
+    /// </summary>
+    public bool ConsumeMovieSkip()
+    {
+        if (!IsActionTriggered(InputAction.Advance) && !IsActionTriggered(InputAction.Back))
+        {
+            return false;
+        }
+
+        Array.Clear(_actionTriggered);
+        _confirmTriggered = false;
+        PointerPressed = false;
+        return true;
+    }
+
     private Gamepad Gamepad { get; set; } = Gamepad.Default(window is Sdl3Window);
 
     private float GetActionValue(InputAction action) => _actionValues[(int)action];
@@ -91,7 +110,7 @@ internal sealed class InputContext(GameWindow window) : IDisposable
         return false;
     }
 
-    public void Update(GameWindow window, SystemVariableLookup systemVariables)
+    public void Update(GameWindow window, SystemVariableLookup? systemVariables)
     {
         Snapshot = window.PumpEvents();
         UpdatePointerState();
@@ -115,6 +134,7 @@ internal sealed class InputContext(GameWindow window) : IDisposable
             Snapshot.IsKeyDown(Key.Space) ||
             Gamepad.IsButtonDown(GamepadButton.SouthA);
 
+        if (systemVariables is null) { return; }
         SystemVariableLookup sys = systemVariables;
         set(out sys.RightButtonDown, IsActionDown(InputAction.Back));
         set(out sys.X360StartButtonDown, IsActionDown(InputAction.Advance));

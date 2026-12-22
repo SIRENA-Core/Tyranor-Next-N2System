@@ -14,6 +14,11 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- Needs FFmpeg and OpenAL Soft at run time: -p:N2RealMedia=true -->
+  <ItemGroup Condition=" '$(N2RealMedia)' != 'true' ">
+    <Compile Remove="RealMedia/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\NitroSharp.Rebuild\NitroSharp.Rebuild.csproj" />
   </ItemGroup>

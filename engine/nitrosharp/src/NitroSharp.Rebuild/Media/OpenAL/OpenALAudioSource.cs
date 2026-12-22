@@ -107,6 +107,12 @@ namespace NitroSharp.Media.OpenAL
             }
         }
 
+        /// <remarks>
+        /// OpenAL only spatialises mono buffers, and the engine resamples every
+        /// stream to the stereo output layout, so this has no audible effect
+        /// there. The shipped scripts only ever pass 0; a real stereo balance
+        /// would have to be mixed into the samples.
+        /// </remarks>
         public override float Pan
         {
             get => _pan;
@@ -148,6 +154,12 @@ namespace NitroSharp.Media.OpenAL
         }
 
         public float Gain => _gain;
+
+        public override void ResetForReuse()
+        {
+            base.ResetForReuse();
+            SystemVolume = 1.0f;
+        }
 
         private void ApplyGain()
         {

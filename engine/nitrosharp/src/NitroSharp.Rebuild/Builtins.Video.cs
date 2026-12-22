@@ -120,9 +120,7 @@ internal sealed partial class Builtins
     {
         if (_movieSession is not { } session) { return; }
 
-        bool skip = session.Skippable
-            && (_ctx.InputContext.Consume(Input.InputAction.Advance)
-                || _ctx.InputContext.Consume(Input.InputAction.Back));
+        bool skip = session.Skippable && _ctx.InputContext.ConsumeMovieSkip();
 
         MovieEndReason reason = session.Evaluate(Clock.Elapsed, skip);
         if (reason is MovieEndReason.Running or MovieEndReason.AlreadyFinished) { return; }

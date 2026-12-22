@@ -103,16 +103,19 @@ internal sealed partial class Builtins
     }
 
     /// <summary>
-    /// Original name: SetFrequency. Playback rate in thousandths (1000 = normal).
-    /// Written as plain internal methods here; work-compat turns them into
-    /// overrides of the new virtual methods.
+    /// Original name: SetFrequency. Playback rate in thousandths (1000 = normal),
+    /// reached over <paramref name="duration"/>. 0 is read as "original speed",
+    /// as DirectSound's DSBFREQUENCY_ORIGINAL does (an inference).
+    /// Written as plain internal methods here; they still have to be hooked up
+    /// to the dispatcher by overriding the corresponding virtual methods.
     /// </summary>
     internal void ApplyFrequency(in EntityQuery query, TimeSpan duration, int value, NsEaseFunction easeFunction)
     {
-        float rate = value / 1000.0f;
+        float rate = value > 0 ? value / 1000.0f : 1.0f;
+        duration = AdjustDuration(duration);
         foreach (Entity entity in Query(query))
         {
-            if (entity is Sound sound) { sound.PlaybackRate = rate; }
+            if (entity is Sound sound) { sound.AnimatePlaybackRate(rate, duration, easeFunction); }
         }
     }
 
@@ -120,15 +123,15 @@ internal sealed partial class Builtins
     internal void ApplyPan(in EntityQuery query, TimeSpan duration, int value, NsEaseFunction easeFunction)
     {
         float pan = Math.Clamp(value / 1000.0f, -1.0f, 1.0f);
+        duration = AdjustDuration(duration);
         foreach (Entity entity in Query(query))
         {
-            if (entity is Sound sound) { sound.Pan = pan; }
+            if (entity is Sound sound) { sound.AnimatePan(pan, duration, easeFunction); }
         }
     }
 
     /// <summary>
-    /// Original name: SetStream. Seeks an audio stream. The script only uses it
-    /// to restart BGM from a position, which a fresh stream already satisfies.
+    /// Original name: SetStream. Seeks an audio stream to a position.
     /// </summary>
     internal void ApplyStream(in EntityQuery query, TimeSpan position)
     {
@@ -221,7 +224,7 @@ internal sealed partial class Builtins
             switch (entity)
             {
                 case Sound sound:
-                    return (int)sound.Stream.Elapsed.TotalMilliseconds;
+                    return (int)sound.Elapsed.TotalMilliseconds;
                 case Video video:
                     return (int)video.Stream.Elapsed.TotalMilliseconds;
             }
@@ -237,7 +240,7 @@ internal sealed partial class Builtins
             switch (entity)
             {
                 case Sound sound:
-                    return (int)Math.Max(0, (sound.Stream.Duration - sound.Stream.Elapsed).TotalMilliseconds);
+                    return (int)Math.Max(0, (sound.Stream.Duration - sound.Elapsed).TotalMilliseconds);
                 case Video video:
                     return (int)Math.Max(0, (video.Stream.Duration - video.Stream.Elapsed).TotalMilliseconds);
             }
