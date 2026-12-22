@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using NitroSharp.Media.OpenAL;
 using NitroSharp.NsScript;
 
@@ -19,11 +20,14 @@ namespace NitroSharp.Media;
 /// </summary>
 internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
 {
-    private readonly PooledAudioSource _audioSource;
+    private readonly AudioContext _audioContext;
+    private readonly Func<Stream?> _openStream;
+    private PooledAudioSource _audioSource;
     private VolumeAnimation? _volumeAnimation;
     private bool _playbackStarted;
     private bool _disposed;
     private bool _suspended;
+    private bool _scriptPaused;
 
     public Sound(
         EntityName name,
@@ -32,21 +36,33 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
         Stream stream,
         AudioContext audioContext,
         ZeroLog.Log log)
+        : this(name, parent, kind, () => stream, audioContext, log)
+    {
+    }
+
+    /// <summary>
+    /// <paramref name="openStream"/> is used again when the script replays the
+    /// entity, so a finished stream can be rebuilt from the beginning.
+    /// </summary>
+    public Sound(
+        EntityName name,
+        Entity? parent,
+        NsAudioKind kind,
+        Func<Stream?> openStream,
+        AudioContext audioContext,
+        ZeroLog.Log log)
         : base(name, parent)
     {
         Kind = kind;
+        _audioContext = audioContext;
+        _openStream = openStream;
         _audioSource = audioContext.RentAudioSource();
         try
         {
-            Stream = new MediaStream(
-                stream,
-                graphicsDevice: null,
-                _audioSource.Value,
-                audioContext.Device.AudioParameters);
+            Stream = OpenStream(_audioSource);
         }
         catch
         {
-            stream.Dispose();
             _audioSource.Dispose();
             throw;
         }
@@ -55,8 +71,23 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
         Volume = 1.0f;
     }
 
+    private MediaStream OpenStream(PooledAudioSource source)
+    {
+        Stream? stream = _openStream();
+        if (stream is null)
+        {
+            throw new InvalidOperationException("Audio stream is no longer available.");
+        }
+
+        return new MediaStream(
+            stream,
+            graphicsDevice: null,
+            source.Value,
+            _audioContext.Device.AudioParameters);
+    }
+
     public NsAudioKind Kind { get; }
-    public MediaStream Stream { get; }
+    public MediaStream Stream { get; private set; }
     public ZeroLog.Log Log { get; }
 
     public ReadOnlySpan<short> CurrentBuffer => _audioSource.Value.GetCurrentBuffer();
@@ -137,22 +168,99 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
         ApplyGain();
     }
 
+    /// <summary>
+    /// Starts playback, or restarts it from the beginning when the stream has
+    /// already been played or stopped. The scripts do both (config voice test
+    /// stops then plays the same entity, the sound library replays BGM).
+    /// </summary>
     public void Play()
     {
-        if (_playbackStarted) { return; }
-        _playbackStarted = true;
-        Stream.Start();
+        if (!_playbackStarted)
+        {
+            _playbackStarted = true;
+            Stream.Start();
+            return;
+        }
+
+        if (Stream.HasEnded)
+        {
+            // Rebuild the pipeline: a finished stream cannot be restarted, and
+            // the script does replay the same entity (config voice test, sound
+            // library BGM, button sounds after Stop).
+            Restart();
+            return;
+        }
+
+        Stream.Resume();
     }
 
-    public void Stop() => Stream.Stop();
+    private void Restart()
+    {
+        MediaStream previous = Stream;
+        previous.Dispose();
 
-    public void Pause() => Stream.Pause();
+        // Rebuild only after the old decoder stopped touching the shared
+        // source; ContinueWith runs synchronously when it is already done.
+        previous.DisposalTask.ContinueWith(
+            _ => RestartCore(),
+            TaskContinuationOptions.ExecuteSynchronously);
+    }
 
-    public void Resume() => Stream.Resume();
+    private void RestartCore()
+    {
+        if (_disposed) { return; }
+        try
+        {
+            Stream = OpenStream(_audioSource);
+            Stream.Start();
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"Cannot replay '{Kind}' audio: {e.GetBaseException().Message}");
+        }
+    }
 
+    /// <summary>
+    /// Seeks the stream. MediaStream has no seek API, so the closest behaviour
+    /// is to restart from the beginning when the target is near zero; other
+    /// positions are ignored and reported.
+    /// </summary>
+    public void Seek(TimeSpan position)
+    {
+        if (position <= TimeSpan.FromMilliseconds(1))
+        {
+            if (_playbackStarted && Stream.HasEnded) { Play(); }
+            return;
+        }
+
+        Log.Warn($"Seek to {position.TotalMilliseconds} ms is not supported; ignored.");
+    }
+
+    public void Stop()
+    {
+        _scriptPaused = false;
+        Stream.Stop();
+    }
+
+    public void Pause()
+    {
+        _scriptPaused = true;
+        Stream.Pause();
+    }
+
+    public void Resume()
+    {
+        _scriptPaused = false;
+        Stream.Resume();
+    }
+
+    /// <summary>
+    /// Pauses decoding for a backgrounded app. A sound the script paused itself
+    /// stays paused, and resume only restores what suspend paused.
+    /// </summary>
     public void SuspendMedia()
     {
-        if (_suspended || !Stream.IsPlaying) { return; }
+        if (_suspended || !Stream.IsPlaying || _scriptPaused) { return; }
         _suspended = true;
         Stream.Pause();
     }
@@ -161,7 +269,21 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
     {
         if (!_suspended) { return; }
         _suspended = false;
-        Stream.Resume();
+        if (!_scriptPaused) { Stream.Resume(); }
+    }
+
+    /// <summary>Playback rate; 1.0 is the original speed (SetFrequency / 1000).</summary>
+    public float PlaybackRate
+    {
+        get => _audioSource.Value.PlaybackRate;
+        set => _audioSource.Value.PlaybackRate = value;
+    }
+
+    /// <summary>Stereo pan, -1 left .. 1 right (SetPan / 1000).</summary>
+    public float Pan
+    {
+        get => _audioSource.Value.Pan;
+        set => _audioSource.Value.Pan = value;
     }
 
     public void AnimateVolume(float target, TimeSpan duration)
@@ -211,6 +333,19 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
         if (_disposed) { return; }
         _disposed = true;
         Stream.Dispose();
-        _audioSource.Dispose();
+
+        // The decoder finishes asynchronously and its teardown stops the
+        // source. Returning it to the pool before that would let the next voice
+        // rent the same source and be silenced by the late Stop.
+        Task disposal = Stream.DisposalTask;
+        if (disposal.IsCompleted)
+        {
+            _audioSource.Dispose();
+            return;
+        }
+
+        disposal.ContinueWith(
+            _ => _audioSource.Dispose(),
+            TaskContinuationOptions.ExecuteSynchronously);
     }
 }

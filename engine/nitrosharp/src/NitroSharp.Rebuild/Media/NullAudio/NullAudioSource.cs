@@ -62,6 +62,7 @@ namespace NitroSharp.Media.NullAudio
             Task? previous;
             lock (_sync)
             {
+                BeginPlay();
                 previous = _consumeTask;
                 StopLocked();
                 _cts = new CancellationTokenSource();

@@ -53,6 +53,7 @@ namespace NitroSharp.Media
         private readonly AsyncManualResetEvent _unpauseSignal = new(initialState: false);
 
         private bool _started;
+        private int _playToken;
         /// <summary>
         /// All the frames have been decoded *and displayed*
         /// </summary>
@@ -292,6 +293,7 @@ namespace NitroSharp.Media
                     : AVDiscard.AVDISCARD_ALL;
             }
 
+            _playToken = audioSource?.PlayToken ?? 0;
             if (audioSource is not null && (_audio = OpenStream(audioStreamId)) is not null)
             {
                 var options = new PipeOptions(minimumSegmentSize: 16384);
@@ -366,6 +368,7 @@ namespace NitroSharp.Media
                     _audioPipe.Writer
                 )));
                 _audioSource.Play(_audioPipe.Reader);
+                _playToken = _audioSource.PlayToken;
             }
 
             if (_video is not null && _videoBuffer is not null)
@@ -390,13 +393,20 @@ namespace NitroSharp.Media
             _loopRegion = loopRegion;
         }
 
+        /// <summary>True once playback finished or was stopped for good.</summary>
+        public bool HasEnded => _cts.IsCancellationRequested
+            || _videoEnded
+            || (!IsPlaying && _started);
+
         public void Stop()
         {
             _cts.Cancel();
             _resumeReading.Set();
-            _audioSource?.Stop();
+            _audioSource?.StopIfCurrent(_playToken);
             _videoEnded = true;
         }
+
+
 
         public void Pause()
         {
@@ -947,8 +957,16 @@ namespace NitroSharp.Media
             return result == 0 ? ffmpeg.AVERROR_EOF : result;
         }
 
+        /// <summary>
+        /// Completes once the decoder threads have stopped and every native
+        /// resource is released. The audio source is silenced (not returned to
+        /// the pool) so the owner can hand it back only after this finishes.
+        /// </summary>
+        public Task DisposalTask { get; private set; } = Task.CompletedTask;
+
         public void Dispose()
         {
+            int token = _playToken;
             _audioSource?.Pause();
             _audioSource?.FlushBuffers();
             _cts.Cancel();
@@ -959,27 +977,25 @@ namespace NitroSharp.Media
 
             if (_combinedTask is not null)
             {
-                _ = _combinedTask.ContinueWith(
-                    _ => finishDispose(),
+                DisposalTask = _combinedTask.ContinueWith(
+                    _ => finishDispose(token),
                     TaskContinuationOptions.ExecuteSynchronously
                 );
             }
             else
             {
-                finishDispose();
+                finishDispose(token);
             }
 
-            void finishDispose()
+            void finishDispose(int playToken)
             {
                 _video?.Dispose();
                 _audio?.Dispose();
                 _videoBuffer?.Dispose();
 
-                if (_audioSource is not null)
-                {
-                    Debug.Assert(_audioSource is not null);
-                    _audioSource.Stop();
-                }
+                // Only silence the source if this stream still owns it. A pooled
+                // source reused by the next voice must not be stopped here.
+                _audioSource?.StopIfCurrent(playToken);
 
                 _formatContext.Dispose();
                 _fileStream.Dispose();

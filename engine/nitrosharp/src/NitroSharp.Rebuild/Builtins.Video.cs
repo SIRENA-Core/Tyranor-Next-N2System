@@ -9,6 +9,8 @@ namespace NitroSharp;
 
 internal sealed partial class Builtins
 {
+    private MovieSession? _movieSession;
+
     public override void PlayVideo(
         in EntityPath entityPath,
         int priority,
@@ -63,9 +65,9 @@ internal sealed partial class Builtins
 
     /// <summary>
     /// Plays a full-screen movie. The second script argument is
-    /// #SYSTEM_break_play_movie: it says whether the player may skip the movie,
-    /// not whether to wait. Both cases block until playback ends; when skipping
-    /// is allowed, confirm/back/cancel ends it early.
+    /// #SYSTEM_break_play_movie: it says whether the player may skip, not
+    /// whether to wait. Both cases block until playback ends; when skipping is
+    /// allowed, confirm/back/cancel ends it early.
     /// </summary>
     public override void MoviePlay(string path, bool skippable)
     {
@@ -88,73 +90,53 @@ internal sealed partial class Builtins
             source: path);
 
         EntityQuery query = EntityQuery.Parse(movieName);
-        if (Query(query).Count == 0) { return; }
-
+        Video? video = null;
         foreach (Entity entity in Query(query))
         {
-            if (entity is Video video) { video.FitToDesignResolution = true; }
-        }
-
-        // The movie plays in its own entity while the calling thread waits. A
-        // bounded deadline keeps a missing decoder from parking the script.
-        TimeSpan timeout = GetMovieTimeout(query) + TimeSpan.FromSeconds(5);
-        // Only a skippable movie watches for input; the wait itself is bounded
-        // either way so a broken file cannot park the script thread.
-        _skippableMovieQuery = skippable ? query : null;
-        CurrentThread.Wait(Thread.WaitOperation.MediaCompleted(query, Clock.Elapsed + timeout));
-        _skippableMovieQuery = null;
-    }
-
-    private TimeSpan GetMovieTimeout(in EntityQuery query)
-    {
-        foreach (Entity entity in Query(query))
-        {
-            if (entity is Video video)
+            if (entity is Video found)
             {
-                return video.Stream.Duration;
-            }
-        }
-
-        return TimeSpan.FromMinutes(10);
-    }
-
-    /// <summary>
-    /// Called once per frame while a skippable movie is playing: confirm, back
-    /// or cancel ends the movie early. The entity is removed either way.
-    /// </summary>
-    internal void UpdateSkippableMovie()
-    {
-        if (_skippableMovieQuery is not { } query) { return; }
-
-        bool playing = false;
-        Video? movie = null;
-        foreach (Entity entity in Query(query))
-        {
-            if (entity is Video video && video.Stream.IsPlaying)
-            {
-                playing = true;
-                movie = video;
+                video = found;
                 break;
             }
         }
 
-        if (!playing)
+        if (video is null) { return; }
+
+        video.FitToDesignResolution = true;
+        TimeSpan timeout = video.Stream.Duration + TimeSpan.FromSeconds(5);
+
+        // Thread.Wait only registers the wait and returns, so the session must
+        // be kept here: UpdateMovie finishes it on a later frame, and the
+        // bounded deadline guarantees the wait cannot park forever.
+        _movieSession = new MovieSession(query, video, skippable, Clock.Elapsed + timeout);
+        CurrentThread.Wait(Thread.WaitOperation.MediaCompleted(query, Clock.Elapsed + timeout));
+    }
+
+    /// <summary>
+    /// Per-frame upkeep for the running movie. A skippable movie ends on confirm
+    /// or back; any ending removes the entity exactly once.
+    /// </summary>
+    internal void UpdateMovie()
+    {
+        if (_movieSession is not { } session) { return; }
+
+        bool skip = session.Skippable
+            && (_ctx.InputContext.Consume(Input.InputAction.Advance)
+                || _ctx.InputContext.Consume(Input.InputAction.Back));
+
+        MovieEndReason reason = session.Evaluate(Clock.Elapsed, skip);
+        if (reason is MovieEndReason.Running or MovieEndReason.AlreadyFinished) { return; }
+
+        if (session.Media is Video video)
         {
-            // Playback ended on its own; drop the entity and stop watching.
-            foreach (Entity entity in Query(query))
-            {
-                _world.DestroyEntity(entity);
-            }
-            _skippableMovieQuery = null;
-            return;
+            video.Stop();
+            _world.DestroyEntity(video);
         }
 
-        if (_ctx.InputContext.Consume(Input.InputAction.Advance)
-            || _ctx.InputContext.Consume(Input.InputAction.Back))
-        {
-            movie!.Stop();
-            _world.DestroyEntity(movie);
-            _skippableMovieQuery = null;
-        }
+        _movieSession = null;
+        _log.Info($"MoviePlay finished: {reason}.");
     }
+
+    /// <summary>Test seam: the session currently being watched, if any.</summary>
+    internal MovieSession? CurrentMovie => _movieSession;
 }

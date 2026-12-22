@@ -57,8 +57,8 @@ internal sealed partial class Builtins
             return;
         }
 
-        Stream? stream = _ctx.Content.TryOpenStream(fileName);
-        if (stream is null)
+        // Probe once so a missing file is reported here rather than on play.
+        if (_ctx.Content.TryOpenStream(fileName) is not { } probe)
         {
             if (_warnedMissingAudio.Add(fileName))
             {
@@ -66,12 +66,16 @@ internal sealed partial class Builtins
             }
             return;
         }
+        probe.Dispose();
 
+        // The factory is kept so a replay (Request Play after Stop or after the
+        // stream finished) can rebuild the decoder from the beginning.
+        string audioPath = fileName;
         var sound = new Sound(
             name,
             parent,
             kind,
-            stream,
+            () => _ctx.Content.TryOpenStream(audioPath),
             _ctx.AudioContext,
             _ctx.RootLog);
         _world.AddEntity(sound);
@@ -96,6 +100,42 @@ internal sealed partial class Builtins
         }
 
         WaitOpt(Thread.WaitCondition.FadeCompleted, query, duration);
+    }
+
+    /// <summary>
+    /// Original name: SetFrequency. Playback rate in thousandths (1000 = normal).
+    /// Written as plain internal methods here; work-compat turns them into
+    /// overrides of the new virtual methods.
+    /// </summary>
+    internal void ApplyFrequency(in EntityQuery query, TimeSpan duration, int value, NsEaseFunction easeFunction)
+    {
+        float rate = value / 1000.0f;
+        foreach (Entity entity in Query(query))
+        {
+            if (entity is Sound sound) { sound.PlaybackRate = rate; }
+        }
+    }
+
+    /// <summary>Original name: SetPan. Stereo panning in thousandths.</summary>
+    internal void ApplyPan(in EntityQuery query, TimeSpan duration, int value, NsEaseFunction easeFunction)
+    {
+        float pan = Math.Clamp(value / 1000.0f, -1.0f, 1.0f);
+        foreach (Entity entity in Query(query))
+        {
+            if (entity is Sound sound) { sound.Pan = pan; }
+        }
+    }
+
+    /// <summary>
+    /// Original name: SetStream. Seeks an audio stream. The script only uses it
+    /// to restart BGM from a position, which a fresh stream already satisfies.
+    /// </summary>
+    internal void ApplyStream(in EntityQuery query, TimeSpan position)
+    {
+        foreach (Entity entity in Query(query))
+        {
+            if (entity is Sound sound) { sound.Seek(position); }
+        }
     }
 
     public override void ToggleLooping(in EntityQuery query, bool enable)

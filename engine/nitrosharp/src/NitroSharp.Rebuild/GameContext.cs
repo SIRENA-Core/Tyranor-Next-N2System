@@ -97,7 +97,7 @@ internal sealed class GameContext
         // Config-screen volumes are script flags; re-apply them every frame so
         // slider changes reach sounds that are already playing.
         Builtins?.UpdateSystemVolumes();
-        Builtins?.UpdateSkippableMovie();
+        Builtins?.UpdateMovie();
         World.Update(this);
         if (Content.ResolveAssets())
         {

@@ -22,6 +22,8 @@ namespace NitroSharp.Media.OpenAL
         uint UnqueueBuffer(uint source);
         void SetLooping(uint source, bool looping);
         void SetGain(uint source, float gain);
+        void SetPitch(uint source, float pitch);
+        void SetPosition(uint source, float x, float y, float z);
 
         void Play(uint source);
         void Pause(uint source);
@@ -120,6 +122,11 @@ namespace NitroSharp.Media.OpenAL
             => AL10.alSourcei(source, AL10.AL_LOOPING, looping ? 1 : 0);
 
         public void SetGain(uint source, float gain) => AL10.alSourcef(source, AL10.AL_GAIN, gain);
+
+        public void SetPitch(uint source, float pitch) => AL10.alSourcef(source, AL10.AL_PITCH, pitch);
+
+        public void SetPosition(uint source, float x, float y, float z)
+            => AL10.alSource3f(source, AL10.AL_POSITION, x, y, z);
 
         public void Play(uint source) => AL10.alSourcePlay(source);
         public void Pause(uint source) => AL10.alSourcePause(source);

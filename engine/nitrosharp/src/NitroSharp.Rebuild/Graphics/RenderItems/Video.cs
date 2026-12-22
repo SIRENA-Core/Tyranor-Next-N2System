@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Numerics;
+using System.Threading.Tasks;
 using NitroSharp.Graphics.Core;
 using NitroSharp.Media;
 using NitroSharp.NsScript;
@@ -21,6 +22,7 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
     private bool _playbackStarted;
     private bool _disposed;
     private bool _suspended;
+    private bool _scriptPaused;
 
     public Video(
         EntityName name,
@@ -171,13 +173,27 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
         set => _audioSource.Value.Volume = Math.Clamp(value, 0.0f, 1.0f);
     }
 
-    public void Stop() => Stream.Stop();
-    public void Pause() => Stream.Pause();
-    public void Resume() => Stream.Resume();
+    public void Stop()
+    {
+        _scriptPaused = false;
+        Stream.Stop();
+    }
+
+    public void Pause()
+    {
+        _scriptPaused = true;
+        Stream.Pause();
+    }
+
+    public void Resume()
+    {
+        _scriptPaused = false;
+        Stream.Resume();
+    }
 
     public void SuspendMedia()
     {
-        if (_suspended || !Stream.IsPlaying) { return; }
+        if (_suspended || !Stream.IsPlaying || _scriptPaused) { return; }
         _suspended = true;
         Stream.Pause();
     }
@@ -186,7 +202,7 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
     {
         if (!_suspended) { return; }
         _suspended = false;
-        Stream.Resume();
+        if (!_scriptPaused) { Stream.Resume(); }
     }
 
     public override bool Request(NsEntityAction action)
@@ -222,6 +238,18 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
         if (_disposed) { return; }
         _disposed = true;
         Stream.Dispose();
-        _audioSource.Dispose();
+
+        // Same rule as Sound: hand the source back only after the decoder has
+        // finished, so a late teardown cannot stop the next playback.
+        Task disposal = Stream.DisposalTask;
+        if (disposal.IsCompleted)
+        {
+            _audioSource.Dispose();
+            return;
+        }
+
+        disposal.ContinueWith(
+            _ => _audioSource.Dispose(),
+            TaskContinuationOptions.ExecuteSynchronously);
     }
 }

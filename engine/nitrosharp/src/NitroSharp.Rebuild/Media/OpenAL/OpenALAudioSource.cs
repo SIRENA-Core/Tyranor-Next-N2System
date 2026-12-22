@@ -34,6 +34,8 @@ namespace NitroSharp.Media.OpenAL
         private volatile bool _isPaused;
         private volatile bool _devicePaused;
         private float _logicalVolume = 1.0f;
+        private float _playbackRate = 1.0f;
+        private float _pan;
         private float _systemVolume = 1.0f;
         private float _gain = 1.0f;
 
@@ -61,6 +63,8 @@ namespace NitroSharp.Media.OpenAL
             }
             al.SetLooping(_source, false);
             al.SetGain(_source, _gain);
+            // Relative coordinates so panning does not depend on a listener.
+            al.SetPosition(_source, 0.0f, 0.0f, 0.0f);
         }
 
         private OpenALFormat Format
@@ -80,14 +84,40 @@ namespace NitroSharp.Media.OpenAL
         }
 
         /// <summary>
-        /// Playback position inside the buffer that is currently sounding.
-        /// Only meaningful while the source is playing.
+        /// Playback position inside the buffer that is currently sounding. A
+        /// paused source keeps its offset, so elapsed time must not jump back.
         /// </summary>
         private int CurrentBufferProgress()
         {
-            if (_source == 0 || !_isPlaying || _isPaused) { return 0; }
+            if (_source == 0 || !_isPlaying) { return 0; }
             int offset = _al.GetSampleOffset(_source);
             return offset > 0 ? offset : 0;
+        }
+
+        public override float PlaybackRate
+        {
+            get => _playbackRate;
+            set
+            {
+                _playbackRate = Math.Clamp(value, 0.1f, 4.0f);
+                lock (_sync)
+                {
+                    if (_source != 0) { _al.SetPitch(_source, _playbackRate); }
+                }
+            }
+        }
+
+        public override float Pan
+        {
+            get => _pan;
+            set
+            {
+                _pan = Math.Clamp(value, -1.0f, 1.0f);
+                lock (_sync)
+                {
+                    if (_source != 0) { _al.SetPosition(_source, _pan, 0.0f, 0.0f); }
+                }
+            }
         }
 
         public override float Volume
@@ -137,6 +167,7 @@ namespace NitroSharp.Media.OpenAL
             Task? previous;
             lock (_sync)
             {
+                BeginPlay();
                 previous = _consumeTask;
                 StopLocked();
                 _cts = new CancellationTokenSource();

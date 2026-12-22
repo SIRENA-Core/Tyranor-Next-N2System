@@ -20,6 +20,8 @@ internal sealed class FakeOpenALApi : IOpenALApi
         public bool Looping;
         public int SampleOffset;
         public int ProcessedPending;
+        public float Pitch = 1.0f;
+        public float PositionX;
     }
 
     private readonly Dictionary<uint, Source> _sources = [];
@@ -84,6 +86,10 @@ internal sealed class FakeOpenALApi : IOpenALApi
 
     public void SetGain(uint source, float gain) => _sources[source].Gain = gain;
 
+    public void SetPitch(uint source, float pitch) => _sources[source].Pitch = pitch;
+
+    public void SetPosition(uint source, float x, float y, float z) => _sources[source].PositionX = x;
+
     public void Play(uint source) => _sources[source].State = (int)OpenALSourceState.Playing;
 
     public void Pause(uint source)
@@ -122,6 +128,10 @@ internal sealed class FakeOpenALApi : IOpenALApi
     // --- test control -----------------------------------------------------
 
     public float GainOf(uint source) => _sources[source].Gain;
+
+    public float PitchOf(uint source) => _sources[source].Pitch;
+
+    public float PositionXOf(uint source) => _sources[source].PositionX;
 
     public int StateOf(uint source) => _sources[source].State;
 

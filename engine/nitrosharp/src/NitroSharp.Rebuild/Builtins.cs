@@ -27,7 +27,6 @@ internal sealed partial class Builtins : BuiltInFunctions
     private readonly HashSet<string> _warnedMissingTextures = new(StringComparer.Ordinal);
     private readonly HashSet<string> _warnedBlendFallbacks = new(StringComparer.Ordinal);
     private readonly HashSet<string> _warnedMissingAudio = new(StringComparer.Ordinal);
-    private EntityQuery? _skippableMovieQuery;
     private ChoiceController? _choiceController;
     private long _choiceInputFrameId = long.MinValue;
     private ChoiceInputState _choiceInput;
