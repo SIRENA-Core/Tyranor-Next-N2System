@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using NitroSharp.NsScript.Primitives;
 
@@ -225,6 +226,15 @@ internal sealed class BuiltInFunctionDispatcher
                 DateTime(ref args);
                 break;
 
+            case BuiltInFunction.SetVertex:
+                _impl.SetVertex(
+                    args.TakeEntityQuery(),
+                    args.TakeCoordinate(ConstantValue.BuiltInConstant(BuiltInConstant.Center)),
+                    args.TakeCoordinate(ConstantValue.BuiltInConstant(BuiltInConstant.Center)));
+                break;
+            case BuiltInFunction.SetScrollSpeed:
+                _impl.SetScrollSpeed(args.TakeEntityQuery(), args.TakeInt());
+                break;
             case BuiltInFunction.CreateScrollbar:
                 CreateScrollbar(ref args);
                 break;
@@ -529,10 +539,7 @@ internal sealed class BuiltInFunctionDispatcher
 
     private void SetBacklog(ref ArgConsumer args)
     {
-        string text = args.TakeString();
-        args.Take();
-        args.Take();
-        _impl.SetBacklog(text);
+        _impl.SetBacklog(args.TakeString());
     }
 
     private void ClearBacklog()
@@ -651,12 +658,11 @@ internal sealed class BuiltInFunctionDispatcher
     private void SetTone(ref ArgConsumer args)
     {
         EntityQuery query = args.TakeEntityQuery();
-        if (args.TakeConstant() != BuiltInConstant.Monochrome)
+        // Monochrome is the only tone the scripts use.
+        if (args.TakeConstant() == BuiltInConstant.Monochrome)
         {
-            throw new Exception();
+            _impl.Grayscale(query);
         }
-
-        _impl.Grayscale(query);
     }
 
     private void SetShade(ref ArgConsumer args)
@@ -667,7 +673,7 @@ internal sealed class BuiltInFunctionDispatcher
             {
                 BuiltInConstant.Heavy => 16u,
                 BuiltInConstant.Medium => 8u,
-                _ => throw new Exception()
+                _ => 4u
             }
         );
     }
@@ -716,27 +722,18 @@ internal sealed class BuiltInFunctionDispatcher
 
     private void LoadText(ref ArgConsumer args)
     {
-        // string subroutineName = args.TakeString();
-        // string boxName = args.TakeString();
-        // string blockName = args.TakeString();
-        // uint maxWidth = args.TakeUInt();
-        // uint maxHeight = args.TakeUInt();
-        // int letterSpacing = args.TakeInt();
-        // int lineSpacing = args.TakeInt();
-        //
-        // if (blockName.StartsWith('@'))
-        // {
-        //     blockName = blockName[1..];
-        // }
-        //
-        // NsxModule module = _impl.CurrentThread.CallFrameStack.Peek(1).Module;
-        // int sub = module.LookupSubroutineIndex(subroutineName);
-        // ref readonly SubroutineRuntimeInfo srti = ref module.GetSubroutineRuntimeInfo(sub);
-        // int blockIndex = srti.LookupDialogueBlockIndex(blockName);
-        // int codeOffset = module.GetSubroutine(sub).DialogueBlockOffsets[blockIndex];
-        //
-        // var token = new DialogueBlockToken(boxName, blockName, module, sub, codeOffset);
-        // _impl.LoadDialogueBlock(token, maxWidth, maxHeight, letterSpacing, lineSpacing);
+        string subroutineName = args.TakeString();
+        string boxName = args.TakeString();
+        string blockName = args.TakeString().TrimStart('@');
+        _impl.LoadText(
+            subroutineName,
+            EntityPath.Parse(boxName + "/" + blockName),
+            blockName,
+            maxWidth: args.TakeUInt(),
+            maxHeight: args.TakeUInt(),
+            letterSpacing: args.TakeInt(),
+            lineSpacing: args.TakeInt()
+        );
     }
 
     private void WaitText(ref ArgConsumer args)
@@ -1308,16 +1305,25 @@ internal sealed class BuiltInFunctionDispatcher
             {
                 BuiltInType.String => NsColor.FromString(val.AsString()!),
                 BuiltInType.Numeric => NsColor.FromRgb((int)val.AsNumber()!.Value),
-                BuiltInType.BuiltInConstant => NsColor.FromConstant(val.AsBuiltInConstant()!.Value),
+                BuiltInType.BuiltInConstant => NsColor.FromString(val.ConvertToString()),
+                BuiltInType.Null => NsColor.Black,
                 _ => UnexpectedType<NsColor>(val.Type)
             };
         }
 
-        public NsCoordinate TakeCoordinate()
+        public NsCoordinate TakeCoordinate() => TakeCoordinate(ConstantValue.Number(0));
+
+        // Scripts contain typos such as "Cnter"; the original engine tolerates them.
+        public NsCoordinate TakeCoordinate(in ConstantValue unrecognized)
         {
             ConstantValue val = TakeOpt(ConstantValue.Number(0));
-            NsCoordinate? ret = NsCoordinate.FromValue(val);
-            return ret ?? UnexpectedType<NsCoordinate>(val.Type);
+            if (val.Type is BuiltInType.String or BuiltInType.Null)
+            {
+                val = val.IsString && float.TryParse(val.AsString(), CultureInfo.InvariantCulture, out float number)
+                    ? ConstantValue.Number(number)
+                    : unrecognized;
+            }
+            return NsCoordinate.FromValue(val);
         }
 
         public NsTextDimension TakeDimension()

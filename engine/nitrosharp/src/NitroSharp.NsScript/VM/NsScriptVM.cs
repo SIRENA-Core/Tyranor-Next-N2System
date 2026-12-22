@@ -240,6 +240,7 @@ public sealed partial class NsScriptVM
                     ushort subroutineToken = program.DecodeToken();
                     frame.ProgramCounter = program.Position;
                     CallFrame newFrame = CreateEntryPointCallFrame(frame.Module, subroutineToken);
+                    newFrame.ChapterMark = frame.ChapterMark;
                     thread.CallFrameStack.Push(newFrame);
                     if (_log.IsDebugEnabled)
                     {
@@ -250,6 +251,9 @@ public sealed partial class NsScriptVM
                 case Opcode.CallChapter:
                     newFrame = externalCall(ref program);
                     frame.ProgramCounter = program.Position;
+                    newFrame.ChapterMark = opcode == Opcode.CallChapter
+                        ? builtins.CreationMark
+                        : frame.ChapterMark;
                     thread.CallFrameStack.Push(newFrame);
                     return TickResult.Ok;
                 case Opcode.CallScene:
@@ -264,6 +268,7 @@ public sealed partial class NsScriptVM
                     int @base = program.Position - 1;
                     int offset = program.DecodeOffset();
                     program.Position = @base + offset;
+                    thread.LoopedBack |= offset < 0;
                     break;
                 case Opcode.JumpIfTrue:
                     @base = program.Position - 1;
@@ -272,6 +277,7 @@ public sealed partial class NsScriptVM
                     if (condition.AsBool() ?? false)
                     {
                         program.Position = @base + offset;
+                        thread.LoopedBack |= offset < 0;
                     }
                     break;
                 case Opcode.JumpIfFalse:
@@ -281,6 +287,7 @@ public sealed partial class NsScriptVM
                     if (!(condition.AsBool() ?? false))
                     {
                         program.Position = @base + offset;
+                        thread.LoopedBack |= offset < 0;
                     }
                     break;
                 case Opcode.Return:
@@ -387,6 +394,7 @@ public sealed partial class NsScriptVM
                 }
                 case Opcode.SelectLoopStart:
                     thread.SelectResult = false;
+                    builtins.BeginSelect();
                     break;
                 case Opcode.IsPressed:
                     string choice = thisModule.GetString(program.DecodeToken());
@@ -457,7 +465,15 @@ public sealed partial class NsScriptVM
                     result = ConstantValue.Null;
                     break;
                 default:
-                    result = _builtInCallDispatcher.Dispatch(builtins, func, args);
+                    try
+                    {
+                        result = _builtInCallDispatcher.Dispatch(builtins, func, args);
+                    }
+                    catch (Exception e) when (e is NsxCallDispatchException or ArgumentException or FormatException)
+                    {
+                        // A script typo must not take the game down; skip the call.
+                        _log.Error($"{func} in '{frame.RuntimeInfo.SubroutineName}' was skipped: {e.Message}");
+                    }
                     break;
 
                 case BuiltInFunction.log:

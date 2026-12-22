@@ -167,7 +167,7 @@ internal readonly struct ResourceBindings(
     }
 }
 
-internal sealed class DrawBatch(RenderContext context) : IDisposable
+internal sealed partial class DrawBatch(RenderContext context) : IDisposable
 {
     private CommandList? _commandList;
     private bool _began;

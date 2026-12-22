@@ -318,7 +318,7 @@ public readonly struct Subroutine
         for (int i = 0; i < dialogueBlockCount; i++)
         {
             reader.Position = (BytecodeStart - subStart) + dialogueBlockOffsets[i];
-            dialogueBlocks.Add(new CompiledDialogueBlock(ref reader));
+            dialogueBlocks.Add(new CompiledDialogueBlock(ref reader, subStart));
         }
 
         DialogueBlocks = dialogueBlocks.ToImmutable();
@@ -330,13 +330,13 @@ public readonly struct Subroutine
 
 public readonly struct CompiledDialogueBlock
 {
-    internal CompiledDialogueBlock(ref BufferReader reader)
+    internal CompiledDialogueBlock(ref BufferReader reader, int subStart)
     {
         int partCount = reader.ReadByte();
         var parts = ImmutableArray.CreateBuilder<CompiledDialogueBlockPart>(partCount);
         for (int i = 0; i < partCount; i++)
         {
-            parts.Add(CompiledDialogueBlockPart.Deserialize(ref reader));
+            parts.Add(CompiledDialogueBlockPart.Deserialize(ref reader, subStart));
         }
 
         Parts = parts.ToImmutable();
@@ -354,14 +354,14 @@ public abstract class CompiledDialogueBlockPart
         CodeBlock = 2
     }
 
-    internal static CompiledDialogueBlockPart Deserialize(ref BufferReader reader)
+    internal static CompiledDialogueBlockPart Deserialize(ref BufferReader reader, int subStart)
     {
         var kind = (Kind)reader.ReadByte();
         return kind switch
         {
             Kind.Markup => new Markup(ref reader),
             Kind.BlankLine => BlankLine.Instance,
-            Kind.CodeBlock => new CodeBlock(ref reader),
+            Kind.CodeBlock => new CodeBlock(ref reader, subStart),
             _ => throw ThrowHelper.UnexpectedValueOf<Kind>()
         };
     }
@@ -389,10 +389,10 @@ public abstract class CompiledDialogueBlockPart
 
     public sealed class CodeBlock : CompiledDialogueBlockPart
     {
-        internal CodeBlock(ref BufferReader reader)
+        internal CodeBlock(ref BufferReader reader, int subStart)
         {
             ushort length = reader.ReadUInt16LE();
-            Position = reader.Position;
+            Position = subStart + reader.Position;
             reader.Position += length;
         }
 

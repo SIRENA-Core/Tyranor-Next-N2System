@@ -247,7 +247,7 @@ internal sealed class TextRenderContext : IDisposable
                 (buffer, _) = _gpuGlyphs.Append(new GpuGlyph
                 {
                     Offset = glyph.Position,
-                    GlyphRunId = glyphRunId,
+                    GlyphRunId = glyph.IsUpright ? glyphRunId | 0x40000000 : glyphRunId,
                     GlyphId = glyphCacheItem.UvRectPosition,
                     OutlineId = outlineId,
                     Opacity = opacityValues[i] * opacityMultiplier

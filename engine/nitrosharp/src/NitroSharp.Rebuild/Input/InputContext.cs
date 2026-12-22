@@ -35,6 +35,14 @@ internal sealed class InputContext(GameWindow window) : IDisposable
     private bool _usedTouch;
     private bool _confirmTriggered;
 
+    // select loops poll once per iteration, which may be later than the frame of the press,
+    // so clicks and navigation keys stay pending for a short while.
+    private const int PendingFrames = 20;
+    private int _clickFrames;
+    private Vector2 _clickPosition;
+    private int _keyFrames;
+    private bool _pendingConfirm, _pendingLeft, _pendingRight, _pendingUp, _pendingDown;
+
     private InputSnapshot Snapshot { get; set; } = null!;
 
     public Vector2 PointerPosition { get; private set; }
@@ -42,6 +50,50 @@ internal sealed class InputContext(GameWindow window) : IDisposable
     public bool PointerDown { get; private set; }
     public bool PointerPressed { get; private set; }
     public bool PointerMoved { get; private set; }
+
+    public Vector2? PendingClick => _clickFrames > 0 ? _clickPosition : null;
+
+    /// <summary>Marks the pending click and keys as handled, by a button or by the story text.</summary>
+    public void DiscardPending()
+    {
+        _clickFrames = 0;
+        _keyFrames = 0;
+        _pendingConfirm = _pendingLeft = _pendingRight = _pendingUp = _pendingDown = false;
+    }
+
+    public (bool Confirm, bool Left, bool Right, bool Up, bool Down) TakeSelectKeys()
+    {
+        var keys = (_pendingConfirm, _pendingLeft, _pendingRight, _pendingUp, _pendingDown);
+        _pendingConfirm = _pendingLeft = _pendingRight = _pendingUp = _pendingDown = false;
+        return keys;
+    }
+
+    private void LatchSelectInput()
+    {
+        if (_clickFrames > 0) { _clickFrames--; }
+        if (PointerPressed)
+        {
+            _clickFrames = PendingFrames;
+            _clickPosition = PointerPosition;
+        }
+        if (_keyFrames > 0 && --_keyFrames == 0)
+        {
+            _pendingConfirm = _pendingLeft = _pendingRight = _pendingUp = _pendingDown = false;
+        }
+        bool left = IsActionTriggered(InputAction.Left), right = IsActionTriggered(InputAction.Right);
+        bool up = IsActionTriggered(InputAction.Up), down = IsActionTriggered(InputAction.Down);
+        if (_confirmTriggered || left || right || up || down)
+        {
+            _keyFrames = PendingFrames;
+            _pendingConfirm |= _confirmTriggered;
+            _pendingLeft |= left;
+            _pendingRight |= right;
+            _pendingUp |= up;
+            _pendingDown |= down;
+        }
+    }
+
+    public bool SkipHeld => IsActionDown(InputAction.Skip);
 
     public bool ConsumeConfirm()
     {
@@ -114,6 +166,7 @@ internal sealed class InputContext(GameWindow window) : IDisposable
             Snapshot.IsKeyDown(Key.KeypadEnter) ||
             Snapshot.IsKeyDown(Key.Space) ||
             Gamepad.IsButtonDown(GamepadButton.SouthA);
+        LatchSelectInput();
 
         SystemVariableLookup sys = systemVariables;
         set(out sys.RightButtonDown, IsActionDown(InputAction.Back));

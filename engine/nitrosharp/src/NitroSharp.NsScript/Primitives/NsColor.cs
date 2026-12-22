@@ -44,19 +44,29 @@ public readonly record struct NsColor
         _ => throw ThrowHelper.ArgumentOutOfRange(nameof(constant))
     };
 
+    /// <summary>
+    /// Lenient like the original engine: quotes, whitespace, a "#" or "0x" prefix and any
+    /// number of hex digits are accepted ("#00000" is black). Extra high digits are dropped,
+    /// and text that is neither hex nor a color name reads as black.
+    /// </summary>
     public static NsColor FromString(string colorString)
     {
-        ReadOnlySpan<char> codeStr = colorString.StartsWith('#')
-            ? colorString.AsSpan(1)
-            : colorString;
+        ReadOnlySpan<char> code = colorString.AsSpan().Trim().Trim('"').Trim();
+        if (code.StartsWith("#")) { code = code[1..]; }
+        else if (code.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) { code = code[2..]; }
 
-        if (int.TryParse(codeStr, NumberStyles.HexNumber, null, out int colorCode))
+        if (code.Length > 0 && code.IndexOfAnyExcept("0123456789abcdefABCDEF") < 0)
         {
-            return FromRgb(colorCode);
+            ReadOnlySpan<char> low = code.Length > 6 ? code[^6..] : code;
+            return FromRgb(int.Parse(low, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
         }
 
-        return Enum.TryParse(colorString, true, out BuiltInConstant enumValue)
-            ? FromConstant(enumValue)
-            : throw ThrowHelper.ArgumentInvalid(nameof(colorString));
+        return Enum.TryParse(code, true, out BuiltInConstant value) ? value switch
+        {
+            BuiltInConstant.White or BuiltInConstant.Whited or BuiltInConstant.Gray
+                or BuiltInConstant.Red or BuiltInConstant.Green or BuiltInConstant.Blue
+                or BuiltInConstant.Yellow => FromConstant(value),
+            _ => Black
+        } : Black;
     }
 }

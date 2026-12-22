@@ -1,12 +1,13 @@
 using System;
 using System.Diagnostics;
+using NitroSharp.Graphics;
 using NitroSharp.Input;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.VM;
 
 namespace NitroSharp;
 
-internal sealed class Thread : Entity, IVmThread
+internal sealed partial class Thread : Entity, IVmThread
 {
     private NsScriptThreadState _vmState;
     private WaitOperation? _waitOperation;
@@ -40,14 +41,57 @@ internal sealed class Thread : Entity, IVmThread
         _waitOperation = null;
     }
 
+    // A runaway script must not freeze the frame.
+    private const int MaxCallsPerFrame = 4000;
+
+    // The wait to resume when a code block inside dialogue text returns.
+    private (WaitOperation Wait, int Depth)? _interrupted;
+
+    public override bool IsBusy => _isRunning && !IsMain && _vmState.CallDepth > 0;
+
     public override void Update(GameContext ctx)
     {
-        if (!IsEnabled || !_isRunning || _isPaused) { return; }
-        if (HasWaitExpired(ctx))
+        if (!IsEnabled || !_isRunning || _isPaused || !HasWaitExpired(ctx)) { return; }
+        _waitOperation = null;
+        bool animated = false;
+        _vmState.ConsumeLoopedBack();
+        for (int calls = 0; calls < MaxCallsPerFrame; calls++)
         {
-            _waitOperation = null;
-            ctx.VM.Tick(ref _vmState, ctx.Builtins);
+            NsScriptVM.TickResult result = ctx.VM.Tick(ref _vmState, ctx.Builtins);
+            if (_interrupted is { } interrupted && _vmState.CallDepth <= interrupted.Depth)
+            {
+                _waitOperation = interrupted.Wait;
+                _interrupted = null;
+                return;
+            }
+            if (result == NsScriptVM.TickResult.Yield || _waitOperation is not null
+                || !_isRunning || _isPaused || !IsEnabled || ctx.ShutdownSignal.IsCancellationRequested
+                || ctx.Builtins.TakePresentRequest())
+            {
+                return;
+            }
+            // Loops that animate without Wait advance one iteration per frame.
+            animated |= ctx.Builtins.TakeAnimated();
+            if (_vmState.ConsumeLoopedBack() && animated) { return; }
         }
+    }
+
+    private bool AdvanceText(GameContext ctx, in WaitOperation wait)
+    {
+        foreach (Entity entity in World.Query(wait.EntityQuery!.Value))
+        {
+            if (entity is not DialogueText text) { continue; }
+            switch (text.Step(ctx, out CompiledDialogueBlockPart.CodeBlock? code))
+            {
+                case PageStatus.Waiting:
+                    return false;
+                case PageStatus.RunCode:
+                    _interrupted = (wait, _vmState.CallDepth);
+                    ctx.VM.CallCodeBlock(ref _vmState, text.Block, code!);
+                    return true;
+            }
+        }
+        return true;
     }
 
     public override bool Request(NsEntityAction action)
@@ -92,13 +136,38 @@ internal sealed class Thread : Entity, IVmThread
         InputContext input = ctx.InputContext;
         return waitOperation switch
         {
-            { Condition: WaitCondition.UserInput } => input.Consume(InputAction.Advance),
+            { Condition: WaitCondition.UserInput } => input.Consume(InputAction.Advance) && discard(),
+            { Condition: WaitCondition.TextPage } => AdvanceText(ctx, waitOperation),
+            {
+                Condition: WaitCondition.ActionCompleted or WaitCondition.MovementCompleted,
+                EntityQuery: { } waited
+            } => hasActionCompleted(waited, waitOperation.Condition),
             {
                 Condition: WaitCondition.MoveCompleted or WaitCondition.FadeCompleted or WaitCondition.ZoomCompleted or WaitCondition.RotateCompleted,
                 EntityQuery: { } query
             } => hasAnimationCompleted(query, waitOperation.Condition),
             _ => false
         };
+
+        bool discard()
+        {
+            input.DiscardPending();
+            return true;
+        }
+
+        bool hasActionCompleted(in EntityQuery query, WaitCondition condition)
+        {
+            foreach (Entity entity in World.Query(query))
+            {
+                bool busy = condition == WaitCondition.MovementCompleted
+                    ? entity.IsAnimationActive(AnimationKind.Move)
+                    : Builtins.IsBusy(entity);
+                if (busy) { return false; }
+            }
+            // Media playback joins here: a wait on an action also needs
+            // Thread.IsMediaIdle(World, query) for sounds and movies.
+            return true;
+        }
 
         bool hasAnimationCompleted(in EntityQuery query, WaitCondition condition)
         {
@@ -131,6 +200,9 @@ internal sealed class Thread : Entity, IVmThread
         BezierMoveCompleted,
         TransitionCompleted,
         EntityIdle,
+        ActionCompleted,
+        MovementCompleted,
+        TextPage,
     }
 
     internal record struct WaitOperation(WaitCondition Condition, EntityQuery? EntityQuery, TimeSpan? Deadline)

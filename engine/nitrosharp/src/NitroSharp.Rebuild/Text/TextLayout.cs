@@ -131,7 +131,17 @@ namespace NitroSharp.Text
                     {
                         glyphPos.Y -= line.VerticalMetrics.Ascender + rubyTextOffset;
                     }
-                    _glyphs.Add(new PositionedGlyph(glyph.GlyphIndex, glyph.IsWhitespace, glyphPos));
+                    bool upright = false;
+                    ref readonly TextRun source = ref textRuns[(int)glyph.TextRunIndex];
+                    if (source.Vertical && VerticalText.IsUpright(glyph.Scalar))
+                    {
+                        upright = true;
+                        if (VerticalText.IsCorneredPunctuation(glyph.Scalar))
+                        {
+                            glyphPos.Y -= source.FontSize.Value.Value / 64.0f * 0.55f;
+                        }
+                    }
+                    _glyphs.Add(new PositionedGlyph(glyph.GlyphIndex, glyph.IsWhitespace, glyphPos, upright));
                     _opacityValues.Add(1.0f);
 
                     bool endGlyphRun = pos > 0
@@ -310,10 +320,13 @@ namespace NitroSharp.Text
             Position = position;
         }
 
-        public PositionedGlyph(uint index, bool isWhitespace, Vector2 position)
-            : this(index, isWhitespace ? GlyphFlags.Whitespace : GlyphFlags.None, position)
+        public PositionedGlyph(uint index, bool isWhitespace, Vector2 position, bool upright = false)
+            : this(index, (isWhitespace ? GlyphFlags.Whitespace : GlyphFlags.None)
+                | (upright ? GlyphFlags.Upright : GlyphFlags.None), position)
         {
         }
+
+        public bool IsUpright => (Flags & GlyphFlags.Upright) == GlyphFlags.Upright;
 
         public bool IsWhitespace => (Flags & GlyphFlags.Whitespace) == GlyphFlags.Whitespace;
 
@@ -325,7 +338,8 @@ namespace NitroSharp.Text
     internal enum GlyphFlags
     {
         None = 0,
-        Whitespace = 1
+        Whitespace = 1,
+        Upright = 2
     }
 
     [StructLayout(LayoutKind.Auto)]
@@ -434,6 +448,7 @@ namespace NitroSharp.Text
         public uint GlyphIndex { get; init; }
         public Vector2 Position;
         public bool IsWhitespace { get; init; }
+        public Rune Scalar { get; init; }
     }
 
     internal ref struct LineEnumerable<TUnit>
@@ -591,7 +606,7 @@ namespace NitroSharp.Text
                         TextRunIndex = c.TextRun,
                         GlyphIndex = c.GlyphIndex,
                         Position = new Vector2(caret + dimensions.Left, -dimensions.Top),
-                        IsWhitespace = Rune.IsWhiteSpace(c.Scalar)
+                        IsWhitespace = Rune.IsWhiteSpace(c.Scalar), Scalar = c.Scalar
                     };
                     glyphBuffer.Add(glyph);
                     caret += dimensions.Advance;
@@ -686,7 +701,7 @@ namespace NitroSharp.Text
                         GlyphIndex = c.GlyphIndex,
                         Position = position,
                         Kind = CharacterKind.RubyText,
-                        IsWhitespace = Rune.IsWhiteSpace(c.Scalar)
+                        IsWhitespace = Rune.IsWhiteSpace(c.Scalar), Scalar = c.Scalar
                     };
                     glyphBuffer.Add(glyph);
                     rubyCaret.X += blockWidth;
@@ -709,7 +724,7 @@ namespace NitroSharp.Text
                         GlyphIndex = c.GlyphIndex,
                         Position = position,
                         Kind = CharacterKind.RubyText,
-                        IsWhitespace = Rune.IsWhiteSpace(c.Scalar)
+                        IsWhitespace = Rune.IsWhiteSpace(c.Scalar), Scalar = c.Scalar
                     };
                     glyphBuffer.Add(glyph);
                     rubyCaret.X += dims.Advance;

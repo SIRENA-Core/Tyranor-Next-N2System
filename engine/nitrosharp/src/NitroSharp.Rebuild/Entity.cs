@@ -26,7 +26,7 @@ internal interface EntityInternal
 internal sealed class BlankEntity(EntityName name, Entity? parent) : Entity(name, parent);
 
 [DebuggerDisplay("{GetAbsolutePath()}")]
-internal abstract class Entity : EntityScope, EntityInternal, SmallLookupListEntry<EntityName>, IDisposable
+internal abstract partial class Entity : EntityScope, EntityInternal, SmallLookupListEntry<EntityName>, IDisposable
 {
     private SmallLookupList<EntityName, Entity> _children;
     private bool _hasExplicitEnabledState;
@@ -61,6 +61,12 @@ internal abstract class Entity : EntityScope, EntityInternal, SmallLookupListEnt
     public bool IsHideable { get; private set; }
     public bool IsClickable { get; private set; } = true;
     public bool IsPassive { get; private set; }
+
+    /// <summary>Request(Disused): destroy once nothing is running on it.</summary>
+    public bool DestroyWhenIdle { get; private set; }
+
+    /// <summary>Whether an animation, script or playback is still running on this entity.</summary>
+    public virtual bool IsBusy => false;
 
     public ref readonly SmallLookupList<EntityName, Entity> Children => ref _children;
 
@@ -155,6 +161,9 @@ internal abstract class Entity : EntityScope, EntityInternal, SmallLookupListEnt
                 return true;
             case NsEntityAction.Passive:
                 IsPassive = true;
+                return true;
+            case NsEntityAction.DestroyWhenIdle:
+                DestroyWhenIdle = true;
                 return true;
             case NsEntityAction.NoTextAnimation:
             case NsEntityAction.NoLog:

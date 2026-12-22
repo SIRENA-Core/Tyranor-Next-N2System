@@ -17,7 +17,7 @@ using ZeroLog;
 
 namespace NitroSharp;
 
-internal sealed class Builtins : BuiltInFunctions
+internal sealed partial class Builtins : BuiltInFunctions
 {
     private readonly GameContext _ctx;
     private readonly World _world;
@@ -25,9 +25,10 @@ internal sealed class Builtins : BuiltInFunctions
     private readonly HashSet<string> _warnedUnsupported = new(StringComparer.Ordinal);
     private readonly HashSet<string> _warnedRequests = new(StringComparer.Ordinal);
     private readonly HashSet<string> _warnedMissingTextures = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _warnedBlendFallbacks = new(StringComparer.Ordinal);
     private ChoiceController? _choiceController;
     private long _choiceInputFrameId = long.MinValue;
+    private long _selectIteration;
+    private Vector2 _lastSelectPointer;
     private ChoiceInputState _choiceInput;
 
     public Builtins(GameContext gameContext)
@@ -336,6 +337,15 @@ internal sealed class Builtins : BuiltInFunctions
 
     private SpriteTexture GetSpriteTexture(string source, DesignRectU? sourceRect = null)
     {
+        // SCREEN and VIDEO mean "what is on screen now"; video frames are part of it.
+        if (source.Equals("SCREEN", StringComparison.OrdinalIgnoreCase)
+            || source.Equals("VIDEO", StringComparison.OrdinalIgnoreCase))
+        {
+            return _ctx.RenderContext.CaptureScreen() is { } frame
+                ? SpriteTexture.FromCapture(frame, _ctx.RenderContext.DesignResolution)
+                    .WithSourceRectangle(sourceRect)
+                : SpriteTexture.SolidColor(RgbaFloat.Black, _ctx.RenderContext.DesignResolution);
+        }
         return ResolveSpriteTexture(
             _world,
             source,
@@ -458,15 +468,15 @@ internal sealed class Builtins : BuiltInFunctions
         var fontKey = new FontFaceKey(normalizedFamily, FontStyle.Regular);
         _ctx.FontSettings = _ctx.FontSettings with
         {
+            Vertical = family.StartsWith('@'),
             DefaultFont = fontKey,
             DefaultFontSize = new PtFontSize(size),
             DefaultTextColor = color.ToRgbaFloat().ToVector4(),
-            DefaultOutlineColor = outlineColor.ToRgbaFloat().ToVector4()
+            // Without an offset ("null"/NONE) the text has no outline.
+            DefaultOutlineColor = outlineOffset == NsOutlineOffset.Unspecified
+                ? null
+                : outlineColor.ToRgbaFloat().ToVector4()
         };
-    }
-
-    public override void WaitText(in EntityQuery query, TimeSpan timeout)
-    {
     }
 
     public override void CreateChoice(in EntityPath entityPath)
@@ -485,14 +495,18 @@ internal sealed class Builtins : BuiltInFunctions
         controller.SetNextFocus(first, second, focusDirection);
     }
 
+    public override void BeginSelect() => _selectIteration++;
+
     public override bool HandleInputEvents(in EntityQuery uiElementPath)
     {
         ChoiceController controller = GetChoiceController();
-        return controller.HandleInputEvents(
+        bool activated = controller.HandleInputEvents(
             uiElementPath,
             GetChoiceInputState(),
-            _ctx.FrameStamp.FrameId
+            _selectIteration
         );
+        if (controller.TakeClickUsed()) { _ctx.InputContext.DiscardPending(); }
+        return activated;
     }
 
     public override void SelectEnd()
@@ -532,24 +546,29 @@ internal sealed class Builtins : BuiltInFunctions
     private ChoiceController GetChoiceController()
         => _choiceController ??= new ChoiceController(_world, _ctx.RenderContext);
 
+    // Sampled once per select iteration, so every case of the iteration sees the same input.
     private ChoiceInputState GetChoiceInputState()
     {
-        long frameId = _ctx.FrameStamp.FrameId;
-        if (frameId != _choiceInputFrameId)
+        if (_selectIteration != _choiceInputFrameId)
         {
-            _choiceInputFrameId = frameId;
+            _choiceInputFrameId = _selectIteration;
             InputContext input = _ctx.InputContext;
+            Vector2? click = input.PendingClick;
+            Vector2 pointer = click ?? input.PointerPosition;
+            bool moved = input.PointerMoved || pointer != _lastSelectPointer;
+            _lastSelectPointer = pointer;
+            var keys = input.TakeSelectKeys();
             _choiceInput = new ChoiceInputState(
-                input.PointerPosition,
-                input.HasPointer,
-                input.PointerPressed,
+                pointer,
+                input.HasPointer || click is not null,
+                click is not null,
                 input.PointerDown,
-                input.ConsumeConfirm(),
-                input.Consume(InputAction.Left),
-                input.Consume(InputAction.Right),
-                input.Consume(InputAction.Up),
-                input.Consume(InputAction.Down),
-                input.PointerMoved
+                keys.Confirm,
+                keys.Left,
+                keys.Right,
+                keys.Up,
+                keys.Down,
+                moved
             );
         }
         return _choiceInput;
@@ -608,6 +627,7 @@ internal sealed class Builtins : BuiltInFunctions
             }
         }
 
+        _animated = true;
         WaitOpt(Thread.WaitCondition.MoveCompleted, query, waitTimeout);
     }
 
@@ -615,14 +635,17 @@ internal sealed class Builtins : BuiltInFunctions
     {
         duration = AdjustDuration(duration);
         waitTimeout = AdjustDuration(waitTimeout);
+        int mark = IsWildcard(query) ? CurrentThread.State.ChapterMark : 0;
         foreach (Entity entity in Query(query))
         {
             foreach (Entity node in entity.DescendantsAndSelf(selfFirst: false))
             {
+                if (mark > 0 && node is RenderItem item && item.CreationId < mark) { continue; }
                 node.Fade(dstOpacity, duration, easeFunction);
             }
         }
 
+        _animated = true;
         WaitOpt(Thread.WaitCondition.FadeCompleted, query, waitTimeout);
     }
 
@@ -638,6 +661,7 @@ internal sealed class Builtins : BuiltInFunctions
             }
         }
 
+        _animated = true;
         WaitOpt(Thread.WaitCondition.RotateCompleted, query, waitTimeout);
     }
 
@@ -651,6 +675,7 @@ internal sealed class Builtins : BuiltInFunctions
             entity.Scale(dstScale, duration, easeFunction);
         }
 
+        _animated = true;
         WaitOpt(Thread.WaitCondition.ZoomCompleted, query, waitTimeout);
     }
 
@@ -683,14 +708,13 @@ internal sealed class Builtins : BuiltInFunctions
 
     public override void Request(in EntityQuery query, NsEntityAction action)
     {
-        if (action is NsEntityAction.SetOverlayBlend or NsEntityAction.SetScreenBlend
-            && _warnedBlendFallbacks.Add(action.ToString()))
-        {
-            _log.Warn($"Action '{action}' has no dedicated blend pipeline yet; using additive blending.");
-        }
         foreach (Entity entity in Query(query))
         {
-            if (!entity.Request(action))
+            if (entity.Request(action))
+            {
+                if (action == NsEntityAction.DestroyWhenIdle) { _disused.Add(entity); }
+            }
+            else
             {
                 string key = $"{action}|{entity.GetAbsolutePath()}";
                 if (_warnedRequests.Add(key))
@@ -715,6 +739,7 @@ internal sealed class Builtins : BuiltInFunctions
 
     public override void WaitForInput()
     {
+        _ctx.InputContext.DiscardPending();
         CurrentThread.Wait(Thread.WaitOperation.UserInput(deadline: null));
     }
 

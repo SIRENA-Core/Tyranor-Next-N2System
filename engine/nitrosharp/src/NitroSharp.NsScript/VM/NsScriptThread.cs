@@ -13,6 +13,23 @@ public struct NsScriptThreadState
     internal ValueStack<ConstantValue> EvalStack;
     internal bool Yielded;
     internal bool SelectResult;
+    internal bool LoopedBack;
+
+    public readonly int CallDepth => CallFrameStack.Count;
+
+    /// <summary>
+    /// Creation mark of the innermost call_chapter: its wildcard fades must not reach
+    /// what the caller had on screen. Zero outside of a called chapter.
+    /// </summary>
+    public int ChapterMark => CallFrameStack.Count > 0 ? CurrentFrame.ChapterMark : 0;
+
+    /// <summary>Whether a loop jumped back since the last call, so hosts can pace it.</summary>
+    public bool ConsumeLoopedBack()
+    {
+        bool result = LoopedBack;
+        LoopedBack = false;
+        return result;
+    }
 
     internal NsScriptThreadState(CallFrame callFrame)
     {
@@ -32,6 +49,7 @@ internal struct CallFrame(NsxModule module, ushort subroutineIndex, CodeOffset p
     public readonly ushort SubroutineIndex = subroutineIndex;
 
     public CodeOffset ProgramCounter = pc;
+    public int ChapterMark;
 
     public ref readonly SubroutineRuntimeInfo RuntimeInfo =>
         ref Module.GetSubroutineRuntimeInfo(SubroutineIndex);

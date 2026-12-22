@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using NitroSharp.NsScript.Compiler;
+using NitroSharp.NsScript.Primitives;
+using NitroSharp.NsScript.Syntax;
+using NitroSharp.NsScript.VM;
+using Xunit;
+
+namespace NitroSharp.NsScript.Tests;
+
+public sealed class UiScriptTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("n2-ui-script").FullName;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    [Theory]
+    [InlineData("#00000", 0, 0, 0)]
+    [InlineData("#FFFFFF", 255, 255, 255)]
+    [InlineData("#fff", 0, 15, 255)]
+    [InlineData("#1234567", 0x23, 0x45, 0x67)]
+    [InlineData("\"#bb7420\"", 0xbb, 0x74, 0x20)]
+    [InlineData(" 0x0000FF ", 0, 0, 255)]
+    [InlineData("white", 255, 255, 255)]
+    [InlineData("nonsense", 0, 0, 0)]
+    public void ColorStringsAreReadLeniently(string text, int r, int g, int b)
+    {
+        NsColor color = NsColor.FromString(text);
+        Assert.Equal((r, g, b), ((int)color.R, (int)color.G, (int)color.B));
+    }
+
+    [Fact]
+    public void ScriptColorsOfAnyShapeReachSetFont()
+    {
+        var builtins = Run("""
+            chapter main
+            {
+                SetFont("font",21,#00000,#FFFFFF,500,NONE);
+                SetFont("font",11,#bb7420,"#BB7420",500,null);
+                SetFont("font",11,"#00000",#FFF,500,null);
+            }
+            """);
+
+        Assert.Equal(
+            [(0, 0xFFFFFF), (0xbb7420, 0xbb7420), (0, 0x000FFF)],
+            builtins.FontColors);
+    }
+
+    [Fact]
+    public void RulerInsideABlockCommentDoesNotCloseIt()
+    {
+        // Shipped scripts comment out whole tails of dead code that contain "//====*/" rulers;
+        // closing there would leave statements outside any function.
+        SyntaxTree tree = SyntaxTree.ParseText(SourceText.From("""
+            function before() { }
+            /*
+            function dead1() {
+            //==============================*/
+                if($x){ }
+            }
+            function dead2() { }
+            */
+            function after() { }
+            """));
+
+        var root = (SourceFileRoot)tree.Root;
+        Assert.Empty(tree.Diagnostics);
+        Assert.Equal(["before", "after"], root.SubroutineDeclarations.Select(x => x.Name.Value));
+    }
+
+    [Fact]
+    public void TextBlockPartsAfterACodeBlockStayReadableAndTheCodeRunsAsACall()
+    {
+        var builtins = Run("""
+            chapter main
+            {
+            <PRE @box0>
+            [text001]
+            first
+
+            {   Wait(7); }
+            second
+            {   Wait(8); }
+            third
+            </PRE>
+                LoadIt();
+                Wait(9);
+            }
+
+            function LoadIt()
+            {
+                LoadText("main", "@box0", "@text001", 550, 150, 0, 27);
+            }
+            """, runCodeBlocks: true);
+
+        Assert.Equal(["Markup", "BlankLine", "CodeBlock", "Markup", "CodeBlock", "Markup"], builtins.Parts);
+        Assert.Equal([7, 8, 9], builtins.Waits);
+    }
+
+    private Recorder Run(string script, bool runCodeBlocks = false)
+    {
+        File.WriteAllText(Path.Combine(_root, "script.nss"), script, Encoding.UTF8);
+        string outDir = Path.Combine(_root, "out");
+        Directory.CreateDirectory(outDir);
+        var compilation = new Compilation(_root, Encoding.UTF8);
+        EmittedCompilation emitted = compilation.Emit(
+            [compilation.GetSourceModule("script.nss")], outDir, "_globals");
+        Assert.Empty(emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        using var globals = File.OpenRead(Path.Combine(outDir, "_globals"));
+        var vm = new NsScriptVM(new FileSystemNsxModuleLocator(outDir, _root, Encoding.UTF8), globals);
+        var recorder = new Recorder { Machine = vm, RunCodeBlocks = runCodeBlocks };
+        recorder.State = vm.CreateThread("script", "main")!.Value;
+        for (int i = 0; i < 1000 && recorder.State.CallDepth > 0; i++)
+        {
+            vm.Tick(ref recorder.State, recorder);
+        }
+        return recorder;
+    }
+
+    private sealed class Recorder : BuiltInFunctions
+    {
+        public NsScriptVM Machine = null!;
+        public NsScriptThreadState State;
+        public bool RunCodeBlocks;
+        public List<(int, int)> FontColors { get; } = [];
+        public List<string> Parts { get; } = [];
+        public List<int> Waits { get; } = [];
+        private DialogueBlockRef? _block;
+
+        public override void SetFont(string family, uint size, NsColor color, NsColor outlineColor,
+            NsFontWeight weight, NsOutlineOffset outlineOffset)
+            => FontColors.Add((Rgb(color), Rgb(outlineColor)));
+
+        private static int Rgb(NsColor c) => c.R << 16 | c.G << 8 | c.B;
+
+        public override void Wait(TimeSpan delay) => Waits.Add((int)delay.TotalMilliseconds);
+
+        public override void LoadText(string subroutineName, in EntityPath boxName, string blockName,
+            uint maxWidth, uint maxHeight, int letterSpacing, int lineSpacing)
+        {
+            _block = Machine.FindDialogueBlock(ref State, subroutineName, blockName);
+            Assert.NotNull(_block);
+            foreach (CompiledDialogueBlockPart part in _block.Value.Block.Parts)
+            {
+                Parts.Add(part.GetType().Name);
+            }
+            if (!RunCodeBlocks) { return; }
+            // Pushed in reverse so that they run in order when this call returns.
+            foreach (CompiledDialogueBlockPart part in _block.Value.Block.Parts.Reverse())
+            {
+                if (part is CompiledDialogueBlockPart.CodeBlock code)
+                {
+                    Machine.CallCodeBlock(ref State, _block.Value, code);
+                }
+            }
+        }
+    }
+}

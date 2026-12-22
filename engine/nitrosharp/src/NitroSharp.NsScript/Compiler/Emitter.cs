@@ -1030,10 +1030,13 @@ internal ref struct Emitter
                 {
                     EmitStatement(statement);
                 }
+                // The block runs as its own call frame while the text is being shown.
+                EmitOpcode(Opcode.Return);
 
                 int newPosition = _code.Position;
                 _code.Position = lengthOffset;
-                _code.WriteUInt16LE((ushort)(newPosition - lengthOffset));
+                // The reader skips this many bytes after the length field itself.
+                _code.WriteUInt16LE(checked((ushort)(newPosition - lengthOffset - sizeof(ushort))));
                 _code.Position = newPosition;
                 break;
             }

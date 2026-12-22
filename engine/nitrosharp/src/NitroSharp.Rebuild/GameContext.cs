@@ -94,7 +94,9 @@ internal sealed class GameContext
         InputContext.Update(Window, VM.SystemVariables);
         RenderContext.BeginFrame(FrameStamp);
         World.BeginFrame();
+        Builtins.UpdatePointerControls();
         World.Update(this);
+        Builtins.DestroyIdleEntities();
         if (Content.ResolveAssets())
         {
             RenderContext.ResolveGlyphs();

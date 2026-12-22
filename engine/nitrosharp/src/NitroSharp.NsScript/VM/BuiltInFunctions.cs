@@ -87,7 +87,15 @@ public abstract class BuiltInFunctions
     public virtual void CreateTextBlock(in EntityPath entityPath, int priority, NsCoordinate x, NsCoordinate y, NsTextDimension width, NsTextDimension height, string markup) { NotImplemented(); }
 
     public virtual void SetFont(string family, uint size, NsColor color, NsColor outlineColor, NsFontWeight weight, NsOutlineOffset outlineOffset) { NotImplemented(); }
-    public virtual void LoadDialogueBlock(in DialogueBlockToken blockToken, uint maxWidth, uint maxHeight, int letterSpacing, int lineSpacing) { NotImplemented(); }
+    /// <summary>
+    /// Original name: LoadText.
+    /// </summary>
+    public virtual void LoadText(string subroutineName, in EntityPath boxName, string blockName, uint maxWidth, uint maxHeight, int letterSpacing, int lineSpacing) { NotImplemented(); }
+    public virtual void SetVertex(in EntityQuery query, NsCoordinate x, NsCoordinate y) { NotImplemented(); }
+    public virtual void SetScrollSpeed(in EntityQuery query, int speed) { NotImplemented(); }
+    public virtual void BeginSelect() { }
+    /// <summary>Grows with every entity created; see NsScriptThreadState.ChapterMark.</summary>
+    public virtual int CreationMark => 0;
     public virtual void WaitText(in EntityQuery query, TimeSpan timeout) { NotImplemented(); }
 
     public virtual void BoxBlur(in EntityQuery query, uint nbPasses) { NotImplemented(); }

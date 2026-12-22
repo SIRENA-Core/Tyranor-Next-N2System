@@ -95,10 +95,11 @@ internal sealed class TextBlock : RenderItem
         RenderContext renderContext = ctx.RenderContext;
         DesignSize size = GetSize(renderContext);
         Matrix4x4 transform = renderContext.GetTransformMatrix(
-            Transform,
+            RenderTransform,
             size,
             useScaling: true,
-            aligned: false
+            aligned: false,
+            Pivot
         );
         var rect = new ScreenRectU(PointU<ScreenPixel>.Zero, renderContext.RenderResolution);
         _textContext.Render(

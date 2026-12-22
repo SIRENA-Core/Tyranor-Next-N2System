@@ -79,6 +79,12 @@ internal abstract class Animation
     protected abstract AdvanceResult Advance();
 
     protected static float GetFactor(float progress, NsEaseFunction easeFunction)
+        => Easing.Apply(progress, easeFunction);
+}
+
+internal static class Easing
+{
+    public static float Apply(float progress, NsEaseFunction easeFunction)
     {
         return easeFunction switch
         {
