@@ -95,6 +95,18 @@
 
         // Used by SetTone
         Monochrome,
+        Sepia,
+        NegaPosi,
+        KitanoBlue,
+
+        // Used by SetShade. Only Heavy/Medium were in the original table; the
+        // remaining grades are named by the scripts themselves and are mapped
+        // to blur pass counts (see EnumConversions.ToBlurPasses).
+        ExtraLight,
+        Light,
+        SemiHeavy,
+        ExtraHeavy,
+        Nomore,
 
         // Used by CreateScrollbar
         Vertical,

@@ -311,7 +311,6 @@ public sealed partial class NsScriptVM
                     dispatchBuiltIn(ref program, ref thread);
                     frame.ProgramCounter = program.Position;
                     return TickResult.Ok;
-
                 case Opcode.ActivateBlock:
                     ushort blockId = program.DecodeToken();
                     (string box, string textName) = frame.RuntimeInfo.DialogueBlockInfos[blockId];
@@ -457,11 +456,18 @@ public sealed partial class NsScriptVM
                     result = ConstantValue.Null;
                     break;
                 default:
-                    // A call the engine cannot carry out costs that call, not the game.
-                    try { result = _builtInCallDispatcher.Dispatch(builtins, func, args); }
-                    catch (Exception e) when (e is not OperationCanceledException)
+                    // Operands the built-in cannot interpret are a problem of the script and
+                    // cost that one call. Engine failures (null references, device errors,
+                    // ...) still propagate.
+                    try
+                    {
+                        _builtInCallDispatcher.BeginCall();
+                        result = _builtInCallDispatcher.Dispatch(builtins, func, args);
+                    }
+                    catch (NsxArgumentException e)
                     {
                         ReportFailure(thisModule, program.Position - 3, $"{func}", e);
+                        result = ConstantValue.Null;
                     }
                     break;
 

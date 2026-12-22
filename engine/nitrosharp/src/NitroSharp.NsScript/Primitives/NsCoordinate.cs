@@ -95,7 +95,7 @@ public readonly record struct NsCoordinate
             BuiltInType.Numeric => new NsCoordinate(val.AsNumber()!.Value, isRelative: false),
             BuiltInType.DeltaNumeric => new NsCoordinate(val.AsDeltaNumber()!.Value, isRelative: true),
             BuiltInType.BuiltInConstant => FromConstant(val.AsBuiltInConstant()!.Value),
-            _ => throw ThrowHelper.ArgumentInvalid(nameof(val))
+            _ => throw new NsxArgumentException("Coordinate operand is not a number, delta or alignment.")
         };
     }
 
@@ -117,7 +117,7 @@ public readonly record struct NsCoordinate
             BuiltInConstant.OutBottom or BuiltInConstant.Bottom => new NsCoordinate(NsAlignment.Bottom, 0.0f),
             BuiltInConstant.Center or BuiltInConstant.Middle => new NsCoordinate(NsAlignment.Center, 0.5f),
             BuiltInConstant.Inherit => Inherit(),
-            _ => throw ThrowHelper.ArgumentOutOfRange(nameof(constant))
+            _ => throw new NsxArgumentException($"'{constant}' is not a coordinate alignment.")
         };
     }
 }

@@ -93,10 +93,65 @@ public abstract class BuiltInFunctions
     public virtual void BoxBlur(in EntityQuery query, uint nbPasses) { NotImplemented(); }
     public virtual void Grayscale(in EntityQuery query) { NotImplemented(); }
 
+    /// <summary>
+    /// Original name: SetTone. A null <paramref name="tone"/> cancels the effect.
+    /// The default implementation keeps the historical behaviour: Monochrome is
+    /// routed to <see cref="Grayscale"/> and other tones are reported as unsupported.
+    /// </summary>
+    public virtual void SetTone(in EntityQuery query, NsTone? tone)
+    {
+        if (tone == NsTone.Monochrome)
+        {
+            Grayscale(query);
+            return;
+        }
+
+        NotImplemented(nameof(SetTone));
+    }
+
+    /// <summary>
+    /// Original name: SetBlur. <paramref name="passes"/> of 0 turns blurring off.
+    /// </summary>
+    public virtual void Blur(in EntityQuery query, bool enable, uint passes, TimeSpan duration, TimeSpan waitTimeout)
+        => BoxBlur(query, enable ? passes : 0u);
+
+    /// <summary>
+    /// Original name: SetFrequency. Playback rate of an audio entity, in thousandths.
+    /// </summary>
+    public virtual void SetFrequency(in EntityQuery query, TimeSpan duration, int value, NsEaseFunction easeFunction)
+        { NotImplemented(); }
+
+    /// <summary>
+    /// Original name: SetPan. Stereo panning of an audio entity, in thousandths.
+    /// </summary>
+    public virtual void SetPan(in EntityQuery query, TimeSpan duration, int value, NsEaseFunction easeFunction)
+        { NotImplemented(); }
+
+    /// <summary>
+    /// Original name: SetStream. Seeks an audio stream.
+    /// </summary>
+    public virtual void SetStream(in EntityQuery query, TimeSpan position) { NotImplemented(); }
+
+    /// <summary>
+    /// Original name: LoadFont. The glyph list is a preload hint and may be ignored.
+    /// </summary>
+    public virtual void LoadFont(in EntityQuery query, string family, uint size, NsColor color, NsColor outlineColor, NsFontWeight weight, NsOutlineOffset outlineOffset, string glyphs)
+        { NotImplemented(); }
+
+    /// <summary>
+    /// Original name: ClearScore. <paramref name="global"/> selects the Global scope.
+    /// </summary>
+    public virtual void ClearScore(bool global) { NotImplemented(); }
+
     public virtual void CreateEffect(in EntityPath entityPath, int priority, NsCoordinate x, NsCoordinate y, uint width, uint height, string effectName) { NotImplemented(); }
 
     public virtual void CreateCube(in EntityPath entityPath, int priority, string front, string back, string right, string left, string top, string bottom) { NotImplemented(); }
-    public virtual void SetFieldOfView(string unk1, double unk2) { NotImplemented(); }
+
+    /// <summary>
+    /// Original name: SetFov. <paramref name="degrees"/> is the field of view of a cube.
+    /// </summary>
+    public virtual void SetFieldOfView(in EntityQuery query, float degrees) { NotImplemented(); }
+
     public virtual void MoveCube(in EntityQuery query, TimeSpan duration, NsNumeric dstX, NsNumeric dstY, NsNumeric dstZ, NsEaseFunction easeFunction, TimeSpan delay) { NotImplemented(); }
 
     public virtual void PlayVideo(in EntityPath entityPath, int priority, NsCoordinate x, NsCoordinate y, bool loop, bool alpha, string source) { NotImplemented(); }

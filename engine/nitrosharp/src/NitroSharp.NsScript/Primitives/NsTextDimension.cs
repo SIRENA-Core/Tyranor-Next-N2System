@@ -1,4 +1,4 @@
-﻿namespace NitroSharp.NsScript;
+namespace NitroSharp.NsScript;
 
 public enum NsTextDimensionVariant
 {
@@ -29,7 +29,7 @@ public readonly struct NsTextDimension
         return constant switch
         {
             BuiltInConstant.Auto => Auto,
-            _ => throw ThrowHelper.ArgumentOutOfRange(nameof(constant))
+            _ => throw new NsxArgumentException($"'{constant}' is not a text dimension.")
         };
     }
 }

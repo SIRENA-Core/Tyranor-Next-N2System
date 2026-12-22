@@ -94,7 +94,10 @@ public sealed partial class NsScriptVM
                 }
             }
         }
-        catch (Exception e)
+        // Loading or compiling the target can fail in many ways; defects of the engine
+        // itself are not one of them.
+        catch (Exception e) when (e is not (OperationCanceledException or NullReferenceException
+            or ObjectDisposedException or OutOfMemoryException))
         {
             problem = e.Message;
         }
@@ -164,7 +167,7 @@ public sealed partial class NsScriptVM
         if (!_reportedCalls.Add((module.Name, offset, what))) { return; }
         using SourceMappingScope sources = _moduleLocator.BeginSourceMapping();
         string message = $"{what} failed: {exception.Message} (at {Location(sources, module, offset)})";
-        _log.Error(message);
+        _log.Warn(message);
         ScriptError?.Invoke(message);
     }
 
@@ -184,7 +187,7 @@ public sealed partial class NsScriptVM
         NsCoordinate Coordinate(in ConstantValue value)
         {
             try { return NsCoordinate.FromValue(value); }
-            catch (ArgumentException e)
+            catch (NsxArgumentException e)
             {
                 ReportFailure(module, offset, $"Bezier point \"{value.ConvertToString()}\"", e);
                 return NsCoordinate.FromValue(ConstantValue.Delta(0));

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 
 namespace NitroSharp.NsScript;
@@ -16,6 +16,14 @@ public readonly record struct NsColor
     public byte G { get; }
     public byte B { get; }
 
+    /// <summary>
+    /// Set when the scripts pass <c>null</c> in a colour slot, meaning "leave the
+    /// colour alone". Consumers should treat it as fully transparent.
+    /// </summary>
+    public bool IsUnspecified { get; private init; }
+
+    public static NsColor Unspecified => new() { IsUnspecified = true };
+
     public static NsColor Black  => new(0, 0, 0);
     public static NsColor White => new(255, 255, 255);
     public static NsColor Red => new(255, 0, 0);
@@ -31,7 +39,10 @@ public readonly record struct NsColor
         return new NsColor(r, g, b);
     }
 
-    public static NsColor FromConstant(BuiltInConstant constant) => constant switch
+    public static NsColor FromConstant(BuiltInConstant constant)
+        => TryFromConstant(constant) ?? throw new NsxArgumentException($"'{constant}' is not a color.");
+
+    public static NsColor? TryFromConstant(BuiltInConstant constant) => constant switch
     {
         BuiltInConstant.Black => Black,
         BuiltInConstant.White => White,
@@ -41,11 +52,20 @@ public readonly record struct NsColor
         BuiltInConstant.Green => Green,
         BuiltInConstant.Blue => Blue,
         BuiltInConstant.Yellow => new NsColor(255, 255, 0),
-        _ => throw ThrowHelper.ArgumentOutOfRange(nameof(constant))
+        _ => null
     };
 
     public static NsColor FromString(string colorString)
+        => TryFromString(colorString) ?? throw new NsxArgumentException($"'{colorString}' is not a color.");
+
+    /// <summary>
+    /// Parses <c>#RRGGBB</c>, a bare hexadecimal triplet, or a colour constant name.
+    /// Returns null for anything else.
+    /// </summary>
+    public static NsColor? TryFromString(string colorString)
     {
+        if (string.IsNullOrWhiteSpace(colorString)) { return null; }
+
         ReadOnlySpan<char> codeStr = colorString.StartsWith('#')
             ? colorString.AsSpan(1)
             : colorString;
@@ -56,7 +76,7 @@ public readonly record struct NsColor
         }
 
         return Enum.TryParse(colorString, true, out BuiltInConstant enumValue)
-            ? FromConstant(enumValue)
-            : throw ThrowHelper.ArgumentInvalid(nameof(colorString));
+            ? TryFromConstant(enumValue)
+            : null;
     }
 }

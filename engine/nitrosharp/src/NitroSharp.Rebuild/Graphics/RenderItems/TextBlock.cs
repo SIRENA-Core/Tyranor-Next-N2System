@@ -24,7 +24,8 @@ internal sealed partial class TextBlock : RenderItem
         TextRenderContext textContext,
         FontSettings fontSettings,
         uint? maxWidth,
-        uint? maxHeight)
+        uint? maxHeight,
+        Action<string>? warnUnknownTag = null)
         : base(name, parent, priority)
     {
         _textContext = textContext;
@@ -32,15 +33,15 @@ internal sealed partial class TextBlock : RenderItem
         _fontSettings = fontSettings;
         _maxWidth = maxWidth;
         _maxHeight = maxHeight;
-        BuildLayout();
+        BuildLayout(warnUnknownTag);
     }
 
-    private void BuildLayout()
+    private void BuildLayout(Action<string>? warnUnknownTag)
     {
         var runs = new List<TextRun>();
         try
         {
-            Dialogue dialogue = Dialogue.Parse(_markup, _fontSettings);
+            Dialogue dialogue = Dialogue.Parse(_markup, _fontSettings, warnUnknownTag);
             foreach (DialogueSegment segment in dialogue.Segments)
             {
                 if (segment is TextSegment textSegment)

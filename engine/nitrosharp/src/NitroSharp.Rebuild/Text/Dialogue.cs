@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using NitroSharp.NsScript;
@@ -23,6 +24,29 @@ internal sealed class Dialogue
     public static Dialogue Parse(string markup, FontSettings fontConfig)
     {
         var root = MarkupContent.Parse(markup);
+        return s_treeFlattener.FlattenContent(root, fontConfig);
+    }
+
+    private static readonly HashSet<string> s_reportedTags = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Parses <paramref name="markup"/> and logs one warning per unknown tag name.
+    /// Unknown tags keep their inner text, so the dialogue still reads correctly.
+    /// </summary>
+    public static Dialogue Parse(string markup, FontSettings fontConfig, Action<string>? warnUnknownTag)
+    {
+        var root = MarkupContent.Parse(markup, out HashSet<string> unsupportedTags);
+        if (warnUnknownTag is not null)
+        {
+            foreach (string tag in unsupportedTags)
+            {
+                if (s_reportedTags.Add(tag))
+                {
+                    warnUnknownTag(tag);
+                }
+            }
+        }
+
         return s_treeFlattener.FlattenContent(root, fontConfig);
     }
 

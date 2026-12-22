@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 
 namespace NitroSharp.NsScript.Syntax.Markup
@@ -42,6 +43,18 @@ namespace NitroSharp.NsScript.Syntax.Markup
         {
             var parser = new MarkupParser(text);
             return parser.Parse();
+        }
+
+        /// <summary>
+        /// Parses <paramref name="text"/> and reports any tag the engine does not
+        /// understand through <paramref name="unsupportedTags"/>.
+        /// </summary>
+        public static MarkupContent Parse(string text, out HashSet<string> unsupportedTags)
+        {
+            var parser = new MarkupParser(text);
+            MarkupContent content = parser.Parse();
+            unsupportedTags = parser.UnsupportedTags;
+            return content;
         }
     }
 

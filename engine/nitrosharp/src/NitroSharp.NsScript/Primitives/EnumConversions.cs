@@ -55,7 +55,7 @@ internal static class EnumConversions
             BuiltInConstant.DxlAuto => NsEaseFunction.SineEaseOut,
             BuiltInConstant.AxlDxl => NsEaseFunction.SineEaseInOut,
             BuiltInConstant.DxlAxl => NsEaseFunction.SineEaseOutIn,
-            _ => throw ThrowHelper.ArgumentOutOfRange(nameof(val))
+            _ => throw new NsxArgumentException($"'{val}' does not fit this parameter.")
         };
     }
 
@@ -66,7 +66,7 @@ internal static class EnumConversions
             BuiltInConstant.BGM => NsAudioKind.BackgroundMusic,
             BuiltInConstant.SE => NsAudioKind.SoundEffect,
             BuiltInConstant.Voice => NsAudioKind.Voice,
-            _ => throw ThrowHelper.ArgumentOutOfRange(nameof(val))
+            _ => throw new NsxArgumentException($"'{val}' does not fit this parameter.")
         };
     }
 
@@ -94,7 +94,7 @@ internal static class EnumConversions
         {
             BuiltInConstant.Vertical => NsScrollDirection.Vertical,
             BuiltInConstant.Horizon => NsScrollDirection.Horizontal,
-            _ => throw ThrowHelper.ArgumentOutOfRange(nameof(val))
+            _ => throw new NsxArgumentException($"'{val}' does not fit this parameter.")
         };
     }
 
@@ -106,7 +106,42 @@ internal static class EnumConversions
             BuiltInConstant.Up => NsFocusDirection.Up,
             BuiltInConstant.Right => NsFocusDirection.Right,
             BuiltInConstant.Down => NsFocusDirection.Down,
-            _ => throw ThrowHelper.ArgumentOutOfRange(nameof(val))
+            _ => throw new NsxArgumentException($"'{val}' does not fit this parameter.")
+        };
+    }
+
+    /// <summary>
+    /// SetShade grade to box-blur pass count.
+    /// Heavy (16) and Medium (8) are the two grades the original dispatcher knew.
+    /// The remaining grades are named only by the scripts; their pass counts are
+    /// an approximation that keeps the ordering extra-light &lt; light &lt; medium
+    /// &lt; semi-heavy &lt; heavy &lt; extra-heavy. <c>Nomore</c> means "stop
+    /// blurring" and maps to zero passes.
+    /// </summary>
+    public static uint ToBlurPasses(BuiltInConstant val)
+    {
+        return val switch
+        {
+            BuiltInConstant.ExtraLight => 2u,
+            BuiltInConstant.Light => 4u,
+            BuiltInConstant.Medium => 8u,
+            BuiltInConstant.SemiHeavy => 12u,
+            BuiltInConstant.Heavy => 16u,
+            BuiltInConstant.ExtraHeavy => 24u,
+            BuiltInConstant.Nomore => 0u,
+            _ => throw new NsxArgumentException($"'{val}' does not fit this parameter.")
+        };
+    }
+
+    public static NsTone ToTone(BuiltInConstant val)
+    {
+        return val switch
+        {
+            BuiltInConstant.Monochrome => NsTone.Monochrome,
+            BuiltInConstant.Sepia => NsTone.Sepia,
+            BuiltInConstant.NegaPosi => NsTone.NegaPositive,
+            BuiltInConstant.KitanoBlue => NsTone.KitanoBlue,
+            _ => throw new NsxArgumentException($"'{val}' does not fit this parameter.")
         };
     }
 }
