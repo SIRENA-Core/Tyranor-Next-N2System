@@ -51,6 +51,14 @@
         "mount": "voice"
       },
       {
+        "archive": "cg2.npa",
+        "mount": "cg2"
+      },
+      {
+        "archive": "sound2.npa",
+        "mount": "sound2"
+      },
+      {
         "archive": "system.npa",
         "mount": "system"
       },

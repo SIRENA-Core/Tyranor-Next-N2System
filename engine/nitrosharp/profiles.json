@@ -227,6 +227,14 @@
           "archive": "voice.npa"
         },
         {
+          "mount": "cg2",
+          "archive": "cg2.npa"
+        },
+        {
+          "mount": "sound2",
+          "archive": "sound2.npa"
+        },
+        {
           "mount": "system",
           "archive": "system.npa"
         },
