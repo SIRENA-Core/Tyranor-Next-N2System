@@ -51,13 +51,14 @@ public struct SmallList<T>
         }
         else
         {
-            if (_array is null)
+            // Also with an array left over from before a Clear: it holds the old elements.
+            if (_count == MaxFixed)
             {
-                _array = new T[MaxFixed * 2];
+                _array ??= new T[MaxFixed * 2];
                 fixedElements.CopyTo(_array);
                 fixedElements.Clear();
             }
-            if (_count == _array.Length)
+            else if (_count == _array!.Length)
             {
                 Array.Resize(ref _array, _array.Length * 2);
             }
@@ -89,10 +90,10 @@ public struct SmallList<T>
         ptr = last;
         last = default!;
 
-        if (_array is not null && _count <= MaxFixed)
+        // The last element that did not fit moved out: back to the inline storage.
+        if (_count == MaxFixed)
         {
-            elements = elements[1..];
-            elements.CopyTo(_fixedItems.AsSpan());
+            elements[..MaxFixed].CopyTo(_fixedItems.AsSpan());
             elements.Clear();
         }
 
