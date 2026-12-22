@@ -516,6 +516,12 @@ namespace NitroSharp.NsScript.Syntax
             {
                 EatToken();
                 newPrecedence = Precedence.Unary;
+                // A bare '@' is "no change": Move(x, 1000, @, @-30).
+                if (unaryOperator == UnaryOperatorKind.Delta && _currentToken.Kind
+                    is SyntaxTokenKind.Comma or SyntaxTokenKind.CloseParen or SyntaxTokenKind.Semicolon)
+                {
+                    return new LiteralExpression(ConstantValue.Delta(0), tkSpan);
+                }
                 Expression operand = ParseSubExpression(newPrecedence);
                 var fullSpan = TextSpan.FromBounds(tkSpan.Start, operand.Span.End);
                 leftOperand = new UnaryExpression(
@@ -549,6 +555,20 @@ namespace NitroSharp.NsScript.Syntax
                 if (newPrecedence < minPrecedence)
                 {
                     break;
+                }
+
+                // An unquoted wildcard query: FadeDelete(@StR*, 1000, false).
+                if (tk == SyntaxTokenKind.Asterisk
+                    && PeekToken(1).Kind is SyntaxTokenKind.Comma or SyntaxTokenKind.CloseParen
+                    && leftOperand is UnaryExpression
+                    {
+                        OperatorKind.Value: UnaryOperatorKind.Delta,
+                        Operand: NameExpression { Sigil: SigilKind.None } wildcard
+                    })
+                {
+                    EatToken();
+                    var querySpan = TextSpan.FromBounds(leftOperand.Span.Start, tkSpan.End);
+                    return new LiteralExpression(ConstantValue.String($"@{wildcard.Name}*"), querySpan);
                 }
 
                 EatToken();

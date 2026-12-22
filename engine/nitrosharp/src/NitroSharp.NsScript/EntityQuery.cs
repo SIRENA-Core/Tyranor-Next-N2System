@@ -85,8 +85,10 @@ public readonly record struct EntityQueryPart(EntityPattern Pattern, EntityQuery
         };
 
         ReadOnlySpan<char> patternText = text[prefixLength..];
+        // Scripts write "@" + name with names that already carry their '@'.
+        if (prefixLength > 0 && text[prefixLength - 1] == '@') { patternText = patternText.TrimStart('@'); }
         bool forceEndsQuery = false;
-        if (text[^1] == '>')
+        if (patternText.Length > 0 && text[^1] == '>')
         {
             forceEndsQuery = true;
             patternText = patternText[..^1];

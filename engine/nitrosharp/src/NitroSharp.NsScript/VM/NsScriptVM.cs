@@ -215,18 +215,26 @@ public sealed partial class NsScriptVM
                     break;
                 case Opcode.Neg:
                     ref ConstantValue val = ref evalStack.Peek();
-                    val = ConstantValue.Number(-(val.AsNumber() ?? 0));
+                    val = val.UnwrapScalar().AsDeltaNumber() is { } negated
+                        ? ConstantValue.Delta(-negated)
+                        : ConstantValue.Number(-(val.AsNumber() ?? 0));
                     break;
                 case Opcode.Inc:
                     val = ref evalStack.Peek();
-                    val = ConstantValue.Number((val.AsNumber() ?? 0) + 1);
+                    val = val.UnwrapScalar().AsDeltaNumber() is { } incremented
+                        ? ConstantValue.Delta(incremented + 1)
+                        : ConstantValue.Number((val.AsNumber() ?? 0) + 1);
                     break;
                 case Opcode.Dec:
                     val = ref evalStack.Peek();
-                    val = ConstantValue.Number((val.AsNumber() ?? 0) - 1);
+                    val = val.UnwrapScalar().AsDeltaNumber() is { } decremented
+                        ? ConstantValue.Delta(decremented - 1)
+                        : ConstantValue.Number((val.AsNumber() ?? 0) - 1);
                     break;
                 case Opcode.Delta:
                     val = ref evalStack.Peek();
+                    // "@$x" where $x already is relative.
+                    if (val.UnwrapScalar().Type == BuiltInType.DeltaNumeric) { break; }
                     if (val.AsNumber() is { } num)
                     {
                         val = ConstantValue.Delta(num);
@@ -466,7 +474,7 @@ public sealed partial class NsScriptVM
                     }
                     catch (NsxArgumentException e)
                     {
-                        ReportFailure(thisModule, program.Position - 3, $"{func}", e);
+                        ReportFailure(thisModule, program.Position - 3, $"{func}", e, args);
                         result = ConstantValue.Null;
                     }
                     break;

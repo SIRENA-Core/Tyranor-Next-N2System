@@ -162,9 +162,12 @@ public sealed partial class NsScriptVM
         return true;
     }
 
-    private void ReportFailure(NsxModule module, CodeOffset offset, string what, Exception exception)
+    private void ReportFailure(
+        NsxModule module, CodeOffset offset, string what, Exception exception,
+        ReadOnlySpan<ConstantValue> operands = default)
     {
         if (!_reportedCalls.Add((module.Name, offset, what))) { return; }
+        if (operands.Length > 0) { what = $"{what}({string.Join(", ", operands.ToArray())})"; }
         using SourceMappingScope sources = _moduleLocator.BeginSourceMapping();
         string message = $"{what} failed: {exception.Message} (at {Location(sources, module, offset)})";
         _log.Warn(message);

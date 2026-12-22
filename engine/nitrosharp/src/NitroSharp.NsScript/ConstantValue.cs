@@ -399,19 +399,29 @@ namespace NitroSharp.NsScript
         public static ConstantValue operator !=(in ConstantValue left, in ConstantValue right)
             => Boolean(!Equals(left, right));
 
+        private bool IsAmount => Type is BuiltInType.Numeric or BuiltInType.DeltaNumeric;
+
+        // '@n' is an amount relative to the current value. Scaling and offsetting it leaves it
+        // relative ("$COMIC_X - 9" with $COMIC_X = @-50 is another "@" distance).
+        private static ConstantValue Amount(float value, in ConstantValue left, in ConstantValue right)
+            => left.Type == BuiltInType.DeltaNumeric || right.Type == BuiltInType.DeltaNumeric
+                ? Delta(value)
+                : Number(value);
+
         public static ConstantValue operator +(in ConstantValue left, in ConstantValue right)
         {
             // Array slots contribute their scalar value (never "<array>").
             ConstantValue lhs = left.ToConcatOperand();
             ConstantValue rhs = right.ToConcatOperand();
+            if (lhs.IsAmount && rhs.IsAmount) { return Amount(lhs.FloatValue + rhs.FloatValue, lhs, rhs); }
             return (lhs.Type, rhs.Type) switch
             {
-                (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Number(lhs.AsNumber()!.Value + rhs.AsNumber()!.Value),
                 (BuiltInType.Numeric, BuiltInType.String)
                     => integerString(lhs, rhs),
                 (BuiltInType.String, BuiltInType.Numeric)
                     => integerString(lhs, rhs),
+                // "@" + $x where $x already is relative.
+                (BuiltInType.String, BuiltInType.DeltaNumeric) when lhs.IsAtCharacter => rhs,
                 _   => String(lhs.ConvertToString() + rhs.ConvertToString())
             };
 
@@ -427,96 +437,73 @@ namespace NitroSharp.NsScript
         {
             ConstantValue lhs = left.ToNumericOperand();
             ConstantValue rhs = right.ToNumericOperand();
-            return (lhs.Type, rhs.Type) switch
-            {
-                (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Number(lhs.AsNumber()!.Value - rhs.AsNumber()!.Value),
-                _   => InvalidBinOp("-", lhs.Type, rhs.Type)
-            };
+            return lhs.IsAmount && rhs.IsAmount
+                ? Amount(lhs.FloatValue - rhs.FloatValue, lhs, rhs)
+                : InvalidBinOp("-", lhs.Type, rhs.Type);
         }
 
         public static ConstantValue operator *(in ConstantValue left, in ConstantValue right)
         {
             ConstantValue lhs = left.ToNumericOperand();
             ConstantValue rhs = right.ToNumericOperand();
-            return (lhs.Type, rhs.Type) switch
-            {
-                (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Number(lhs.AsNumber()!.Value * rhs.AsNumber()!.Value),
-                _   => InvalidBinOp("*", lhs.Type, rhs.Type)
-            };
+            return lhs.IsAmount && rhs.IsAmount
+                ? Amount(lhs.FloatValue * rhs.FloatValue, lhs, rhs)
+                : InvalidBinOp("*", lhs.Type, rhs.Type);
         }
 
         public static ConstantValue operator /(in ConstantValue left, in ConstantValue right)
         {
             ConstantValue lhs = left.ToNumericOperand();
             ConstantValue rhs = right.ToNumericOperand();
-            return (lhs.Type, rhs.Type) switch
-            {
-                (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Number(lhs.AsNumber()!.Value / rhs.AsNumber()!.Value),
-                _   => InvalidBinOp("/", lhs.Type, rhs.Type)
-            };
+            return lhs.IsAmount && rhs.IsAmount
+                ? Amount(lhs.FloatValue / rhs.FloatValue, lhs, rhs)
+                : InvalidBinOp("/", lhs.Type, rhs.Type);
         }
 
         public static ConstantValue operator %(in ConstantValue left, in ConstantValue right)
         {
             ConstantValue lhs = left.ToNumericOperand();
             ConstantValue rhs = right.ToNumericOperand();
-            return (lhs.Type, rhs.Type) switch
-            {
-                (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Number(lhs.AsNumber()!.Value % rhs.AsNumber()!.Value),
-                _   => InvalidBinOp("/", lhs.Type, rhs.Type)
-            };
+            return lhs.IsAmount && rhs.IsAmount
+                ? Amount(lhs.FloatValue % rhs.FloatValue, lhs, rhs)
+                : InvalidBinOp("%", lhs.Type, rhs.Type);
         }
 
+        // Ordering looks at the number only: "if($rote > 0)" asks for the direction of "@45".
         public static ConstantValue operator<(in ConstantValue left, in ConstantValue right)
         {
             ConstantValue lhs = left.ToNumericOperand();
             ConstantValue rhs = right.ToNumericOperand();
-            return (lhs.Type, rhs.Type) switch
-            {
-                (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Boolean(lhs.AsNumber()!.Value < rhs.AsNumber()!.Value),
-                _   => InvalidBinOp("<", lhs.Type, rhs.Type)
-            };
+            return lhs.IsAmount && rhs.IsAmount
+                ? Boolean(lhs.FloatValue < rhs.FloatValue)
+                : InvalidBinOp("<", lhs.Type, rhs.Type);
         }
 
         public static ConstantValue operator <=(in ConstantValue left, in ConstantValue right)
         {
             ConstantValue lhs = left.ToNumericOperand();
             ConstantValue rhs = right.ToNumericOperand();
-            return (lhs.Type, rhs.Type) switch
-            {
-                (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Boolean(lhs.AsNumber()!.Value <= rhs.AsNumber()!.Value),
-                _   => InvalidBinOp("<=", lhs.Type, rhs.Type)
-            };
+            return lhs.IsAmount && rhs.IsAmount
+                ? Boolean(lhs.FloatValue <= rhs.FloatValue)
+                : InvalidBinOp("<=", lhs.Type, rhs.Type);
         }
 
         public static ConstantValue operator >(in ConstantValue left, in ConstantValue right)
         {
             ConstantValue lhs = left.ToNumericOperand();
             ConstantValue rhs = right.ToNumericOperand();
-            return (lhs.Type, rhs.Type) switch
-            {
-                (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Boolean(lhs.AsNumber()!.Value > rhs.AsNumber()!.Value),
-                _   => InvalidBinOp(">", lhs.Type, rhs.Type)
-            };
+            return lhs.IsAmount && rhs.IsAmount
+                ? Boolean(lhs.FloatValue > rhs.FloatValue)
+                : InvalidBinOp(">", lhs.Type, rhs.Type);
         }
 
         public static ConstantValue operator >=(in ConstantValue left, in ConstantValue right)
         {
             ConstantValue lhs = left.ToNumericOperand();
             ConstantValue rhs = right.ToNumericOperand();
-            return (lhs.Type, rhs.Type) switch
-            {
-                (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Boolean(lhs.AsNumber()!.Value >= rhs.AsNumber()!.Value),
-                _   => InvalidBinOp(">=", lhs.Type, rhs.Type)
-            };
+            return lhs.IsAmount && rhs.IsAmount
+                ? Boolean(lhs.FloatValue >= rhs.FloatValue)
+                : InvalidBinOp(">=", lhs.Type, rhs.Type);
         }
 
         public static ConstantValue operator ++(in ConstantValue value)
@@ -528,6 +515,7 @@ namespace NitroSharp.NsScript
             return value.Type switch
             {
                 BuiltInType.Numeric => Number(value.FloatValue + 1),
+                BuiltInType.DeltaNumeric => Delta(value.FloatValue + 1),
                 _ => InvalidOp("++", value.Type)
             };
         }
@@ -541,6 +529,7 @@ namespace NitroSharp.NsScript
             return value.Type switch
             {
                 BuiltInType.Numeric => Number(value.FloatValue - 1),
+                BuiltInType.DeltaNumeric => Delta(value.FloatValue - 1),
                 _ => InvalidOp("--", value.Type)
             };
         }

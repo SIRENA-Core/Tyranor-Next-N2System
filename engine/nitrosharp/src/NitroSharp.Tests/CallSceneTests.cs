@@ -209,8 +209,8 @@ public sealed partial class SaveTests
             chapter main
             {
                 Place("Center");
-                Fade("x", false, 0, null, false);
-                $delta = @0 - 1;
+                Fade("x", "soon", 0, null, false);
+                $broken = "text" - 1;
                 WaitKey();
             }
             function Place($x)

@@ -405,6 +405,15 @@ public sealed partial class SaveTests : IDisposable
             => ConstantValue.Boolean(Read.Conquest(file, name, mark));
         public readonly List<string> Scenes = [];
         public readonly List<NsCoordinate> Rectangles = [];
+        public readonly List<string> Calls = [];
+        public override void Move(in EntityQuery query, TimeSpan duration, NsCoordinate dstX, NsCoordinate dstY,
+            NsEaseFunction easeFunction, TimeSpan waitTimeout)
+            => Calls.Add($"Move {query} {duration.TotalMilliseconds} {Show(dstX)} {Show(dstY)} {easeFunction}");
+        public override void Fade(in EntityQuery query, TimeSpan duration, NsRational dstOpacity,
+            NsEaseFunction easeFunction, TimeSpan waitTimeout)
+            => Calls.Add($"Fade {query} {duration.TotalMilliseconds} {dstOpacity.Numerator}");
+        private static string Show(NsCoordinate c)
+            => c.Value is { } value ? (value.isRelative ? "@" : "") + value.pos : c.Kind.ToString();
         public override void SceneCompleted(string moduleName, string sceneName)
         {
             Read.Mark(moduleName, sceneName);
@@ -496,6 +505,7 @@ public sealed partial class SaveTests : IDisposable
         public List<string> Errors { get; } = [];
         public List<string> Scenes => _builtins.Scenes;
         public List<NsCoordinate> Rectangles => _builtins.Rectangles;
+        public List<string> Calls => _builtins.Calls;
         public Host Host { get; }
         public SaveManager Saves { get; }
         public string Primary { get; }

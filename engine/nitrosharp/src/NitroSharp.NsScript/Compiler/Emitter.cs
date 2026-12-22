@@ -147,6 +147,10 @@ internal ref struct Emitter
     {
         switch (expression.Kind)
         {
+            // Something still has to be pushed, or a call would read its neighbours' operands.
+            case SyntaxNodeKind.ErrorExpression:
+                EmitOpcode(Opcode.LoadImmNull);
+                break;
             case SyntaxNodeKind.LiteralExpression:
                 EmitLiteral((LiteralExpression)expression);
                 break;

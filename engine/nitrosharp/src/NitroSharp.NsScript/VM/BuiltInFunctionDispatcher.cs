@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using NitroSharp.NsScript.Primitives;
 
@@ -476,18 +477,18 @@ internal sealed class BuiltInFunctionDispatcher
         {
             // 5-operand form: passes first.
             passes = args.TakeUInt();
-            enable = args.Count > 0 && args.TakeBool();
+            enable = args.Remaining > 0 && args.TakeBool();
         }
         else
         {
             // 2- and 6-operand forms: the flag comes first.
             enable = args.TakeBool();
-            if (args.Count > 0) { passes = args.TakeUInt(); }
+            if (args.Remaining > 0) { passes = args.TakeUInt(); }
         }
 
-        TimeSpan duration = args.Count > 0 ? args.TakeTimeSpan() : TimeSpan.Zero;
-        if (args.Count > 0) { args.Skip(); }              // feather, unused
-        bool wait = args.Count > 0 && args.TakeBool();
+        TimeSpan duration = args.Remaining > 0 ? args.TakeTimeSpan() : TimeSpan.Zero;
+        if (args.Remaining > 0) { args.Skip(); }          // feather, unused
+        bool wait = args.Remaining > 0 && args.TakeBool();
         args.SkipRemaining();
 
         _impl.Blur(query, enable, passes, duration, wait ? duration : TimeSpan.Zero);
@@ -1436,7 +1437,8 @@ internal sealed class BuiltInFunctionDispatcher
                 BuiltInType.String => int.TryParse(val.AsString(), out int parsed)
                     ? parsed
                     : UnexpectedType<int>(val.Type),
-                BuiltInType.Null => 0,
+                // A wait flag that ended up in the duration slot.
+                BuiltInType.Boolean or BuiltInType.Null => 0,
                 _ => UnexpectedType<int>(val.Type)
             };
             return Time(num);
@@ -1466,9 +1468,19 @@ internal sealed class BuiltInFunctionDispatcher
         // Constant names that went through a variable or a script function arrive as strings:
         // the compiler leaves function arguments unresolved.
         private static ConstantValue ResolveConstantName(in ConstantValue value)
-            => value.AsString() is { } name && Compiler.WellKnownSymbols.LookupBuiltInConstant(name) is { } constant
-                ? ConstantValue.BuiltInConstant(constant)
+        {
+            if (value.AsString() is not { } name) { return value; }
+            if (Compiler.WellKnownSymbols.LookupBuiltInConstant(name) is { } constant)
+            {
+                return ConstantValue.BuiltInConstant(constant);
+            }
+            // Relative amounts written as strings: $x = "@+100", or "@" + "@0".
+            return name.StartsWith('@')
+                && float.TryParse(name.AsSpan().TrimStart('@'), NumberStyles.Float, CultureInfo.InvariantCulture,
+                    out float amount)
+                ? ConstantValue.Delta(amount)
                 : value;
+        }
 
         public NsCoordinate TakeCoordinate()
         {

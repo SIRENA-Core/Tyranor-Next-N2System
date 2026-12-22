@@ -564,12 +564,23 @@ namespace NitroSharp.NsScript.Syntax
             valueSpan = TextSpan.FromBounds(valueStart, valueEnd);
         }
 
+        private bool FollowedBy(string word)
+        {
+            for (int i = 0; i < word.Length; i++)
+            {
+                if (char.ToLowerInvariant(PeekChar(i + 1)) != word[i]) { return false; }
+            }
+            return true;
+        }
+
         private bool ScanDecNumericLiteral(ref MutableToken token)
         {
             bool isFloat = false;
             char c;
             while (SyntaxFacts.IsDecDigit(c = PeekChar()) || c == '.')
             {
+                // "0.true" is a period typed for a comma (FadeDelete("x".0.true)): end the number there.
+                if (c == '.' && (FollowedBy("true") || FollowedBy("false"))) { break; }
                 AdvanceChar();
                 if (c == '.')
                 {
