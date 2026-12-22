@@ -207,4 +207,27 @@ public sealed partial class SaveTests
         view.DragText(pressed: false, down: true, new Vector2(500, 150), size);
         Assert.Equal(0.2f, bar.Value, precision: 3);
     }
+
+    // A dialog zooms all parts of its buttons, hidden ones too, then waits for them.
+    [Fact]
+    public void AHiddenItemStillFinishesItsAnimation()
+    {
+        var process = new Process("menu", null, new FontSettings());
+        var main = new Thread("main", process, default, isMain: true);
+        var world = new World(process, main);
+        var part = world.AddEntity(new SolidColorRect(
+            "part", main, 0, Veldrid.RgbaFloat.White, new DesignSize(1, 1)));
+        world.BeginFrame();
+        part.Disable();
+        main.Disable(); // no script to run here
+        part.Fade(0, TimeSpan.FromMilliseconds(100), NsEaseFunction.Linear);
+        Assert.True(Builtins.IsBusy(part));
+
+        var context = (GameContext)RuntimeHelpers.GetUninitializedObject(typeof(GameContext));
+        typeof(GameContext).GetField("<DeltaTime>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(context, 60.0f);
+        for (int i = 0; i < 4; i++) { process.Update(context); }
+
+        Assert.False(Builtins.IsBusy(part));
+    }
 }

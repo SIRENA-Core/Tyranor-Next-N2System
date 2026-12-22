@@ -87,7 +87,13 @@ internal sealed class Process : Entity
         bool inSystemMenu = World.HasActiveSystemThread;
         foreach (Entity node in _updateList)
         {
-            if (!IsNodeEffectivelyEnabled(node)) { continue; }
+            if (!IsNodeEffectivelyEnabled(node))
+            {
+                // Hidden parts still animate, as in the original: scripts zoom a button's
+                // pressed images along with the rest and then WaitAction on all of them.
+                (node as RenderItem)?.AdvanceAnimations(ctx.DeltaTime);
+                continue;
+            }
             // A finished system script takes what it drew with it, such as its screen captures.
             if (node is Thread { IsSystem: true } finished && finished.State.CallDepth == 0)
             {

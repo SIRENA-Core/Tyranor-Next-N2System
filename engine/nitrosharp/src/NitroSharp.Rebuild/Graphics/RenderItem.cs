@@ -79,13 +79,18 @@ internal abstract partial class RenderItem : Entity, IComparable<RenderItem>
         }
     }
 
+    public void AdvanceAnimations(float milliseconds)
+    {
+        AdvanceAnimation(ref _fadeAnimation, milliseconds);
+        AdvanceAnimation(ref _moveAnimation, milliseconds);
+        AdvanceAnimation(ref _scaleAnimation, milliseconds);
+        AdvanceAnimation(ref _rotateAnimation, milliseconds);
+        UpdateEffects(milliseconds);
+    }
+
     public override void Update(GameContext ctx)
     {
-        AdvanceAnimation(ref _fadeAnimation, ctx.DeltaTime);
-        AdvanceAnimation(ref _moveAnimation, ctx.DeltaTime);
-        AdvanceAnimation(ref _scaleAnimation, ctx.DeltaTime);
-        AdvanceAnimation(ref _rotateAnimation, ctx.DeltaTime);
-        UpdateEffects(ctx.DeltaTime);
+        AdvanceAnimations(ctx.DeltaTime);
 
         PerformLayout(ctx, null);
     }
