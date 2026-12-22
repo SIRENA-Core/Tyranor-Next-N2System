@@ -242,6 +242,16 @@ namespace NitroSharp.NsScript.Syntax
                     token.Kind = SyntaxTokenKind.CloseParen;
                     break;
 
+                case '[':
+                    AdvanceChar();
+                    token.Kind = SyntaxTokenKind.OpenBracket;
+                    break;
+
+                case ']':
+                    AdvanceChar();
+                    token.Kind = SyntaxTokenKind.CloseBracket;
+                    break;
+
                 case '.':
                     AdvanceChar();
                     token.Kind = SyntaxTokenKind.Dot;
@@ -844,26 +854,47 @@ namespace NitroSharp.NsScript.Syntax
         private void ScanMultiLineComment()
         {
             char c;
+            int depth = 1;
             bool isInsideQuotes = false;
+            if (PeekChar() == '/' && PeekChar(1) == '*')
+            {
+                AdvanceChar(2);
+            }
             while ((c = PeekChar()) != EofCharacter)
             {
-                 if (SyntaxFacts.IsNewLine(c))
-                 {
-                     isInsideQuotes = false;
-                 }
+                if (SyntaxFacts.IsNewLine(c))
+                {
+                    isInsideQuotes = false;
+                }
 
-                 switch (c)
-                 {
-                     case '*' when PeekChar(1) == '/' && !isInsideQuotes:
-                         AdvanceChar(2);
-                         return;
-                     case '"':
-                         isInsideQuotes = !isInsideQuotes;
-                         goto default;
-                     default:
-                         AdvanceChar();
-                         break;
-                 }
+                if (!isInsideQuotes && c == '/' && PeekChar(1) == '/')
+                {
+                    ScanToEndOfLine();
+                    continue;
+                }
+
+                if (!isInsideQuotes && c == '/' && PeekChar(1) == '*')
+                {
+                    AdvanceChar(2);
+                    depth++;
+                    continue;
+                }
+
+                if (!isInsideQuotes && c == '*' && PeekChar(1) == '/')
+                {
+                    AdvanceChar(2);
+                    if (--depth == 0)
+                    {
+                        return;
+                    }
+                    continue;
+                }
+
+                if (c == '"')
+                {
+                    isInsideQuotes = !isInsideQuotes;
+                }
+                AdvanceChar();
             }
 
             if (PeekChar() == EofCharacter)

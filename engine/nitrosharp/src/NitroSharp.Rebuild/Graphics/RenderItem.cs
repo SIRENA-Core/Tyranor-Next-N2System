@@ -28,6 +28,7 @@ internal abstract class RenderItem : Entity, IComparable<RenderItem>
     private OpacityAnimation? _fadeAnimation;
     private MoveAnimation? _moveAnimation;
     private ScaleAnimation? _scaleAnimation;
+    private RotationAnimation? _rotateAnimation;
 
     protected RenderItem(EntityName name, Entity? parent, int priority) : base(name, parent)
     {
@@ -47,11 +48,43 @@ internal abstract class RenderItem : Entity, IComparable<RenderItem>
 
     public abstract DesignSize GetSize(RenderContext ctx);
 
+    public override bool Request(NsEntityAction action)
+    {
+        if (base.Request(action)) { return true; }
+        switch (action)
+        {
+            case NsEntityAction.EnableFiltering:
+                FilterMode = FilterMode.Linear;
+                return true;
+            case NsEntityAction.SetNormalBlend:
+                BlendMode = BlendMode.Alpha;
+                return true;
+            case NsEntityAction.SetAdditiveBlend:
+                BlendMode = BlendMode.Additive;
+                return true;
+            case NsEntityAction.SetReverseSubtractiveBlend:
+                BlendMode = BlendMode.ReverseSubtractive;
+                return true;
+            case NsEntityAction.SetMultiplicativeBlend:
+                BlendMode = BlendMode.Multiplicative;
+                return true;
+            case NsEntityAction.SetOverlayBlend:
+                BlendMode = BlendMode.Overlay;
+                return true;
+            case NsEntityAction.SetScreenBlend:
+                BlendMode = BlendMode.Screen;
+                return true;
+            default:
+                return false;
+        }
+    }
+
     public override void Update(GameContext ctx)
     {
         AdvanceAnimation(ref _fadeAnimation, ctx.DeltaTime);
         AdvanceAnimation(ref _moveAnimation, ctx.DeltaTime);
         AdvanceAnimation(ref _scaleAnimation, ctx.DeltaTime);
+        AdvanceAnimation(ref _rotateAnimation, ctx.DeltaTime);
 
         PerformLayout(ctx, null);
     }
@@ -85,6 +118,7 @@ internal abstract class RenderItem : Entity, IComparable<RenderItem>
             AnimationKind.Fade => _fadeAnimation is not null,
             AnimationKind.Move => _moveAnimation is not null,
             AnimationKind.Zoom => _scaleAnimation is not null,
+            AnimationKind.Rotate => _rotateAnimation is not null,
             _ => false
         };
     }
@@ -112,6 +146,28 @@ internal abstract class RenderItem : Entity, IComparable<RenderItem>
         {
             _fadeAnimation = null;
             Color.SetAlpha(dstOpacity);
+        }
+    }
+
+    public override void Rotate(
+        NsNumeric dstRotationX,
+        NsNumeric dstRotationY,
+        NsNumeric dstRotationZ,
+        TimeSpan duration,
+        NsEaseFunction easeFunction)
+    {
+        Vector3 dstRotation = Transform.Rotation;
+        dstRotationX.AssignTo(ref dstRotation.X);
+        dstRotationY.AssignTo(ref dstRotation.Y);
+        dstRotationZ.AssignTo(ref dstRotation.Z);
+        if (duration > TimeSpan.Zero)
+        {
+            _rotateAnimation = new RotationAnimation(this, Transform.Rotation, dstRotation, duration, easeFunction);
+        }
+        else
+        {
+            _rotateAnimation = null;
+            Transform.Rotation = dstRotation;
         }
     }
 

@@ -1,0 +1,79 @@
+{
+  "id": "muramasa",
+  "resolved": {
+    "archives": [
+      "npa"
+    ],
+    "designResolution": "1024x576",
+    "detect": {
+      "allOf": [
+        "nss.npa",
+        "cg.npa",
+        "system.npa",
+        "sound.npa",
+        "voice.npa"
+      ],
+      "layout": "npa",
+      "noneOf": [
+        "bgm.afs",
+        "script.mpk"
+      ]
+    },
+    "dev.contentRoot": "content",
+    "dev.detectEncoding": false,
+    "dev.mounts": [
+      {
+        "archive": "cg-patch.npa",
+        "mount": "cg"
+      },
+      {
+        "archive": "cg2.npa",
+        "mount": "cg"
+      },
+      {
+        "archive": "cg.npa",
+        "mount": "cg"
+      },
+      {
+        "archive": "sound2.npa",
+        "mount": "sound"
+      },
+      {
+        "archive": "sound.npa",
+        "mount": "sound"
+      },
+      {
+        "archive": "voice2.npa",
+        "mount": "voice"
+      },
+      {
+        "archive": "voice.npa",
+        "mount": "voice"
+      },
+      {
+        "archive": "system.npa",
+        "mount": "system"
+      },
+      {
+        "archive": "nss.npa",
+        "mount": "nss"
+      }
+    ],
+    "dev.platformId": 100,
+    "dev.scriptRoot": "nss",
+    "dev.useUtf8": false,
+    "encoding": "gbk",
+    "encryption": "npa-muramasa",
+    "font.family": "黑体",
+    "font.size": 18,
+    "icons.backlogVoice": "cg/sys/backlog/%03d-スピーカ.png#3",
+    "icons.waitAuto": "cg/sys/icon/自動送りアイコン/%03d.png#15",
+    "icons.waitLine": "cg/sys/icon/改行改頁アイコン/%03d.png#32",
+    "icons.waitPage": "cg/sys/icon/改行改頁アイコン/%03d.png#32",
+    "language": "zh",
+    "name": "装甲恶鬼村正 / Full Metal Daemon: Muramasa / 装甲悪鬼村正",
+    "source": "tyn",
+    "startupScript": "0_boot.nss",
+    "vertical": false
+  }
+}

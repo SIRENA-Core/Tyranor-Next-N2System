@@ -102,6 +102,18 @@ namespace NitroSharp.NsScript.Compiler
             {
                 return LookupNonInvocableSymbol(nameExpression);
             }
+            if (expression is IndexExpression indexExpression)
+            {
+                Expression root = indexExpression;
+                while (root is IndexExpression nested)
+                {
+                    root = nested.Target;
+                }
+                if (root is NameExpression rootName)
+                {
+                    return LookupNonInvocableSymbol(rootName);
+                }
+            }
 
             Report(expression, DiagnosticId.BadAssignmentTarget);
             return LookupResult.Empty;
@@ -117,10 +129,19 @@ namespace NitroSharp.NsScript.Compiler
                 return null;
             }
 
-            ChapterSymbol? chapter = targetModule.LookupChapter("main");
+            string chapterName = callChapterStmt.TargetChapter?.Value ?? "main";
+            ChapterSymbol? chapter = targetModule.LookupChapter(chapterName);
             if (chapter is null)
             {
-                Report(callChapterStmt, targetName.Span, DiagnosticId.ChapterMainNotFound);
+                if (callChapterStmt.TargetChapter is { } targetChapter)
+                {
+                    Report(callChapterStmt, targetChapter.Span, DiagnosticId.ChapterNotFound,
+                        targetChapter.Value);
+                }
+                else
+                {
+                    Report(callChapterStmt, targetName.Span, DiagnosticId.ChapterMainNotFound);
+                }
             }
             return chapter;
         }
@@ -129,6 +150,11 @@ namespace NitroSharp.NsScript.Compiler
         {
             if (callSceneStmt.TargetModule is null)
             {
+                string sceneName = callSceneStmt.TargetScene.Value;
+                if (sceneName.StartsWith('$') || sceneName.StartsWith('#'))
+                {
+                    return null;
+                }
                 return LookupScene(callSceneStmt, callSceneStmt.TargetScene);
             }
 
@@ -179,6 +205,12 @@ namespace NitroSharp.NsScript.Compiler
             }
 
             FunctionSymbol? function = _module.LookupFunction(name);
+            if (function is not null)
+            {
+                return new LookupResult(function);
+            }
+
+            function = context.Compilation.FindFunctionInCompilation(name);
             if (function is not null)
             {
                 return new LookupResult(function);

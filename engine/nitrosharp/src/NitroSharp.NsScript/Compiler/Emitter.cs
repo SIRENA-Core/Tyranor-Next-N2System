@@ -153,6 +153,9 @@ internal ref struct Emitter
             case SyntaxNodeKind.NameExpression:
                 EmitNameExpression((NameExpression)expression);
                 break;
+            case SyntaxNodeKind.IndexExpression:
+                EmitIndexExpression((IndexExpression)expression);
+                break;
             case SyntaxNodeKind.UnaryExpression:
                 EmitUnaryExpression((UnaryExpression)expression);
                 break;
@@ -177,7 +180,8 @@ internal ref struct Emitter
         if (val.IsString && !_suppressConstantLookup)
         {
             string strVal = val.AsString()!;
-            if (WellKnownSymbols.LookupBuiltInConstant(strVal) is { } constant)
+            if (WellKnownSymbols.LookupBuiltInConstant(strVal) is { } constant
+                && !WellKnownSymbols.IsMuramasaActionExtension(constant))
             {
                 val = ConstantValue.BuiltInConstant(constant);
             }
@@ -191,7 +195,14 @@ internal ref struct Emitter
         switch (lookupResult.Variant)
         {
             case LookupResultVariant.BuiltInConstant:
-                EmitLoadImm(ConstantValue.BuiltInConstant(lookupResult.BuiltInConstant));
+                if (_suppressConstantLookup)
+                {
+                    EmitLoadImm(ConstantValue.String(expression.Name));
+                }
+                else
+                {
+                    EmitLoadImm(ConstantValue.BuiltInConstant(lookupResult.BuiltInConstant));
+                }
                 break;
             case LookupResultVariant.Variable:
                 Debug.Assert(lookupResult.Global is not null);
@@ -212,6 +223,221 @@ internal ref struct Emitter
         }
     }
 
+    private void EmitIndexExpression(IndexExpression expression)
+    {
+        if (!TryFlattenIndexExpression(expression, out NameExpression? root, out ImmutableArray<Expression> indices))
+        {
+            EmitLoadImm(ConstantValue.Null);
+            return;
+        }
+
+        LookupResult lookup = _checker.LookupNonInvocableSymbol(root);
+        if (lookup.Variant is LookupResultVariant.Variable or LookupResultVariant.Flag)
+        {
+            EmitIndexedLoad(lookup, indices);
+        }
+        else
+        {
+            EmitLoadImm(ConstantValue.Null);
+        }
+    }
+
+    private static bool TryFlattenIndexExpression(
+        Expression expression,
+        out NameExpression root,
+        out ImmutableArray<Expression> indices)
+    {
+        List<Expression>? reversed = null;
+        while (expression is IndexExpression indexed)
+        {
+            reversed ??= [];
+            reversed.Add(indexed.Index);
+            expression = indexed.Target;
+        }
+
+        if (expression is not NameExpression nameExpression)
+        {
+            root = null!;
+            indices = default;
+            return false;
+        }
+
+        root = nameExpression;
+        if (reversed is null)
+        {
+            indices = ImmutableArray<Expression>.Empty;
+        }
+        else
+        {
+            reversed.Reverse();
+            indices = ImmutableArray.CreateRange(reversed);
+        }
+        return true;
+    }
+
+    private void EmitIndexExpressions(ImmutableArray<Expression> indices)
+    {
+        bool previous = _suppressConstantLookup;
+        _suppressConstantLookup = true;
+        try
+        {
+            foreach (Expression index in indices)
+            {
+                EmitExpression(index);
+            }
+        }
+        finally
+        {
+            _suppressConstantLookup = previous;
+        }
+    }
+
+    private void EmitIndexedLoad(LookupResult lookup, ImmutableArray<Expression> indices)
+    {
+        Debug.Assert(lookup.Global is not null);
+        EmitIndexExpressions(indices);
+        bool isVariable = lookup.Variant == LookupResultVariant.Variable;
+        EmitOpcode(isVariable ? Opcode.LoadVarIndexed : Opcode.LoadFlagIndexed);
+        _code.WriteUInt16LE(isVariable ? GetVariableToken(lookup.Global) : GetFlagToken(lookup.Global));
+        _code.WriteByte((byte)indices.Length);
+    }
+
+    private void EmitIndexedStore(LookupResult lookup, ImmutableArray<Expression> indices)
+    {
+        Debug.Assert(lookup.Global is not null);
+        EmitIndexExpressions(indices);
+        bool isVariable = lookup.Variant == LookupResultVariant.Variable;
+        EmitOpcode(isVariable ? Opcode.StoreVarIndexed : Opcode.StoreFlagIndexed);
+        _code.WriteUInt16LE(isVariable ? GetVariableToken(lookup.Global) : GetFlagToken(lookup.Global));
+        _code.WriteByte((byte)indices.Length);
+    }
+
+    private void EmitArrayStore(Expression target, bool associative)
+    {
+        bool isVariable;
+        ushort token;
+        ImmutableArray<Expression> indices = default;
+        if (target is NameExpression name)
+        {
+            LookupResult lookup = _checker.LookupNonInvocableSymbol(name);
+            if (lookup.Variant is not (LookupResultVariant.Variable or LookupResultVariant.Flag))
+            {
+                if (!associative) { EmitOpcode(Opcode.Pop); }
+                return;
+            }
+            isVariable = lookup.Variant == LookupResultVariant.Variable;
+            token = isVariable ? GetVariableToken(lookup.Global!) : GetFlagToken(lookup.Global!);
+            if (associative)
+            {
+                // Keys have already been pushed onto the stack.
+                EmitOpcode(isVariable ? Opcode.AssocVar : Opcode.AssocFlag);
+                _code.WriteUInt16LE(token);
+                _code.WriteByte((byte)(_pendingAssocKeyCount));
+            }
+            else if (isVariable)
+            {
+                _code.WriteByte((byte)Opcode.StoreVar);
+                _code.WriteUInt16LE(token);
+            }
+            else
+            {
+                _code.WriteByte((byte)Opcode.StoreFlag);
+                _code.WriteUInt16LE(token);
+            }
+            return;
+        }
+
+        if (target is IndexExpression indexed &&
+            TryFlattenIndexExpression(indexed, out NameExpression? root, out indices))
+        {
+            LookupResult lookup = _checker.LookupNonInvocableSymbol(root);
+            if (lookup.Variant is LookupResultVariant.Variable or LookupResultVariant.Flag)
+            {
+                isVariable = lookup.Variant == LookupResultVariant.Variable;
+                token = isVariable ? GetVariableToken(lookup.Global!) : GetFlagToken(lookup.Global!);
+                if (associative)
+                {
+                    // Stack currently contains path indices followed by keys.
+                    EmitOpcode(isVariable ? Opcode.AssocVarIndexed : Opcode.AssocFlagIndexed);
+                    _code.WriteUInt16LE(token);
+                    _code.WriteByte((byte)indices.Length);
+                    _code.WriteByte((byte)_pendingAssocKeyCount);
+                }
+                else
+                {
+                    EmitIndexExpressions(indices);
+                    EmitOpcode(isVariable ? Opcode.StoreVarIndexed : Opcode.StoreFlagIndexed);
+                    _code.WriteUInt16LE(token);
+                    _code.WriteByte((byte)indices.Length);
+                }
+                return;
+            }
+        }
+
+        if (!associative) { EmitOpcode(Opcode.Pop); }
+    }
+
+    private int _pendingAssocKeyCount;
+
+    private bool TryEmitSpecialArrayCall(
+        FunctionCallExpression call,
+        BuiltInFunction function,
+        ImmutableArray<Expression> arguments)
+    {
+        if (function is not (BuiltInFunction.Array or BuiltInFunction.AssocArray))
+        {
+            return false;
+        }
+        if (arguments.Length == 0)
+        {
+            EmitLoadImm(ConstantValue.Null);
+            return true;
+        }
+
+        Expression target = arguments[0];
+        bool associative = function == BuiltInFunction.AssocArray;
+        bool previousSuppress = _suppressConstantLookup;
+        _suppressConstantLookup = true;
+        try
+        {
+            if (!associative)
+            {
+                for (int i = 1; i < arguments.Length; i++)
+                {
+                    EmitExpression(arguments[i]);
+                }
+                EmitOpcode(Opcode.MakeArray);
+                _code.WriteByte((byte)(arguments.Length - 1));
+                EmitArrayStore(target, associative: false);
+            }
+            else
+            {
+                if (target is IndexExpression indexed &&
+                    TryFlattenIndexExpression(indexed, out NameExpression? root, out ImmutableArray<Expression> indices))
+                {
+                    LookupResult rootLookup = _checker.LookupNonInvocableSymbol(root);
+                    if (rootLookup.Variant is LookupResultVariant.Variable or LookupResultVariant.Flag)
+                    {
+                        EmitIndexExpressions(indices);
+                    }
+                }
+                _pendingAssocKeyCount = arguments.Length - 1;
+                for (int i = 1; i < arguments.Length; i++)
+                {
+                    EmitExpression(arguments[i]);
+                }
+                EmitArrayStore(target, associative: true);
+            }
+        }
+        finally
+        {
+            _suppressConstantLookup = previousSuppress;
+        }
+
+        EmitLoadImm(ConstantValue.Null);
+        return true;
+    }
+
     private void EmitUnaryExpression(UnaryExpression expression)
     {
         EmitExpression(expression.Operand);
@@ -227,6 +453,13 @@ internal ref struct Emitter
 
     private void EmitAssignmentExpression(AssignmentExpression assignmentExpr)
     {
+        if (assignmentExpr.Target is IndexExpression indexedTarget &&
+            TryFlattenIndexExpression(indexedTarget, out _, out ImmutableArray<Expression> indexedParts))
+        {
+            EmitIndexedAssignment(assignmentExpr, indexedParts);
+            return;
+        }
+
         LookupResult target = _checker.ResolveAssignmentTarget(assignmentExpr.Target);
         if (target.IsEmpty)
         {
@@ -290,6 +523,59 @@ internal ref struct Emitter
         EmitLoadImm(ConstantValue.Null);
     }
 
+    private void EmitIndexedAssignment(
+        AssignmentExpression assignmentExpr,
+        ImmutableArray<Expression> indices)
+    {
+        LookupResult target = _checker.ResolveAssignmentTarget(assignmentExpr.Target);
+        if (target.IsEmpty ||
+            target.Variant is not (LookupResultVariant.Variable or LookupResultVariant.Flag))
+        {
+            EmitLoadImm(ConstantValue.Null);
+            return;
+        }
+
+        AssignmentOperatorKind opKind = assignmentExpr.OperatorKind.Value;
+        switch (opKind)
+        {
+            case AssignmentOperatorKind.Increment:
+            case AssignmentOperatorKind.Decrement:
+            {
+                EmitIndexedLoad(target, indices);
+                EmitOpcode(opKind == AssignmentOperatorKind.Increment ? Opcode.Inc : Opcode.Dec);
+                EmitIndexedStore(target, indices);
+                break;
+            }
+            default:
+            {
+                EmitExpression(assignmentExpr.Value);
+                if (opKind != AssignmentOperatorKind.Assign)
+                {
+                    EmitIndexedLoad(target, indices);
+                    switch (opKind)
+                    {
+                        case AssignmentOperatorKind.AddAssign:
+                            EmitBinary(BinaryOperatorKind.Add);
+                            break;
+                        case AssignmentOperatorKind.SubtractAssign:
+                            EmitBinary(BinaryOperatorKind.Subtract);
+                            break;
+                        case AssignmentOperatorKind.MultiplyAssign:
+                            EmitBinary(BinaryOperatorKind.Multiply);
+                            break;
+                        case AssignmentOperatorKind.DivideAssign:
+                            EmitBinary(BinaryOperatorKind.Divide);
+                            break;
+                    }
+                }
+                EmitIndexedStore(target, indices);
+                break;
+            }
+        }
+
+        EmitLoadImm(ConstantValue.Null);
+    }
+
     private void EmitFunctionCall(FunctionCallExpression callExpression)
     {
         LookupResult lookupResult = _checker.LookupFunction(callExpression, callExpression.TargetName);
@@ -300,6 +586,10 @@ internal ref struct Emitter
         }
         bool isBuiltIn = lookupResult.Variant == LookupResultVariant.BuiltInFunction;
         ImmutableArray<Expression> arguments = callExpression.Arguments;
+        if (isBuiltIn && TryEmitSpecialArrayCall(callExpression, lookupResult.BuiltInFunction, arguments))
+        {
+            return;
+        }
         bool suppressConstantLookup = _suppressConstantLookup;
 
         if (!isBuiltIn)
@@ -693,6 +983,11 @@ internal ref struct Emitter
                 EmitOpcode(Opcode.LoadImm);
                 _code.WriteByte((byte)value.Type);
                 _code.WriteByte((byte)value.AsBuiltInConstant()!.Value);
+                break;
+            case BuiltInType.Sigil:
+                EmitOpcode(Opcode.LoadImm);
+                _code.WriteByte((byte)value.Type);
+                _code.WriteByte((byte)value.AsSigil()!.Value);
                 break;
             case BuiltInType.Null:
                 EmitOpcode(Opcode.LoadImmNull);

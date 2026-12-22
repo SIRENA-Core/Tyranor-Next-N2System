@@ -10,24 +10,67 @@ internal sealed class Thread : Entity, IVmThread
 {
     private NsScriptThreadState _vmState;
     private WaitOperation? _waitOperation;
+    private bool _isRunning;
+    private bool _isPaused;
 
     public Thread(EntityName name, Entity? parent, NsScriptThreadState vmState, bool isMain)
         : base(name, parent)
     {
         _vmState = vmState;
         IsMain = isMain;
+        _isRunning = isMain;
     }
 
     internal bool Waiting => _waitOperation?.Condition == WaitCondition.UserInput;
     public bool IsMain { get; }
+    public bool IsRunning => _isRunning;
+    public bool IsPaused => _isPaused;
     public ref NsScriptThreadState State => ref _vmState;
+
+    public void Start()
+    {
+        _isRunning = true;
+        _isPaused = false;
+    }
+
+    public void Stop()
+    {
+        if (IsMain) { return; }
+        _isRunning = false;
+        _waitOperation = null;
+    }
 
     public override void Update(GameContext ctx)
     {
+        if (!IsEnabled || !_isRunning || _isPaused) { return; }
         if (HasWaitExpired(ctx))
         {
             _waitOperation = null;
             ctx.VM.Tick(ref _vmState, ctx.Builtins);
+        }
+    }
+
+    public override bool Request(NsEntityAction action)
+    {
+        if (base.Request(action)) { return true; }
+        switch (action)
+        {
+            case NsEntityAction.Start:
+                Start();
+                return true;
+            case NsEntityAction.Stop:
+                Stop();
+                return true;
+            case NsEntityAction.Pause:
+            case NsEntityAction.Suspend:
+            case NsEntityAction.EntrustSuspend:
+                if (!IsMain) { _isPaused = true; }
+                return true;
+            case NsEntityAction.Resume:
+                _isPaused = false;
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -51,7 +94,7 @@ internal sealed class Thread : Entity, IVmThread
         {
             { Condition: WaitCondition.UserInput } => input.Consume(InputAction.Advance),
             {
-                Condition: WaitCondition.MoveCompleted or WaitCondition.FadeCompleted or WaitCondition.ZoomCompleted,
+                Condition: WaitCondition.MoveCompleted or WaitCondition.FadeCompleted or WaitCondition.ZoomCompleted or WaitCondition.RotateCompleted,
                 EntityQuery: { } query
             } => hasAnimationCompleted(query, waitOperation.Condition),
             _ => false
@@ -63,6 +106,7 @@ internal sealed class Thread : Entity, IVmThread
             {
                 WaitCondition.FadeCompleted => AnimationKind.Fade,
                 WaitCondition.ZoomCompleted => AnimationKind.Zoom,
+                WaitCondition.RotateCompleted => AnimationKind.Rotate,
                 WaitCondition.MoveCompleted => AnimationKind.Move,
                 _ => throw ThrowHelper.UnexpectedValueOf<WaitCondition>()
             };

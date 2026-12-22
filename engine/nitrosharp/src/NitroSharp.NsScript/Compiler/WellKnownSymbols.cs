@@ -16,6 +16,9 @@ internal static class WellKnownSymbols
             s_builtInFunctions[function.ToString()] = function;
         }
 
+        // Script aliases that map to existing implementations.
+        s_builtInFunctions["LockVideo"] = BuiltInFunction.XBOX360_LockVideo;
+
         s_builtInConstants = new Dictionary<string, BuiltInConstant>(StringComparer.OrdinalIgnoreCase);
         foreach (BuiltInConstant enumValue in Enum.GetValues<BuiltInConstant>())
         {
@@ -37,16 +40,28 @@ internal static class WellKnownSymbols
             ? value : null;
     }
 
+    public static bool IsMuramasaActionExtension(BuiltInConstant value)
+    {
+        return value is BuiltInConstant.OverlayRender
+            or BuiltInConstant.NormalRender
+            or BuiltInConstant.ScreenRender
+            or BuiltInConstant.Clickable
+            or BuiltInConstant.UnClickable
+            or BuiltInConstant.Passive
+            or BuiltInConstant.Decrement
+            or BuiltInConstant.Prev
+            or BuiltInConstant.Increment
+            or BuiltInConstant.Next
+            or BuiltInConstant.Enable
+            or BuiltInConstant.Disable;
+    }
+
     private static string FixKnownTypos(string s)
     {
-        return s;
-        // TODO: check if N2S actually understands these
-        return s switch
+        if (s.Equals("Smooting", StringComparison.OrdinalIgnoreCase))
         {
-            "Waitkey" => "WaitKey",
-            "Wai" or "Wat" or "Waite" => "Wait",
-            "Reqiest" => "Request",
-            _ => s,
-        };
+            return nameof(BuiltInConstant.Smoothing);
+        }
+        return s;
     }
 }

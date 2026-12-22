@@ -30,6 +30,7 @@ public enum SyntaxNodeKind : byte
 
     NameExpression,
     LiteralExpression,
+    IndexExpression,
     UnaryExpression,
     BinaryExpression,
     AssignmentExpression,

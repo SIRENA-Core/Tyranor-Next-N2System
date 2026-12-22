@@ -29,6 +29,7 @@ internal sealed class BlankEntity(EntityName name, Entity? parent) : Entity(name
 internal abstract class Entity : EntityScope, EntityInternal, SmallLookupListEntry<EntityName>, IDisposable
 {
     private SmallLookupList<EntityName, Entity> _children;
+    private bool _hasExplicitEnabledState;
 
     protected Entity(EntityName name, Entity? parent)
     {
@@ -55,6 +56,11 @@ internal abstract class Entity : EntityScope, EntityInternal, SmallLookupListEnt
     public EntityName Key => Name;
 
     public bool IsEnabled { get; private set; }
+    public bool EnabledOnSpawn { get; set; } = true;
+    public bool IsLocked { get; private set; }
+    public bool IsHideable { get; private set; }
+    public bool IsClickable { get; private set; } = true;
+    public bool IsPassive { get; private set; }
 
     public ref readonly SmallLookupList<EntityName, Entity> Children => ref _children;
 
@@ -95,11 +101,21 @@ internal abstract class Entity : EntityScope, EntityInternal, SmallLookupListEnt
     public void Enable()
     {
         IsEnabled = true;
+        _hasExplicitEnabledState = true;
     }
 
     public void Disable()
     {
         IsEnabled = false;
+        _hasExplicitEnabledState = true;
+    }
+
+    internal void ApplyInitialEnabledState(bool enabled)
+    {
+        if (!_hasExplicitEnabledState)
+        {
+            IsEnabled = enabled;
+        }
     }
 
     public virtual void Update(GameContext ctx)
@@ -112,7 +128,60 @@ internal abstract class Entity : EntityScope, EntityInternal, SmallLookupListEnt
     }
 
 
-    public virtual bool Request(NsEntityAction action) => false;
+    public virtual bool Request(NsEntityAction action)
+    {
+        switch (action)
+        {
+            case NsEntityAction.Lock:
+                IsLocked = true;
+                return true;
+            case NsEntityAction.Unlock:
+                IsLocked = false;
+                return true;
+            case NsEntityAction.Disable:
+                Disable();
+                return true;
+            case NsEntityAction.Enable:
+                Enable();
+                return true;
+            case NsEntityAction.Hideable:
+                IsHideable = true;
+                return true;
+            case NsEntityAction.Clickable:
+                IsClickable = true;
+                return true;
+            case NsEntityAction.UnClickable:
+                IsClickable = false;
+                return true;
+            case NsEntityAction.Passive:
+                IsPassive = true;
+                return true;
+            case NsEntityAction.NoTextAnimation:
+            case NsEntityAction.NoLog:
+            case NsEntityAction.NoIcon:
+            case NsEntityAction.ScrollDecrement:
+            case NsEntityAction.ScrollPrev:
+            case NsEntityAction.ScrollIncrement:
+            case NsEntityAction.ScrollNext:
+                return true;
+            case NsEntityAction.Other:
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    public bool IsEffectivelyEnabled
+    {
+        get
+        {
+            for (Entity? entity = this; entity is not null; entity = entity.Parent)
+            {
+                if (!entity.IsEnabled) { return false; }
+            }
+            return true;
+        }
+    }
 
     public Entity? TryGetChild(EntityName name) => _children.TryGetValue(name);
 

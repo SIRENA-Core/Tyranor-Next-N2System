@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NitroSharp.Graphics;
+using NitroSharp.NsScript;
 using NitroSharp.Text;
 
 namespace NitroSharp;
@@ -44,10 +45,12 @@ internal sealed class Process : Entity
 
     public void RenderAll(GameContext ctx)
     {
+        if (!IsEnabled) { return; }
         _renderList.Clear();
 
         foreach (RenderItem renderItem in GetDescendants<RenderItem>())
         {
+            if (!IsNodeEffectivelyEnabled(renderItem)) { continue; }
             _renderList.Add(renderItem);
         }
 
@@ -61,6 +64,7 @@ internal sealed class Process : Entity
 
     public override void Update(GameContext ctx)
     {
+        if (!IsEnabled) { return; }
         _updateList.Clear();
 
         foreach (Entity node in GetDescendants())
@@ -70,12 +74,48 @@ internal sealed class Process : Entity
 
         foreach (Entity node in _updateList)
         {
+            if (!IsNodeEffectivelyEnabled(node)) { continue; }
             if (node is Thread thread)
             {
+                if (!thread.IsRunning || thread.IsPaused) { continue; }
                 CurrentThread = thread;
+                thread.Update(ctx);
             }
+            else
+            {
+                node.Update(ctx);
+            }
+        }
+    }
 
-            node.Update(ctx);
+    private bool IsNodeEffectivelyEnabled(Entity entity)
+    {
+        for (Entity? current = entity; current is not null; current = current.Parent)
+        {
+            if (!current.IsEnabled) { return false; }
+            if (ReferenceEquals(current, this)) { return true; }
+        }
+        return true;
+    }
+
+    public override bool Request(NsEntityAction action)
+    {
+        if (base.Request(action)) { return true; }
+        switch (action)
+        {
+            case NsEntityAction.Start:
+            case NsEntityAction.Stop:
+            case NsEntityAction.Pause:
+            case NsEntityAction.Resume:
+            case NsEntityAction.Suspend:
+            case NsEntityAction.EntrustSuspend:
+                foreach (Thread thread in GetDescendants<Thread>())
+                {
+                    thread.Request(action);
+                }
+                return true;
+            default:
+                return false;
         }
     }
 }

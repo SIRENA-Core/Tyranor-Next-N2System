@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
@@ -21,10 +22,21 @@ public abstract class SourceReferenceResolver
     public abstract long GetModificationTimestamp(ResolvedPath path);
 }
 
-public sealed class DefaultSourceReferenceResolver(string rootDirectory) : SourceReferenceResolver
+public sealed class DefaultSourceReferenceResolver : SourceReferenceResolver
 {
-    private readonly FilePathResolver _pathResolver = new(rootDirectory, "*.nss");
-    private readonly string _rootDirectoryName = new DirectoryInfo(rootDirectory).Name;
+    private readonly FilePathResolver _pathResolver;
+    private readonly string _rootDirectoryName;
+    private readonly Func<string, Stream?>? _openFallback;
+
+    public DefaultSourceReferenceResolver(
+        string rootDirectory,
+        IEnumerable<string>? additionalScriptPaths = null,
+        Func<string, Stream?>? openFallback = null)
+    {
+        _pathResolver = new FilePathResolver(rootDirectory, "*.nss", additionalScriptPaths);
+        _rootDirectoryName = new DirectoryInfo(rootDirectory).Name;
+        _openFallback = openFallback;
+    }
 
     public override ResolvedPath RootDirectory => _pathResolver.RootDirectory;
 
@@ -53,14 +65,30 @@ public sealed class DefaultSourceReferenceResolver(string rootDirectory) : Sourc
 
     public override SourceText ReadText(ResolvedPath resolvedPath, Encoding? encoding)
     {
-        using (FileStream stream = File.OpenRead(resolvedPath.Value))
+        if (File.Exists(resolvedPath.Value))
         {
+            using FileStream stream = File.OpenRead(resolvedPath.Value);
             return SourceText.From(stream, resolvedPath, encoding);
         }
+        if (_openFallback is not null)
+        {
+            string relativePath = Path.GetRelativePath(
+                _pathResolver.RootDirectory.Value, resolvedPath.Value).Replace('\\', '/');
+            using Stream? stream = _openFallback(relativePath);
+            if (stream is not null)
+            {
+                return SourceText.From(stream, resolvedPath, encoding);
+            }
+        }
+        throw new FileNotFoundException($"File not found: '{resolvedPath.Value}'", resolvedPath.Value);
     }
 
     public override long GetModificationTimestamp(ResolvedPath path)
     {
+        if (!File.Exists(path.Value))
+        {
+            return 0;
+        }
         return new DateTimeOffset(File.GetLastWriteTimeUtc(path.Value), TimeSpan.Zero)
             .ToUnixTimeSeconds();
     }

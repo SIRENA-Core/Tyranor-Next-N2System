@@ -142,6 +142,20 @@
         女子高生Ａ,
         女子高生Ｂ,
         キャスターＡ,
-        ケータイアナウンス
+        ケータイアナウンス,
+
+        // Muramasa Request actions that are absent from the original table.
+        OverlayRender,
+        NormalRender,
+        ScreenRender,
+        Clickable,
+        UnClickable,
+        Passive,
+        Decrement,
+        Prev,
+        Increment,
+        Next,
+        Enable,
+        Disable
     }
 }

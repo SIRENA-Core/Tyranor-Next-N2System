@@ -29,6 +29,7 @@ internal static class DiagnosticInfo
             DiagnosticId.BadAssignmentTarget => "The assignment target must be a variable.",
             DiagnosticId.ExternalModuleNotFound => "External module '{0}' is not found.",
             DiagnosticId.ChapterMainNotFound => "The target module of a call_chapter expression does not have chapter 'main'.",
+            DiagnosticId.ChapterNotFound => "The target module of a call_chapter expression does not have chapter '{0}'.",
             _ => throw ThrowHelper.UnexpectedValueOf<DiagnosticId>()
         };
     }
@@ -50,6 +51,7 @@ internal static class DiagnosticInfo
             case DiagnosticId.UnresolvedIdentifier:
             case DiagnosticId.BadAssignmentTarget:
             case DiagnosticId.ChapterMainNotFound:
+            case DiagnosticId.ChapterNotFound:
                 return DiagnosticSeverity.Error;
 
             case DiagnosticId.StrayMarkupBlock:

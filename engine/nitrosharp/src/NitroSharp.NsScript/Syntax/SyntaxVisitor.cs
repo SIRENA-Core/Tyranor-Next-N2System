@@ -119,6 +119,11 @@ public abstract class SyntaxVisitor
         DefaultVisitNode(name);
     }
 
+    public virtual void VisitIndexExpression(IndexExpression indexExpression)
+    {
+        DefaultVisitNode(indexExpression);
+    }
+
     public virtual void VisitUnaryExpression(UnaryExpression unaryExpression)
     {
         DefaultVisitNode(unaryExpression);

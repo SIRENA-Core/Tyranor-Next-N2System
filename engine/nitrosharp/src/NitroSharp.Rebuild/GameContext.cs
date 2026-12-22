@@ -36,7 +36,9 @@ internal sealed class GameContext
 {
     public required GameWindow Window { get; init; }
     internal required GameProfile Profile { get; init; }
+    internal string? WorkDirectory { get; init; }
     internal required RenderContext RenderContext { get; init; }
+    internal FontSettings FontSettings { get; set; } = new();
     internal required ContentManager Content { get; init; }
     internal required GlyphRasterizer GlyphRasterizer { get; init; }
     internal required AudioContext AudioContext { get; init; }
@@ -116,11 +118,13 @@ internal sealed class GameContext
 
         var initAudio = Task.Run(() => InitAudio(config));
         var loadFonts = Task.Run(async () => await LoadFonts(profile, work));
-        var startVM = Task.Run(() => LoadStartupScript(profile, log, work));
 
         (GraphicsDevice gd, Swapchain? swapchain) = headless is null ? InitGraphics(window, config) : (headless, null);
-        ContentManager contentMgr = headless is null ? CreateContentManager(gd, profile)
-            : new ContentManager(profile.ContentRoot, new MobileImages(gd), profile.MountPoints);
+        Encoding contentEncoding = GameEncoding.Get(profile.EncodingName);
+        ContentManager contentMgr = headless is null ? CreateContentManager(gd, profile, contentEncoding)
+            : new ContentManager(profile.ContentRoot, new MobileImages(gd), profile.MountPoints,
+                contentEncoding, profile.Encryption);
+        var startVM = Task.Run(() => LoadStartupScript(profile, log, work, contentMgr));
         (GlyphRasterizer glyphRasterizer, FontSettings fontSettings) = await loadFonts;
 
         var inputContext = new InputContext(window);
@@ -155,7 +159,9 @@ internal sealed class GameContext
             Content = contentMgr,
             GlyphRasterizer = glyphRasterizer,
             Profile = profile,
+            WorkDirectory = work,
             RenderContext = renderContext,
+            FontSettings = fontSettings,
             InputContext = inputContext,
             VM = vm,
             World = world,
@@ -168,6 +174,7 @@ internal sealed class GameContext
     private static async Task<(GlyphRasterizer, FontSettings)> LoadFonts(GameProfile gameProfile, string? work)
     {
         var glyphRasterizer = new GlyphRasterizer();
+        glyphRasterizer.SetDefaultFontFamily(gameProfile.FontFamily);
         var defaultFont = new FontFaceKey(gameProfile.FontFamily, FontStyle.Regular);
         var defaultFontSettings = new FontSettings
         {
@@ -191,8 +198,84 @@ internal sealed class GameContext
             await glyphRasterizer.AddFontsAsync(Directory.EnumerateFiles(fonts, "*.ttf"));
         }
 
+#if TYN_ANDROID
+        Log fontLog = LogManager.GetLogger("Fonts");
+        foreach (string fontPath in EnumerateAndroidSystemCjkFonts())
+        {
+            try
+            {
+                await glyphRasterizer.AddFontAsync(fontPath);
+            }
+            catch (Exception e)
+            {
+                fontLog.Warn($"Failed to load system font '{fontPath}': {e.GetBaseException().Message}");
+            }
+        }
+#endif
+
         return (glyphRasterizer, defaultFontSettings);
     }
+
+#if TYN_ANDROID
+    private static IEnumerable<string> EnumerateAndroidSystemCjkFonts()
+    {
+        const string fontDir = "/system/fonts";
+        if (!Directory.Exists(fontDir))
+        {
+            yield break;
+        }
+
+        string[] preferred =
+        [
+            "NotoSansCJK-Regular.ttc",
+            "NotoSansCJKsc-Regular.otf",
+            "NotoSansCJK-Regular.otf",
+            "NotoSerifCJK-Regular.ttc",
+            "NotoSerifCJKsc-Regular.otf",
+            "DroidSansFallback.ttf",
+            "DroidSansFallbackFull.ttf",
+            "SourceHanSansCN-Regular.otf",
+            "SourceHanSans-Regular.otf",
+            "SourceHanSerif-Regular.otf"
+        ];
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in preferred)
+        {
+            string path = Path.Combine(fontDir, name);
+            if (File.Exists(path))
+            {
+                seen.Add(name);
+                yield return path;
+            }
+        }
+
+        string[] files;
+        try
+        {
+            files = Directory.GetFiles(fontDir);
+        }
+        catch (Exception)
+        {
+            yield break;
+        }
+        Array.Sort(files, StringComparer.Ordinal);
+        foreach (string path in files)
+        {
+            string name = Path.GetFileName(path);
+            if (seen.Contains(name))
+            {
+                continue;
+            }
+            if (name.Contains("CJK", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Fallback", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("SourceHan", StringComparison.OrdinalIgnoreCase))
+            {
+                seen.Add(name);
+                yield return path;
+            }
+        }
+    }
+#endif
 
     private static AudioContext InitAudio(Config config)
     {
@@ -244,17 +327,72 @@ internal sealed class GameContext
         return (device, swapchain);
     }
 
-    private static ContentManager CreateContentManager(GraphicsDevice device, GameProfile gameProfile)
+    private static ContentManager CreateContentManager(GraphicsDevice device, GameProfile gameProfile, Encoding encoding)
     {
         TextureLoader textureLoader = OperatingSystem.IsWindows()
             ? new WicTextureLoader(device)
             : new FFmpegTextureLoader(device);
 
-        var content = new ContentManager(gameProfile.ContentRoot, textureLoader, gameProfile.MountPoints);
+        var content = new ContentManager(gameProfile.ContentRoot, textureLoader, gameProfile.MountPoints,
+            encoding, gameProfile.Encryption);
         return content;
     }
 
-    private static (NsScriptVM vm, NsScriptThreadState mainThread) LoadStartupScript(GameProfile gameProfile, Log log, string? work)
+    internal static DefaultSourceReferenceResolver CreateScriptResolver(GameProfile gameProfile, ContentManager content)
+        => CreateScriptResolver(gameProfile.ContentRoot, gameProfile.ScriptRoot, content);
+
+    internal static DefaultSourceReferenceResolver CreateScriptResolver(
+        string contentRoot, string scriptRootName, ContentManager content)
+    {
+        string scriptRoot = NormalizeScriptRoot(scriptRootName);
+        string nssFolder = Path.Combine(contentRoot, scriptRootName);
+        string[] virtualScripts = content.EnumerateFiles(scriptRoot, "*.nss")
+            .Select(path => path.StartsWith(scriptRoot + "/", StringComparison.OrdinalIgnoreCase)
+                ? path[(scriptRoot.Length + 1)..]
+                : path)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return new DefaultSourceReferenceResolver(
+            nssFolder,
+            virtualScripts,
+            relativePath => content.TryOpenStream(ToVirtualScriptPath(scriptRoot, relativePath)));
+    }
+
+    internal static string ToVirtualScriptPath(string scriptRoot, string relativePath)
+    {
+        string root = NormalizeScriptRoot(scriptRoot);
+        string relative = relativePath.Replace('\\', '/').TrimStart('/');
+        return string.IsNullOrEmpty(root) ? relative : root + "/" + relative;
+    }
+
+    private static string NormalizeScriptRoot(string scriptRoot)
+        => scriptRoot.Replace('\\', '/').Trim('/');
+
+    private static void LogCompilationDiagnostics(Log log, System.Collections.Immutable.ImmutableArray<Diagnostic> diagnostics)
+    {
+        foreach (Diagnostic diagnostic in diagnostics)
+        {
+            (LinePosition start, _) = diagnostic.Location.GetLineSpan();
+            string file = diagnostic.Location.FilePath.FileName;
+            string message =
+                $"{diagnostic.Severity}: {diagnostic.Message} ({file}:{start.Line + 1}:{start.Column + 1})";
+            switch (diagnostic.Severity)
+            {
+                case DiagnosticSeverity.Error:
+                    log.Error(message);
+                    break;
+                case DiagnosticSeverity.Warning:
+                    log.Warn(message);
+                    break;
+                default:
+                    log.Info(message);
+                    break;
+            }
+        }
+    }
+
+    private static (NsScriptVM vm, NsScriptThreadState mainThread) LoadStartupScript(
+        GameProfile gameProfile, Log log, string? work, ContentManager content)
     {
         DirectoryInfo tempDir = work == null ? Directory.CreateTempSubdirectory("NitroSharp")
             : Directory.CreateDirectory(Path.Combine(work, $"scripts-{Guid.NewGuid():N}"));
@@ -265,6 +403,7 @@ internal sealed class GameContext
         string bytecodeCacheDir = tempDir.FullName;
 
         string globalsPath = Path.Combine(bytecodeCacheDir, globalsFileName);
+        Encoding? sourceEncoding = gameProfile.DetectEncoding ? null : GameEncoding.Get(gameProfile.EncodingName);
         if (gameProfile.SkipUpToDateCheck || !File.Exists(globalsPath))
         {
             if (!Directory.Exists(bytecodeCacheDir))
@@ -282,13 +421,7 @@ internal sealed class GameContext
                 }
             }
 
-            Encoding? sourceEncoding = null;
-            if (!gameProfile.DetectEncoding)
-            {
-                sourceEncoding = gameProfile.UseUtf8
-                    ? Encoding.UTF8
-                    : SourceText.DefaultEncoding;
-            }
+            var resolver = CreateScriptResolver(gameProfile, content);
 
             SystemScripts sysScripts = gameProfile.SysScripts;
             string[] moduleNames =
@@ -300,8 +433,9 @@ internal sealed class GameContext
                 sysScripts.Save
             ];
 
-            var nssFolderInfo = new DirectoryInfo(nssFolder);
-            string[] existingModules = moduleNames.Where(x => nssFolderInfo.EnumerateFiles(x).Any()).ToArray();
+            string[] existingModules = moduleNames
+                .Where(x => resolver.TryResolvePath(x) is not null)
+                .ToArray();
             IEnumerable<string> nonExistingModules = moduleNames.Except(existingModules);
 
             foreach (string nonExistingModule in nonExistingModules)
@@ -312,13 +446,14 @@ internal sealed class GameContext
             TimeSpan compilationTime;
             using (TimingScope.Start(out compilationTime))
             {
-                var compilation = new Compilation(nssFolder, sourceEncoding);
+                var compilation = new Compilation(resolver, sourceEncoding);
                 SourceModuleSymbol[] modules = existingModules
                     .Select(compilation.GetSourceModule)
                     .ToArray();
 
                 // ReSharper disable once RedundantAssignment
                 compilation = compilation.Emit(modules, bytecodeCacheDir, globalsFileName);
+                LogCompilationDiagnostics(log, compilation.Diagnostics);
             }
             log.Info($"Compilation finished in {compilationTime.TotalMilliseconds} ms.");
         }
@@ -327,7 +462,12 @@ internal sealed class GameContext
             log.Info("Bytecode cache is up-to-date.");
         }
 
-        var nsxLocator = new FileSystemNsxModuleLocator(bytecodeCacheDir, nssFolder);
+        string scriptRoot = NormalizeScriptRoot(gameProfile.ScriptRoot);
+        var nsxLocator = new FileSystemNsxModuleLocator(
+            bytecodeCacheDir,
+            nssFolder,
+            sourceEncoding,
+            relativePath => content.TryOpenStream(ToVirtualScriptPath(scriptRoot, relativePath)));
         var vm = new NsScriptVM(nsxLocator, File.OpenRead(globalsPath));
         string moduleName = Path.ChangeExtension(gameProfile.SysScripts.Startup, null);
         NsScriptThreadState mainThread = vm.CreateThread(moduleName, "main")!.Value;

@@ -133,6 +133,18 @@ internal sealed class AfsFile : ArchiveFile
         return _iniFileNames.ContainsKey(path) || _builtinFileNames.ContainsKey(path);
     }
 
+    public override IEnumerable<string> EnumerateFiles()
+    {
+        foreach (string name in _builtinFileNames.Keys)
+        {
+            yield return name;
+        }
+        foreach (string name in _iniFileNames.Keys)
+        {
+            yield return name;
+        }
+    }
+
     private (uint offset, uint size) GetFile(string path)
     {
         uint? fileId = null;

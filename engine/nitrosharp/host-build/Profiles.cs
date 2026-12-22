@@ -41,14 +41,14 @@ internal static class Profiles
                 ? "No matching NitroSharp profile. Check archives and extracted nss/boot.nss."
                 : "Ambiguous NitroSharp profiles.");
         var entry = matches[0]!;
-        if (entry["encryption"]?.ToString() is not (null or "none") ||
+        if (entry["encryption"]?.ToString() is not (null or "none" or "npa-muramasa") ||
             entry["vertical"]?.GetValue<bool>() == true ||
             entry["archives"]?.AsArray().Any(a => a!.ToString() is not ("npa" or "afs")) == true)
             throw new NotSupportedException("Unsupported archive or text layout");
         entry["dev.useUtf8"] = entry["encoding"]?.ToString() switch
         {
             "utf-8" => true,
-            null or "shift_jis" => false,
+            null or "shift_jis" or "gbk" => false,
             _ => throw new NotSupportedException("Unknown script encoding")
         };
         entry["dev.contentRoot"] = root;

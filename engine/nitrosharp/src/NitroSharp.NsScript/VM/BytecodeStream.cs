@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using NitroSharp.NsScript.Syntax;
 using NitroSharp.NsScript.Utilities;
 
 namespace NitroSharp.NsScript.VM;
@@ -44,6 +45,7 @@ internal ref struct BytecodeStream
             BuiltInType.DeltaNumeric => new Immediate(_reader.ReadSingle(), true),
             BuiltInType.String => new Immediate(_reader.ReadUInt16LE()),
             BuiltInType.BuiltInConstant => new Immediate((BuiltInConstant)_reader.ReadByte()),
+            BuiltInType.Sigil => new Immediate((SigilKind)_reader.ReadByte()),
             _ => ThrowHelper.ThrowInvalidData<Immediate>("Unexpected immediate value type.")
         };
     }
@@ -61,6 +63,8 @@ internal readonly struct Immediate
     public readonly ushort StringToken;
     [FieldOffset(4)]
     public readonly BuiltInConstant Constant;
+    [FieldOffset(4)]
+    public readonly SigilKind Sigil;
 
     internal Immediate(float value, bool isDelta) : this()
     {
@@ -78,5 +82,11 @@ internal readonly struct Immediate
     {
         Type = BuiltInType.BuiltInConstant;
         Constant = constant;
+    }
+
+    internal Immediate(SigilKind sigil) : this()
+    {
+        Type = BuiltInType.Sigil;
+        Sigil = sigil;
     }
 }

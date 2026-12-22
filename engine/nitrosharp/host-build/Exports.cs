@@ -1,10 +1,36 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using NitroSharp;
 
 internal static unsafe class Exports
 {
     static IDisposable? logger;
     static nint error;
+    static int hooksRegistered;
+
+    static void RegisterExceptionHooks()
+    {
+        if (Interlocked.Exchange(ref hooksRegistered, 1) != 0) { return; }
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            try
+            {
+                Session.WriteLog(6,
+                    $"[CRI] Unhandled exception (terminating={e.IsTerminating}): {e.ExceptionObject}");
+            }
+            catch { }
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            try
+            {
+                Session.WriteLog(6, $"[CRI] Unobserved task exception: {e.Exception}");
+            }
+            catch { }
+            e.SetObserved();
+        };
+    }
     static Session Get(nint id) => (Session)GCHandle.FromIntPtr(id).Target!;
     static int Fail(Exception e)
     {
@@ -28,6 +54,7 @@ internal static unsafe class Exports
         try
         {
             logger ??= Game.InitLogManager();
+            RegisterExceptionHooks();
             var session = new Session(Marshal.PtrToStringUTF8(root)!, Marshal.PtrToStringUTF8(work)!, preferGles);
             *result = GCHandle.ToIntPtr(GCHandle.Alloc(session));
             return 0;

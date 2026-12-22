@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 
 namespace NitroSharp.NsScript.VM;
 
@@ -32,18 +33,51 @@ public abstract class NsxModuleLocator
     public SourceMappingScope BeginSourceMapping() => new(this);
 }
 
-public sealed class FileSystemNsxModuleLocator(string bytecodeDirectory, string sourceDirectory)
-    : NsxModuleLocator
+public sealed class FileSystemNsxModuleLocator : NsxModuleLocator
 {
+    private readonly string _bytecodeDirectory;
+    private readonly string _sourceDirectory;
+    private readonly Encoding? _sourceEncoding;
+    private readonly Func<string, Stream?>? _sourceFallback;
+
+    public FileSystemNsxModuleLocator(string bytecodeDirectory, string sourceDirectory)
+        : this(bytecodeDirectory, sourceDirectory, null, null)
+    {
+    }
+
+    public FileSystemNsxModuleLocator(
+        string bytecodeDirectory,
+        string sourceDirectory,
+        Encoding? sourceEncoding,
+        Func<string, Stream?>? sourceFallback = null)
+    {
+        _bytecodeDirectory = bytecodeDirectory;
+        _sourceDirectory = sourceDirectory;
+        _sourceEncoding = sourceEncoding;
+        _sourceFallback = sourceFallback;
+    }
+
     public override Stream OpenModule(string name)
     {
-        string path = Path.Combine(bytecodeDirectory, name) + ".nsx";
+        string path = Path.Combine(_bytecodeDirectory, name) + ".nsx";
         return File.OpenRead(path);
     }
 
     protected internal override SourceText LoadSourceText(string moduleName)
     {
-        string path = Path.Combine(sourceDirectory, moduleName) + ".nss";
-        return SourceText.From(File.ReadAllText(path));
+        string path = Path.Combine(_sourceDirectory, moduleName) + ".nss";
+        if (File.Exists(path))
+        {
+            return SourceText.From(File.ReadAllText(path));
+        }
+        if (_sourceFallback is not null &&
+            _sourceFallback(moduleName.Replace('\\', '/') + ".nss") is { } stream)
+        {
+            using (stream)
+            {
+                return SourceText.From(stream, new ResolvedPath(path), _sourceEncoding);
+            }
+        }
+        throw new FileNotFoundException($"File not found: '{path}'", path);
     }
 }

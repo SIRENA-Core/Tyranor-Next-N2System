@@ -18,10 +18,18 @@ internal abstract class TextureLoader : IDisposable
         _cl.Name = "Content loading";
     }
 
+    // Test seam: subclasses that only exercise CPU-side scheduling do not need a device.
+    protected TextureLoader()
+    {
+        _gd = null!;
+        _rf = null!;
+        _cl = null!;
+    }
+
     protected abstract Texture LoadStaging(Stream stream);
     public abstract TextureSizeU GetTextureSize(Stream stream);
 
-    public Texture LoadTexture(Stream stream, bool staging)
+    public virtual Texture LoadTexture(Stream stream, bool staging)
     {
         using (stream)
         {
@@ -46,6 +54,6 @@ internal abstract class TextureLoader : IDisposable
 
     public virtual void Dispose()
     {
-        _cl.Dispose();
+        _cl?.Dispose();
     }
 }

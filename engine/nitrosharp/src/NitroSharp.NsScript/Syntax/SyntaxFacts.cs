@@ -70,6 +70,8 @@ public static class SyntaxFacts
             case ';':
             case '{':
             case '}':
+            case '[':
+            case ']':
             case '(':
             case ')':
             case '=':
@@ -148,6 +150,8 @@ public static class SyntaxFacts
             case SyntaxTokenKind.TrueKeyword:
             case SyntaxTokenKind.FalseKeyword:
             case SyntaxTokenKind.OpenParen:
+            case SyntaxTokenKind.Dollar:
+            case SyntaxTokenKind.Hash:
             case SyntaxTokenKind.Exclamation:
             case SyntaxTokenKind.Plus:
             case SyntaxTokenKind.Minus:
@@ -225,6 +229,8 @@ public static class SyntaxFacts
             SyntaxTokenKind.Asterisk => "*",
             SyntaxTokenKind.OpenParen => "(",
             SyntaxTokenKind.CloseParen => ")",
+            SyntaxTokenKind.OpenBracket => "[",
+            SyntaxTokenKind.CloseBracket => "]",
             SyntaxTokenKind.Minus => "-",
             SyntaxTokenKind.Plus => "+",
             SyntaxTokenKind.Equals => "=",

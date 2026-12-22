@@ -13,7 +13,7 @@
 
 1. 在 `engine/nitrosharp/profiles.json` 的 `profiles` 里新增条目，写启动脚本、挂载点与产品信息。挂载点按游戏实际档案写（NPA 用 `system.npa`、`cg.npa` 这类，AFS 用 `bgm.afs`、`voice.afs` 加对应的 `.ini` 文件名表）。
 2. 写 `detect`：`allOf` 是游戏目录里必须存在的条目，`noneOf` 用来排除与相邻作品重合的目录（例如续作的同名档案）。条目相对游戏目录、按精确大小写、最多一层子目录、不含 `.`／`..`／空段。
-3. 保留上游默认行为；新行为只通过可选字段开启。当前 `designResolution`、`font.family`、`font.size`、`dev.mounts`、`startupScript` 传给 GameProfile。脚本编码 `encoding` 缺省为 `shift_jis`，也可选 `utf-8`。仅支持 `archives` 中的 npa/afs、`encryption: none` 和横排；竖排或其他方案需先实现，不能只改配置。
+3. 保留上游默认行为；新行为只通过可选字段开启。当前 `designResolution`、`font.family`、`font.size`、`dev.mounts`、`startupScript` 传给 GameProfile。脚本编码 `encoding` 缺省为 `shift_jis`，也可选 `utf-8`、`gbk`；`encryption` 缺省为 `none`，可选 `npa-muramasa`（标准只读解密 + zlib 解压）；`archives` 支持 npa/afs。挂载 `nss` 时脚本可从档案读取，物理 `nss/` 散文件优先。竖排尚未实现，不能只改配置。
 4. 运行 `python tools/nitrosharp/test-profiles.py --update` 并审查快照差异，再跑 `python tools/nitrosharp/test-profiles.py`：检查格式、路径规则，以及任意两个 profile 不会同时命中同一个目录。规则重叠时给已有规则补 `noneOf`，不要让两个 profile 抢同一个目录。
 5. 存档路径固定为 `savedata/N2System/<profile-id>/`，不可写时回退宿主私有目录；当前重放线性推进事件，覆盖时保留一代 `.bak`。改存档逻辑要覆盖损坏文件、只读回退和备份。
 
@@ -27,6 +27,6 @@
 
 ## 边界
 
-- 支持现成汉化，不制作、不内置、不转换补丁；加密或加壳的汉化跳过。
+- 支持现成汉化与档案解密读取，不制作、不内置、不转换补丁。
 - 不写作品特判：行为差异挂在 profile 字段或指令集判断后面，默认值保持既有 profile 的表现。
 - 启动协议见 [launch-protocol.md](launch-protocol.md)，包名、Action、extras 与校验规则不得改。

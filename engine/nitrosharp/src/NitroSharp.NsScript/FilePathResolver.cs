@@ -66,16 +66,36 @@ internal sealed class FilePathResolver
 {
     private readonly Dictionary<string, string> _canonicalPaths;
 
-    public FilePathResolver(string rootDirectory, string searchPattern)
+    public FilePathResolver(
+        string rootDirectory,
+        string searchPattern,
+        IEnumerable<string>? additionalRelativePaths = null)
     {
         RootDirectory = new ResolvedPath(NormalizePath(rootDirectory));
         _canonicalPaths = new Dictionary<string, string>();
-        foreach (string filePath in Directory
-                     .EnumerateFiles(rootDirectory, searchPattern, SearchOption.AllDirectories))
+        if (Directory.Exists(rootDirectory))
         {
-            string normalized = NormalizePath(filePath);
-            _canonicalPaths[normalized.ToUpperInvariant()] = normalized;
+            foreach (string filePath in Directory
+                         .EnumerateFiles(rootDirectory, searchPattern, SearchOption.AllDirectories))
+            {
+                AddCanonicalPath(filePath);
+            }
         }
+        if (additionalRelativePaths is not null)
+        {
+            foreach (string relativePath in additionalRelativePaths)
+            {
+                string normalized = NormalizePath(Path.Combine(
+                    RootDirectory.Value, relativePath.Replace('\\', '/')));
+                _canonicalPaths.TryAdd(normalized.ToUpperInvariant(), normalized);
+            }
+        }
+    }
+
+    private void AddCanonicalPath(string filePath)
+    {
+        string normalized = NormalizePath(filePath);
+        _canonicalPaths[normalized.ToUpperInvariant()] = normalized;
     }
 
     public ResolvedPath RootDirectory { get; }

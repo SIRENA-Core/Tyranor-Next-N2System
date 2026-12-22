@@ -1,11 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Numerics;
+using System.Text;
 using NitroSharp.Common;
+using NitroSharp.Content;
 using NitroSharp.Graphics;
+using NitroSharp.Input;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.Primitives;
 using NitroSharp.NsScript.VM;
+using NitroSharp.Text;
 using Veldrid;
 using ZeroLog;
 
@@ -16,6 +22,13 @@ internal sealed class Builtins : BuiltInFunctions
     private readonly GameContext _ctx;
     private readonly World _world;
     private readonly Log _log;
+    private readonly HashSet<string> _warnedUnsupported = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _warnedRequests = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _warnedMissingTextures = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _warnedBlendFallbacks = new(StringComparer.Ordinal);
+    private ChoiceController? _choiceController;
+    private long _choiceInputFrameId = long.MinValue;
+    private ChoiceInputState _choiceInput;
 
     public Builtins(GameContext gameContext)
     {
@@ -39,7 +52,15 @@ internal sealed class Builtins : BuiltInFunctions
 
     protected override void NotImplemented(string functionName = "")
     {
-        _log.Warn($"Thread '{CurrentThread.Name.ToString()}' | {functionName} is not implemented");
+        WarnUnsupported(functionName);
+    }
+
+    private void WarnUnsupported(string name)
+    {
+        if (_warnedUnsupported.Add(name))
+        {
+            _log.Warn($"Thread '{CurrentThread.Name.ToString()}' | {name} is not implemented");
+        }
     }
 
     protected override T NotImplemented<T>(string functionName = "")
@@ -49,6 +70,234 @@ internal sealed class Builtins : BuiltInFunctions
     }
 
     public override int GetPlatformId() => 100;
+
+    public override int GetSecondsElapsed() => (int)Clock.Elapsed.TotalSeconds;
+
+    public override string GetCurrentModuleName() => CurrentModule?.Name ?? string.Empty;
+
+    public override void SetShortcut(string key, string scriptPath)
+    {
+        _ctx.InputContext.RegisterShortcut(key, scriptPath);
+    }
+
+    public void LaunchShortcut(string scriptPath)
+    {
+        string normalized = scriptPath.Replace('\\', '/');
+        string moduleName = Path.GetFileNameWithoutExtension(normalized);
+        if (string.IsNullOrEmpty(moduleName)) { return; }
+        NsScriptThreadState? state = _ctx.VM.CreateThread(moduleName, "main");
+        if (state.HasValue)
+        {
+            var thread = new Thread(
+                EntityName.Parse(moduleName),
+                _world.CurrentProcess,
+                state.Value,
+                isMain: false);
+            thread.Start();
+            _world.AddEntity(thread);
+        }
+    }
+
+    private string? ResolveDataPath(string path)
+    {
+        string root = _ctx.WorkDirectory;
+        if (string.IsNullOrEmpty(root))
+        {
+            root = Path.Combine(Path.GetTempPath(), "N2System", _ctx.Profile.Name);
+        }
+        string normalized = path.Replace('\\', '/').TrimStart('/');
+        if (normalized.Length == 0) { return null; }
+        string[] parts = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string part in parts)
+        {
+            if (part is "." or ".." || part.Contains(':'))
+            {
+                return null;
+            }
+        }
+        string sandbox = Path.GetFullPath(Path.Combine(root, "data"));
+        string full = Path.GetFullPath(Path.Combine(sandbox,
+            string.Join(Path.DirectorySeparatorChar, parts)));
+        string prefix = sandbox.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? full : null;
+    }
+
+    public override string ReadFile(string path)
+    {
+        string? full = ResolveDataPath(path);
+        if (full is null || !File.Exists(full))
+        {
+            return "0";
+        }
+        try
+        {
+            return File.ReadAllText(full, Encoding.UTF8);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log.Warn($"ReadFile('{path}'): {e.Message}");
+            return "0";
+        }
+    }
+
+    public override void WriteFile(string path, string content, bool append)
+    {
+        string? full = ResolveDataPath(path);
+        if (full is null)
+        {
+            _log.Warn($"WriteFile rejected unsafe path: '{path}'");
+            return;
+        }
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            if (append)
+            {
+                File.AppendAllText(full, content, new UTF8Encoding(false));
+            }
+            else
+            {
+                File.WriteAllText(full, content, new UTF8Encoding(false));
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log.Warn($"WriteFile('{path}'): {e.Message}");
+        }
+    }
+
+    public override void MoviePlay(string path, bool wait) => WarnUnsupported("MoviePlay");
+
+    public override void DrawEffect() => WarnUnsupported("DrawEffect");
+
+    public override void EnableDirect3DHAL() { }
+
+    public override void System(ReadOnlySpan<ConstantValue> args) => WarnUnsupported("System");
+
+    public override void Message(ReadOnlySpan<ConstantValue> args) => WarnUnsupported("Message");
+
+    public override void DialogChangeState() => WarnUnsupported("DialogChangeState");
+
+    public override void DialogChangeState2() => WarnUnsupported("DialogChangeState2");
+
+    public override void DialogConfigStorage() => WarnUnsupported("DialogConfigStorage");
+
+    public override void DialogCautionSignIn() => WarnUnsupported("DialogCautionSignIn");
+
+    public override bool Strstr(string haystack, string needle)
+        => haystack.Contains(needle, StringComparison.Ordinal);
+
+    public override ConstantValue ConquestValue() => ConstantValue.Number(0);
+
+    public override void CreateStencil() => WarnUnsupported("CreateStencil");
+
+    public override void CreateSurface() => WarnUnsupported("CreateSurface");
+
+    public override void SetSurface() => WarnUnsupported("SetSurface");
+
+    public override void TextureRoll00H() => WarnUnsupported("TextureRoll00H");
+
+    public override void SceneFadeBG() => WarnUnsupported("SceneFadeBG");
+
+    public override void TokutenPatch() => WarnUnsupported("TokutenPatch");
+
+    public override void Boxframe() => WarnUnsupported("Boxframe");
+
+    public override ConstantValue FormatString(string format, object[] args)
+    {
+        var builder = new StringBuilder(format.Length + 16);
+        int argIndex = 0;
+        for (int i = 0; i < format.Length; i++)
+        {
+            char c = format[i];
+            if (c != '%' || i + 1 >= format.Length)
+            {
+                builder.Append(c);
+                continue;
+            }
+            char next = format[i + 1];
+            if (next == '%')
+            {
+                builder.Append('%');
+                i++;
+                continue;
+            }
+            int j = i + 1;
+            bool leftAlign = false;
+            if (j < format.Length && format[j] == '-')
+            {
+                leftAlign = true;
+                j++;
+            }
+            int widthStart = j;
+            while (j < format.Length && char.IsDigit(format[j])) { j++; }
+            int width = j > widthStart && int.TryParse(format.AsSpan(widthStart, j - widthStart), out int w)
+                ? w : 0;
+            int precision = -1;
+            if (j < format.Length && format[j] == '.')
+            {
+                j++;
+                int pStart = j;
+                while (j < format.Length && char.IsDigit(format[j])) { j++; }
+                if (j > pStart) { _ = int.TryParse(format.AsSpan(pStart, j - pStart), out precision); }
+            }
+            if (j >= format.Length) { builder.Append(format.AsSpan(i)); break; }
+            char spec = format[j];
+            if (spec is not ('d' or 'i' or 'u' or 's' or 'f' or 'x' or 'X'))
+            {
+                builder.Append(c);
+                continue;
+            }
+            object value = argIndex < args.Length ? args[argIndex++] : string.Empty;
+            string text;
+            bool zeroPad = widthStart < j && format[widthStart] == '0' && !leftAlign;
+            switch (spec)
+            {
+                case 'd':
+                case 'i':
+                case 'u':
+                case 'x':
+                case 'X':
+                {
+                    long number = value switch
+                    {
+                        int iv => iv,
+                        long lv => lv,
+                        float fv => (long)fv,
+                        double dv => (long)dv,
+                        _ => long.TryParse(value.ToString(), out long parsed) ? parsed : 0
+                    };
+                    text = spec is 'x' or 'X'
+                        ? number.ToString(spec == 'x' ? "x" : "X")
+                        : number.ToString();
+                    break;
+                }
+                case 'f':
+                {
+                    double number = value switch
+                    {
+                        float fv => fv,
+                        double dv => dv,
+                        int iv => iv,
+                        _ => double.TryParse(value.ToString(), out double parsed) ? parsed : 0
+                    };
+                    text = precision >= 0 ? number.ToString("F" + precision) : number.ToString();
+                    break;
+                }
+                default:
+                    text = value.ToString() ?? string.Empty;
+                    break;
+            }
+            if (width > text.Length)
+            {
+                string pad = new string(zeroPad && spec is not 's' ? '0' : ' ', width - text.Length);
+                text = leftAlign ? text + pad : pad + text;
+            }
+            builder.Append(text);
+            i = j;
+        }
+        return ConstantValue.String(builder.ToString());
+    }
 
     public override void CreateEntity(in EntityPath entityPath)
     {
@@ -87,16 +336,83 @@ internal sealed class Builtins : BuiltInFunctions
 
     private SpriteTexture GetSpriteTexture(string source, DesignRectU? sourceRect = null)
     {
-        if (_ctx.Content.RequestTexture(source) is { } assetRef)
-        {
-            return SpriteTexture.FromAsset(assetRef, sourceRect);
-        }
-        if (EntityPath.TryParse(source) is { } sourcePath && _world.Get(sourcePath) is Image sourceImage)
+        return ResolveSpriteTexture(
+            _world,
+            source,
+            sourceRect,
+            s => _ctx.Content.RequestTexture(s) is { } assetRef
+                ? SpriteTexture.FromAsset(assetRef, sourceRect)
+                : null,
+            WarnMissingTexture);
+    }
+
+    internal static SpriteTexture ResolveSpriteTexture(
+        World world,
+        string source,
+        DesignRectU? sourceRect,
+        Func<string, SpriteTexture?> resolveAsset,
+        Action<string>? warnMissing = null)
+    {
+        // Prefer an already loaded Image entity. Entity names such as
+        // "タイトルイメージ１" are references to LoadImage objects, not VFS paths.
+        if (TryResolveImageEntity(world, source, out Image sourceImage))
         {
             return sourceImage.Texture.WithSourceRectangle(sourceRect);
         }
 
+        if (resolveAsset(source) is { } assetTexture)
+        {
+            return assetTexture;
+        }
+
+        warnMissing?.Invoke(source);
         return SpriteTexture.SolidColor(RgbaFloat.CornflowerBlue, new DesignSizeU(50, 50));
+    }
+
+    internal static bool TryResolveImageEntity(World world, string source, out Image image)
+    {
+        image = null!;
+        if (EntityPath.TryParse(source) is { } sourcePath
+            && world.Get(sourcePath) is Image directImage)
+        {
+            image = directImage;
+            return true;
+        }
+        if (!source.StartsWith('@')
+            && EntityPath.TryParse("@" + source) is { } aliasPath
+            && world.Get(aliasPath) is Image aliasImage)
+        {
+            image = aliasImage;
+            return true;
+        }
+        return false;
+    }
+
+    private void WarnMissingTexture(string source)
+    {
+        if (_warnedMissingTextures.Add(source))
+        {
+            _log.Warn($"Failed to resolve texture '{source}' as image entity or VFS asset.");
+        }
+    }
+
+    public override void CreateDialogueBox(
+        in EntityPath entityPath,
+        int priority,
+        NsCoordinate x,
+        NsCoordinate y,
+        uint width,
+        uint height,
+        bool inheritTransform)
+    {
+        if (ResolveEntityPath(entityPath, out EntityName name, out Entity? parent))
+        {
+            var box = new DialogueBox(name, parent, priority, width, height)
+            {
+                InheritTransform = inheritTransform
+            };
+            _world.AddEntity(box).WithPosition(_ctx.RenderContext, x, y);
+        }
     }
 
     public override void CreateTextBlock(
@@ -110,9 +426,133 @@ internal sealed class Builtins : BuiltInFunctions
     {
         if (ResolveEntityPath(entityPath, out EntityName name, out Entity? parent))
         {
-            _world.AddEntity(new TextBlock(name, parent, priority, markup, _ctx.RenderContext.Text))
-                .WithPosition(_ctx.RenderContext, x, y);
+            uint? maxWidth = width.Variant == NsTextDimensionVariant.Value
+                ? (uint)Math.Max(0, width.Value ?? 0)
+                : null;
+            uint? maxHeight = height.Variant == NsTextDimensionVariant.Value
+                ? (uint)Math.Max(0, height.Value ?? 0)
+                : null;
+            var textBlock = new TextBlock(
+                name,
+                parent,
+                priority,
+                markup,
+                _ctx.RenderContext.Text,
+                _ctx.FontSettings,
+                maxWidth,
+                maxHeight
+            );
+            _world.AddEntity(textBlock).WithPosition(_ctx.RenderContext, x, y);
         }
+    }
+
+    public override void SetFont(
+        string family,
+        uint size,
+        NsColor color,
+        NsColor outlineColor,
+        NsFontWeight weight,
+        NsOutlineOffset outlineOffset)
+    {
+        string normalizedFamily = family.TrimStart('@');
+        var fontKey = new FontFaceKey(normalizedFamily, FontStyle.Regular);
+        _ctx.FontSettings = _ctx.FontSettings with
+        {
+            DefaultFont = fontKey,
+            DefaultFontSize = new PtFontSize(size),
+            DefaultTextColor = color.ToRgbaFloat().ToVector4(),
+            DefaultOutlineColor = outlineColor.ToRgbaFloat().ToVector4()
+        };
+    }
+
+    public override void WaitText(in EntityQuery query, TimeSpan timeout)
+    {
+    }
+
+    public override void CreateChoice(in EntityPath entityPath)
+    {
+        if (ResolveEntityPath(entityPath, out EntityName name, out Entity? parent))
+        {
+            var choice = new Choice(name, parent);
+            _world.AddEntity(choice);
+            choice.InitializeParts(_world);
+        }
+    }
+
+    public override void SetNextFocus(in EntityQuery first, in EntityQuery second, NsFocusDirection focusDirection)
+    {
+        ChoiceController controller = GetChoiceController();
+        controller.SetNextFocus(first, second, focusDirection);
+    }
+
+    public override bool HandleInputEvents(in EntityQuery uiElementPath)
+    {
+        ChoiceController controller = GetChoiceController();
+        return controller.HandleInputEvents(
+            uiElementPath,
+            GetChoiceInputState(),
+            _ctx.FrameStamp.FrameId
+        );
+    }
+
+    public override void SelectEnd()
+    {
+        _choiceController?.SelectEnd();
+    }
+
+    public override void MoveCursor(int x, int y)
+    {
+    }
+
+    public override Vector2 GetCursorPosition()
+    {
+        Vector2 pointer = _ctx.InputContext.PointerPosition;
+        return _ctx.RenderContext.ScreenToDesign(pointer);
+    }
+
+    public override Vector2 GetPosition(in EntityQuery query)
+    {
+        foreach (Entity entity in Query(query))
+        {
+            if (entity is RenderItem item)
+            {
+                return new Vector2(item.Transform.Position.X, item.Transform.Position.Y);
+            }
+            foreach (Entity descendant in entity.GetDescendants())
+            {
+                if (descendant is RenderItem child)
+                {
+                    return new Vector2(child.Transform.Position.X, child.Transform.Position.Y);
+                }
+            }
+        }
+        return Vector2.Zero;
+    }
+
+    private ChoiceController GetChoiceController()
+        => _choiceController ??= new ChoiceController(_world, _ctx.RenderContext);
+
+    private ChoiceInputState GetChoiceInputState()
+    {
+        long frameId = _ctx.FrameStamp.FrameId;
+        if (frameId != _choiceInputFrameId)
+        {
+            _choiceInputFrameId = frameId;
+            InputContext input = _ctx.InputContext;
+            _choiceInput = new ChoiceInputState(
+                input.PointerPosition,
+                input.HasPointer,
+                input.PointerPressed,
+                input.PointerDown,
+                input.ConsumeConfirm(),
+                input.Consume(InputAction.Left),
+                input.Consume(InputAction.Right),
+                input.Consume(InputAction.Up),
+                input.Consume(InputAction.Down),
+                input.PointerMoved
+            );
+        }
+        return _choiceInput;
     }
 
     public override int GetWidth(in EntityQuery query)
@@ -138,7 +578,6 @@ internal sealed class Builtins : BuiltInFunctions
     {
         if (ResolveEntityPath(entityPath, out EntityName name, out Entity? parent))
         {
-            parent = _world.CurrentProcess;
             NsScriptThreadState? vmState = VM.CreateThread(CurrentModule.Name, target);
             if (vmState.HasValue)
             {
@@ -187,6 +626,21 @@ internal sealed class Builtins : BuiltInFunctions
         WaitOpt(Thread.WaitCondition.FadeCompleted, query, waitTimeout);
     }
 
+    public override void Rotate(in EntityQuery query, TimeSpan duration, NsNumeric dstRotationX, NsNumeric dstRotationY, NsNumeric dstRotationZ, NsEaseFunction easeFunction, TimeSpan waitTimeout)
+    {
+        duration = AdjustDuration(duration);
+        waitTimeout = AdjustDuration(waitTimeout);
+        foreach (Entity entity in Query(query))
+        {
+            foreach (Entity node in entity.DescendantsAndSelf(selfFirst: false))
+            {
+                node.Rotate(dstRotationX, dstRotationY, dstRotationZ, duration, easeFunction);
+            }
+        }
+
+        WaitOpt(Thread.WaitCondition.RotateCompleted, query, waitTimeout);
+    }
+
     public override void Zoom(in EntityQuery query, TimeSpan duration, NsRational dstScaleX, NsRational dstScaleY, NsEaseFunction easeFunction, TimeSpan waitTimeout)
     {
         duration = AdjustDuration(duration);
@@ -229,14 +683,23 @@ internal sealed class Builtins : BuiltInFunctions
 
     public override void Request(in EntityQuery query, NsEntityAction action)
     {
+        if (action is NsEntityAction.SetOverlayBlend or NsEntityAction.SetScreenBlend
+            && _warnedBlendFallbacks.Add(action.ToString()))
+        {
+            _log.Warn($"Action '{action}' has no dedicated blend pipeline yet; using additive blending.");
+        }
         foreach (Entity entity in Query(query))
         {
             if (!entity.Request(action))
             {
-                _log.Warn(
-                    $"Thread {CurrentThread.Name.ToString()} | " +
-                    $"Action '{action.ToString()}' not implemented for entity '{entity.GetAbsolutePath()}'"
-                );
+                string key = $"{action}|{entity.GetAbsolutePath()}";
+                if (_warnedRequests.Add(key))
+                {
+                    _log.Warn(
+                        $"Thread {CurrentThread.Name.ToString()} | " +
+                        $"Action '{action.ToString()}' not implemented for entity '{entity.GetAbsolutePath()}'"
+                    );
+                }
             }
         }
     }
@@ -262,9 +725,6 @@ internal sealed class Builtins : BuiltInFunctions
 
     public override void DestroyEntities(in EntityQuery query)
     {
-        foreach (Entity entity in Query(query))
-        {
-            _world.DestroyEntity(entity);
-        }
+        _world.DestroyEntities(query);
     }
 }

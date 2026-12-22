@@ -294,6 +294,21 @@ internal sealed class ScaleAnimation : Vector3Animation<RenderItem>
     protected override ref Vector3 GetValueRef() => ref _entity.Transform.Scale;
 }
 
+internal sealed class RotationAnimation : Vector3Animation<RenderItem>
+{
+    public RotationAnimation(
+        RenderItem entity,
+        in Vector3 startRotation, in Vector3 endRotation,
+        TimeSpan duration,
+        NsEaseFunction easeFunction = NsEaseFunction.Linear,
+        bool repeat = false)
+        : base(entity, startRotation, endRotation, duration, easeFunction, repeat)
+    {
+    }
+
+    protected override ref Vector3 GetValueRef() => ref _entity.Transform.Rotation;
+}
+
 [Persistable]
 internal readonly partial struct ProcessedBezierSegment
 {

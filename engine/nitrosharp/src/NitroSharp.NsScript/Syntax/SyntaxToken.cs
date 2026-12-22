@@ -17,6 +17,8 @@ public enum SyntaxTokenKind : byte
     // Punctuation
     OpenBrace,
     CloseBrace,
+    OpenBracket,
+    CloseBracket,
     OpenParen,
     CloseParen,
     Comma,

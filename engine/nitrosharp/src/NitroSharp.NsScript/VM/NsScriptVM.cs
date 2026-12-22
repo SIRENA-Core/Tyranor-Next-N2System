@@ -17,7 +17,7 @@ public readonly partial struct GlobalsDump
     internal (string, ConstantValue)[] Globals { get; init; }
 }
 
-public sealed class NsScriptVM
+public sealed partial class NsScriptVM
 {
     private readonly Log _log;
     private readonly NsxModuleLocator _moduleLocator;
@@ -178,12 +178,18 @@ public sealed class NsScriptVM
             {
                 case Opcode.StoreVar:
                     int index = program.DecodeToken();
-                    GetVariable(index) = evalStack.Pop();
+                {
+                    ref ConstantValue cell = ref GetVariable(index);
+                    cell = MergeWholeSlotStore(cell, evalStack.Pop());
                     break;
+                }
                 case Opcode.StoreFlag:
                     index = program.DecodeToken();
-                    GetFlag(index) = evalStack.Pop();
+                {
+                    ref ConstantValue cell = ref GetFlag(index);
+                    cell = MergeWholeSlotStore(cell, evalStack.Pop());
                     break;
+                }
                 case Opcode.Binary:
                     var opKind = (BinaryOperatorKind)program.ReadByte();
                     ConstantValue op1 = evalStack.Pop();
@@ -202,22 +208,15 @@ public sealed class NsScriptVM
                     break;
                 case Opcode.Neg:
                     ref ConstantValue val = ref evalStack.Peek();
-                    val = val.Type switch
-                    {
-                        BuiltInType.Numeric => ConstantValue.Number(-val.AsNumber()!.Value),
-                        // TODO: runtime error
-                        _ => throw ThrowHelper.Unreachable()
-                    };
+                    val = ConstantValue.Number(-(val.AsNumber() ?? 0));
                     break;
                 case Opcode.Inc:
                     val = ref evalStack.Peek();
-                    Debug.Assert(val.Type == BuiltInType.Numeric); // TODO: runtime error
-                    val = ConstantValue.Number(val.AsNumber()!.Value + 1);
+                    val = ConstantValue.Number((val.AsNumber() ?? 0) + 1);
                     break;
                 case Opcode.Dec:
                     val = ref evalStack.Peek();
-                    Debug.Assert(val.Type == BuiltInType.Numeric); // TODO: runtime error
-                    val = ConstantValue.Number(val.AsNumber()!.Value - 1);
+                    val = ConstantValue.Number((val.AsNumber() ?? 0) - 1);
                     break;
                 case Opcode.Delta:
                     val = ref evalStack.Peek();
@@ -227,13 +226,12 @@ public sealed class NsScriptVM
                     }
                     else
                     {
-                        val = ConstantValue.String("@" + val.AsString()!);
+                        val = ConstantValue.String("@" + (val.AsString() ?? val.ConvertToString()));
                     }
                     break;
                 case Opcode.Invert:
                     val = ref evalStack.Peek();
-                    Debug.Assert(val.AsBool() is not null);
-                    val = ConstantValue.Boolean(!val.AsBool()!.Value);
+                    val = ConstantValue.Boolean(!(val.AsBool() ?? false));
                     break;
                 case Opcode.Pop:
                     evalStack.Pop();
@@ -271,8 +269,7 @@ public sealed class NsScriptVM
                     @base = program.Position - 1;
                     ConstantValue condition = evalStack.Pop();
                     offset = program.DecodeOffset();
-                    Debug.Assert(condition.Type == BuiltInType.Boolean);
-                    if (condition.AsBool()!.Value)
+                    if (condition.AsBool() ?? false)
                     {
                         program.Position = @base + offset;
                     }
@@ -281,7 +278,7 @@ public sealed class NsScriptVM
                     @base = program.Position - 1;
                     condition = evalStack.Pop();
                     offset = program.DecodeOffset();
-                    if (!condition.AsBool()!.Value)
+                    if (!(condition.AsBool() ?? false))
                     {
                         program.Position = @base + offset;
                     }
@@ -327,6 +324,67 @@ public sealed class NsScriptVM
                     SystemVariables.CurrentDialogueBox = ConstantValue.String(box);
                     SystemVariables.CurrentDialogueBlock = ConstantValue.String($"@{textName}");
                     break;
+                case Opcode.MakeArray:
+                    ExecuteMakeArray(ref evalStack, program.ReadByte());
+                    break;
+                case Opcode.LoadVarIndexed:
+                {
+                    ushort token = program.DecodeToken();
+                    int count = program.ReadByte();
+                    ExecuteLoadIndexed(ref evalStack, isFlag: false, token, count);
+                    break;
+                }
+                case Opcode.LoadFlagIndexed:
+                {
+                    ushort token = program.DecodeToken();
+                    int count = program.ReadByte();
+                    ExecuteLoadIndexed(ref evalStack, isFlag: true, token, count);
+                    break;
+                }
+                case Opcode.StoreVarIndexed:
+                {
+                    ushort token = program.DecodeToken();
+                    int count = program.ReadByte();
+                    ExecuteStoreIndexed(ref evalStack, isFlag: false, token, count);
+                    break;
+                }
+                case Opcode.StoreFlagIndexed:
+                {
+                    ushort token = program.DecodeToken();
+                    int count = program.ReadByte();
+                    ExecuteStoreIndexed(ref evalStack, isFlag: true, token, count);
+                    break;
+                }
+                case Opcode.AssocVar:
+                {
+                    ushort token = program.DecodeToken();
+                    int keyCount = program.ReadByte();
+                    ExecuteAssoc(ref evalStack, isFlag: false, token, keyCount);
+                    break;
+                }
+                case Opcode.AssocFlag:
+                {
+                    ushort token = program.DecodeToken();
+                    int keyCount = program.ReadByte();
+                    ExecuteAssoc(ref evalStack, isFlag: true, token, keyCount);
+                    break;
+                }
+                case Opcode.AssocVarIndexed:
+                {
+                    ushort token = program.DecodeToken();
+                    int indexCount = program.ReadByte();
+                    int keyCount = program.ReadByte();
+                    ExecuteAssocIndexed(ref evalStack, isFlag: false, token, indexCount, keyCount);
+                    break;
+                }
+                case Opcode.AssocFlagIndexed:
+                {
+                    ushort token = program.DecodeToken();
+                    int indexCount = program.ReadByte();
+                    int keyCount = program.ReadByte();
+                    ExecuteAssocIndexed(ref evalStack, isFlag: true, token, indexCount, keyCount);
+                    break;
+                }
                 case Opcode.SelectLoopStart:
                     thread.SelectResult = false;
                     break;
@@ -386,6 +444,18 @@ public sealed class NsScriptVM
             ConstantValue? result = null;
             switch (func)
             {
+                case BuiltInFunction.Count:
+                    result = args.Length > 0
+                        ? ExecuteCount(args[0])
+                        : ConstantValue.Number(0);
+                    break;
+                case BuiltInFunction.VariableValue:
+                    result = ExecuteVariableValue(args);
+                    break;
+                case BuiltInFunction.Array:
+                case BuiltInFunction.AssocArray:
+                    result = ConstantValue.Null;
+                    break;
                 default:
                     result = _builtInCallDispatcher.Dispatch(builtins, func, args);
                     break;
@@ -424,6 +494,7 @@ public sealed class NsScriptVM
                 BuiltInType.Numeric => ConstantValue.Number(imm.Numeric),
                 BuiltInType.DeltaNumeric => ConstantValue.Delta(imm.Numeric),
                 BuiltInType.BuiltInConstant => ConstantValue.BuiltInConstant(imm.Constant),
+                BuiltInType.Sigil => ConstantValue.Sigil(imm.Sigil),
                 BuiltInType.String => ConstantValue.String(thisModule.GetString(imm.StringToken)),
                 _ => throw ThrowHelper.UnexpectedValueOf<BuiltInType>()
             };
@@ -442,19 +513,29 @@ public sealed class NsScriptVM
         BinaryOperatorKind opKind,
         in ConstantValue right)
     {
+        // Array slots may carry a scalar value alongside their container
+        // (N2 keeps e.g. "#CgCount = Count(#Cg)" and "#CgCount[i] = ..." at once).
+        // Every operator works on that scalar; pure arrays degrade per operator.
+        ConstantValue lhs = left.UnwrapScalar();
+        ConstantValue rhs = right.UnwrapScalar();
         return opKind switch
         {
-            BinaryOperatorKind.Add => left + right,
-            BinaryOperatorKind.Subtract => left - right,
-            BinaryOperatorKind.Multiply => left * right,
-            BinaryOperatorKind.Divide => left / right,
-            BinaryOperatorKind.LessThan => left < right,
-            BinaryOperatorKind.LessThanOrEqual => left <= right,
-            BinaryOperatorKind.GreaterThan => left > right,
-            BinaryOperatorKind.GreaterThanOrEqual => left >= right,
-            BinaryOperatorKind.And => left && right,
-            BinaryOperatorKind.Or => left || right,
-            BinaryOperatorKind.Remainder => left % right,
+            BinaryOperatorKind.Add => lhs + rhs,
+            BinaryOperatorKind.Subtract => lhs - rhs,
+            BinaryOperatorKind.Multiply => lhs * rhs,
+            BinaryOperatorKind.Divide => lhs / rhs,
+            BinaryOperatorKind.LessThan => lhs < rhs,
+            BinaryOperatorKind.LessThanOrEqual => lhs <= rhs,
+            BinaryOperatorKind.GreaterThan => lhs > rhs,
+            BinaryOperatorKind.GreaterThanOrEqual => lhs >= rhs,
+            // Note: 'lhs && rhs' / 'lhs || rhs' would short-circuit through
+            // ConstantValue.operator true/false and yield an operand instead of
+            // a boolean, so the logical result is computed explicitly.
+            BinaryOperatorKind.And => ConstantValue.Boolean(
+                (lhs.AsBool() ?? false) && (rhs.AsBool() ?? false)),
+            BinaryOperatorKind.Or => ConstantValue.Boolean(
+                (lhs.AsBool() ?? false) || (rhs.AsBool() ?? false)),
+            BinaryOperatorKind.Remainder => lhs % rhs,
             _ => throw ThrowHelper.UnexpectedValueOf<BinaryOperatorKind>()
         };
     }

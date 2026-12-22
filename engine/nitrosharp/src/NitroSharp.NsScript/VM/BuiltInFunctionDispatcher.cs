@@ -307,6 +307,101 @@ internal sealed class BuiltInFunctionDispatcher
             case BuiltInFunction.Exit:
                 Exit();
                 break;
+
+            case BuiltInFunction.SetShortcut:
+                _impl.SetShortcut(args.TakeString(), args.TakeString());
+                break;
+            case BuiltInFunction.ReadFile:
+                SetResult(ConstantValue.String(_impl.ReadFile(args.TakeString())));
+                break;
+            case BuiltInFunction.WriteFile:
+            {
+                string path = args.TakeString();
+                string content = args.TakeString();
+                bool append = args.Count > 2 && args.Take().AsBool() == true;
+                _impl.WriteFile(path, content, append);
+                break;
+            }
+            case BuiltInFunction.MoviePlay:
+                _impl.MoviePlay(args.TakeString(), args.TakeBool());
+                break;
+            case BuiltInFunction.DrawEffect:
+                SkipAll(ref args);
+                _impl.DrawEffect();
+                break;
+            case BuiltInFunction.EnableDirect3DHAL:
+                SkipAll(ref args);
+                _impl.EnableDirect3DHAL();
+                break;
+            case BuiltInFunction.System:
+                SkipAll(ref args);
+                _impl.System(arguments);
+                break;
+            case BuiltInFunction.Message:
+                SkipAll(ref args);
+                _impl.Message(arguments);
+                break;
+            case BuiltInFunction.DialogChangeState:
+                SkipAll(ref args);
+                _impl.DialogChangeState();
+                break;
+            case BuiltInFunction.DialogChangeState2:
+                SkipAll(ref args);
+                _impl.DialogChangeState2();
+                break;
+            case BuiltInFunction.DialogConfigStorage:
+                SkipAll(ref args);
+                _impl.DialogConfigStorage();
+                break;
+            case BuiltInFunction.DialogCautionSignIn:
+                SkipAll(ref args);
+                _impl.DialogCautionSignIn();
+                break;
+            case BuiltInFunction.Strstr:
+            {
+                string haystack = args.TakeString();
+                string needle = args.TakeString();
+                SetResult(ConstantValue.Boolean(_impl.Strstr(haystack, needle)));
+                break;
+            }
+            case BuiltInFunction.Conquest:
+                SkipAll(ref args);
+                SetResult(_impl.ConquestValue());
+                break;
+            case BuiltInFunction.CreateStencil:
+                SkipAll(ref args);
+                _impl.CreateStencil();
+                break;
+            case BuiltInFunction.CreateSurface:
+                SkipAll(ref args);
+                _impl.CreateSurface();
+                break;
+            case BuiltInFunction.SetSurface:
+                SkipAll(ref args);
+                _impl.SetSurface();
+                break;
+            case BuiltInFunction.TextureRoll00H:
+                SkipAll(ref args);
+                _impl.TextureRoll00H();
+                break;
+            case BuiltInFunction.SceneFadeBG:
+                SkipAll(ref args);
+                _impl.SceneFadeBG();
+                break;
+            case BuiltInFunction.TokutenPatch:
+                SkipAll(ref args);
+                _impl.TokutenPatch();
+                break;
+            case BuiltInFunction.Boxframe:
+                SkipAll(ref args);
+                _impl.Boxframe();
+                break;
+        }
+
+        static void SkipAll(ref ArgConsumer args)
+        {
+            int count = args.Count;
+            for (int i = 0; i < count; i++) { args.Skip(); }
         }
 
         ConstantValue? result = _result;
@@ -1139,15 +1234,23 @@ internal sealed class BuiltInFunctionDispatcher
         public ConstantValue Take()
         {
             return _pos < _args.Length
-                ? _args[_pos++]
+                ? UnwrapArrayScalar(_args[_pos++])
                 : throw new InvalidOperationException("Argument not provided.");
         }
 
         public ConstantValue TakeOpt(scoped in ConstantValue defaultValue)
         {
             return _pos < _args.Length
-                ? _args[_pos++]
+                ? UnwrapArrayScalar(_args[_pos++])
                 : defaultValue;
+        }
+
+        private static ConstantValue UnwrapArrayScalar(in ConstantValue value)
+        {
+            return value.Type == BuiltInType.Array &&
+                   value.TryGetArrayScalar(out ConstantValue scalar)
+                ? scalar
+                : value;
         }
 
         public EntityPath TakeEntityPath() => EntityPath.Parse(TakeString());
@@ -1253,9 +1356,23 @@ internal sealed class BuiltInFunctionDispatcher
         public NsEntityAction TakeEntityAction()
         {
             ConstantValue val = TakeOpt(ConstantValue.Null);
-            return val.Type == BuiltInType.BuiltInConstant
-                ? EnumConversions.ToEntityAction(val.AsBuiltInConstant()!.Value)
-                : UnexpectedType<NsEntityAction>(val.Type);
+            return val.Type switch
+            {
+                BuiltInType.BuiltInConstant
+                    => EnumConversions.ToEntityAction(val.AsBuiltInConstant()!.Value),
+                BuiltInType.String
+                    => ParseEntityActionString(val.AsString()!),
+                _ => NsEntityAction.Other
+            };
+        }
+
+        private static NsEntityAction ParseEntityActionString(string value)
+        {
+            if (Compiler.WellKnownSymbols.LookupBuiltInConstant(value.Trim()) is { } constant)
+            {
+                return EnumConversions.ToEntityAction(constant);
+            }
+            return NsEntityAction.Other;
         }
 
         public NsOutlineOffset TakeOutlineOffset()

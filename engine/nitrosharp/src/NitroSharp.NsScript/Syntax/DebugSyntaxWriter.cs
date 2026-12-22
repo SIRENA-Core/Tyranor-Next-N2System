@@ -65,7 +65,9 @@ internal sealed class DebugSyntaxWriter(TextWriter textWriter)
             Parameter parameter => $"name=\"{parameter.Name}\"",
             Block block => $"statements={block.Statements.Length}",
             SelectSection section => $"label={section.Label.Value}",
-            CallChapterStatement callChapter => $"targetModule=\"{callChapter.TargetModule.Value}\"",
+            CallChapterStatement callChapter => callChapter.TargetChapter is { } chapter
+                ? $"targetModule=\"{callChapter.TargetModule.Value}\" targetChapter=\"{chapter.Value}\""
+                : $"targetModule=\"{callChapter.TargetModule.Value}\" targetChapter=\"main\"",
             CallSceneStatement callScene => callScene.TargetModule is { } target
                 ? $"targetModule=\"{target.Value}\" targetScene=\"{callScene.TargetScene.Value}\""
                 : $"targetScene=\"{callScene.TargetScene.Value}\"",
@@ -73,6 +75,7 @@ internal sealed class DebugSyntaxWriter(TextWriter textWriter)
             DialogueBlockPart.CodeBlock codeBlock => $"statements={codeBlock.Statements.Length}",
             DialogueBlockPart.Markup markup => $"text={QuoteAndEscape(markup.Text.ToString())}",
             LiteralExpression literal => $"value={QuoteAndEscape(literal.Value.ToString())}",
+            IndexExpression index => "index",
             NameExpression name => name.Sigil switch
             {
                 SigilKind.Dollar => $"name=\"${name.Name}\"",

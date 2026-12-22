@@ -12,10 +12,12 @@ public abstract class InputSnapshot
     private readonly bool[] _mouseState = new bool[13];
     private readonly bool[] _newMouseButtons = new bool[13];
     private Vector2 _prevMousePosition;
+    private bool _mouseMoved;
 
     private readonly Dictionary<ulong, TouchPoint> _activeTouches = [];
 
     public Vector2 MousePosition { get; protected set; }
+    public bool MouseMoved => _mouseMoved;
     public Vector2 WheelDelta { get; protected set; }
     public IReadOnlyCollection<TouchPoint> ActiveTouches => _activeTouches.Values;
 
@@ -40,7 +42,6 @@ public abstract class InputSnapshot
     {
         _newKeys.Clear();
         _newMouseButtons.AsSpan().Clear();
-        _prevMousePosition = MousePosition;
 
         foreach (KeyEvent evt in KeyEvents)
         {
@@ -79,5 +80,8 @@ public abstract class InputSnapshot
                     break;
             }
         }
+
+        _mouseMoved = MousePosition != _prevMousePosition;
+        _prevMousePosition = MousePosition;
     }
 }

@@ -48,4 +48,14 @@ public enum Opcode : byte
     BezierEnd = 0x46,       // <>
 
     ActivateBlock = 0x50,   // <>
+
+    MakeArray = 0x60,        // <byte count>
+    LoadVarIndexed = 0x61,   // <ushort token> <byte count>
+    LoadFlagIndexed = 0x62,  // <ushort token> <byte count>
+    StoreVarIndexed = 0x63,  // <ushort token> <byte count>
+    StoreFlagIndexed = 0x64, // <ushort token> <byte count>
+    AssocVar = 0x65,         // <ushort token> <byte keyCount>
+    AssocFlag = 0x66,        // <ushort token> <byte keyCount>
+    AssocVarIndexed = 0x67,  // <ushort token> <byte indexCount> <byte keyCount>
+    AssocFlagIndexed = 0x68, // <ushort token> <byte indexCount> <byte keyCount>
 }

@@ -31,6 +31,22 @@ public enum NsEntityAction
     NoTextAnimation,
 
     Other,
+
+    SetNormalBlend,
+    SetOverlayBlend,
+    SetScreenBlend,
+    Hideable,
+    Clickable,
+    UnClickable,
+    Passive,
+    ScrollDecrement,
+    ScrollPrev,
+    ScrollIncrement,
+    ScrollNext,
+    Suspend,
+    EntrustSuspend,
+    NoLog,
+    NoIcon,
 }
 
 public enum NsEaseFunction

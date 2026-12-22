@@ -169,4 +169,27 @@ public abstract class BuiltInFunctions
     public virtual void Reset() { NotImplemented(); }
 
     public virtual void Draw() { NotImplemented(); }
+
+    public virtual void SetShortcut(string key, string scriptPath) { NotImplemented(); }
+    public virtual string ReadFile(string path) => NotImplemented<string>();
+    public virtual void WriteFile(string path, string content, bool append) { NotImplemented(); }
+    public virtual void MoviePlay(string path, bool wait) { NotImplemented(); }
+    public virtual void DrawEffect() { NotImplemented(); }
+    public virtual void EnableDirect3DHAL() { NotImplemented(); }
+    public virtual void System(ReadOnlySpan<ConstantValue> args) { NotImplemented(); }
+    public virtual void Message(ReadOnlySpan<ConstantValue> args) { NotImplemented(); }
+    public virtual void DialogChangeState() { NotImplemented(); }
+    public virtual void DialogChangeState2() { NotImplemented(); }
+    public virtual void DialogConfigStorage() { NotImplemented(); }
+    public virtual void DialogCautionSignIn() { NotImplemented(); }
+    public virtual bool Strstr(string haystack, string needle) => NotImplemented<bool>();
+    public virtual void Conquest() { NotImplemented(); }
+    public virtual ConstantValue ConquestValue() => NotImplemented<ConstantValue>();
+    public virtual void CreateStencil() { NotImplemented(); }
+    public virtual void CreateSurface() { NotImplemented(); }
+    public virtual void SetSurface() { NotImplemented(); }
+    public virtual void TextureRoll00H() { NotImplemented(); }
+    public virtual void SceneFadeBG() { NotImplemented(); }
+    public virtual void TokutenPatch() { NotImplemented(); }
+    public virtual void Boxframe() { NotImplemented(); }
 }

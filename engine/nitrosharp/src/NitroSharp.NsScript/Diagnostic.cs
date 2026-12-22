@@ -32,7 +32,8 @@ public enum DiagnosticId
     UnresolvedIdentifier,
     BadAssignmentTarget,
     ExternalModuleNotFound,
-    ChapterMainNotFound
+    ChapterMainNotFound,
+    ChapterNotFound
 }
 
 public enum DiagnosticSeverity

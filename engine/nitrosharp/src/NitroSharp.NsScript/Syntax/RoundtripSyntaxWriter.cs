@@ -193,6 +193,11 @@ internal sealed class RoundtripSyntaxWriter(TextWriter textWriter)
         Write(SyntaxFacts.GetText(SyntaxTokenKind.CallChapterKeyword));
         WriteSpace();
         Write(callChapterStatement.TargetModule);
+        if (callChapterStatement.TargetChapter is { } chapter)
+        {
+            Write("->");
+            Write(chapter);
+        }
         Write(";");
         WriteLine();
     }
@@ -219,6 +224,14 @@ internal sealed class RoundtripSyntaxWriter(TextWriter textWriter)
     public override void VisitLiteral(LiteralExpression literal)
     {
         Write(literal.Value.ToString());
+    }
+
+    public override void VisitIndexExpression(IndexExpression indexExpression)
+    {
+        WriteExpression(indexExpression.Target, Precedence.Unary);
+        Write("[");
+        WriteExpression(indexExpression.Index, Precedence.Expression);
+        Write("]");
     }
 
     public override void VisitNameExpression(NameExpression name)

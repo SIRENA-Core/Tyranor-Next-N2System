@@ -24,8 +24,8 @@ public static class Game
         return LogManager.Initialize(new ZeroLogConfiguration
             {
                 RootLogger = { Appenders = { consoleAppender } },
-                LogMessagePoolSize = 128,
-                LogMessageBufferSize = 512
+                LogMessagePoolSize = 4096,
+                LogMessageBufferSize = 4096
             }
         );
     }

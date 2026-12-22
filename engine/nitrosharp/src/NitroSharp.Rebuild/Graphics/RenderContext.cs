@@ -14,7 +14,9 @@ namespace NitroSharp.Graphics
         Alpha,
         Additive,
         ReverseSubtractive,
-        Multiplicative
+        Multiplicative,
+        Overlay,
+        Screen
     }
 
     internal enum FilterMode : byte
@@ -381,6 +383,12 @@ namespace NitroSharp.Graphics
                 _ => throw ThrowHelper.UnexpectedValueOf<FilterMode>()
             };
         }
+
+        public Vector2 ScreenToDesign(Vector2 screen)
+            => new((screen.X - ViewportLeft) / RenderScale, (screen.Y - ViewportTop) / RenderScale);
+
+        public Vector2 DesignToScreen(Vector2 design)
+            => new(ViewportLeft + design.X * RenderScale, ViewportTop + design.Y * RenderScale);
 
         public Matrix4x4 GetTransformMatrix(Transform transform, DesignSize size, bool useScaling, bool aligned)
         {

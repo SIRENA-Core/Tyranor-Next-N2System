@@ -188,6 +188,7 @@ internal sealed class QuadShaderResources : IDisposable
             BlendMode.Additive => _additiveBlend,
             BlendMode.ReverseSubtractive => _reverseSubtractiveBlend,
             BlendMode.Multiplicative => _multiplicativeBlend,
+            BlendMode.Overlay or BlendMode.Screen => _additiveBlend,
             _ => throw ThrowHelper.UnexpectedValueOf<BlendMode>()
         };
     }
@@ -360,6 +361,7 @@ internal sealed class VideoShaderResources : IDisposable
             BlendMode.Alpha => _alphaBlend,
             BlendMode.Additive => _additiveBlend,
             BlendMode.Multiplicative => _multiplicativeBlend,
+            BlendMode.ReverseSubtractive or BlendMode.Overlay or BlendMode.Screen => _additiveBlend,
             _ => throw ThrowHelper.UnexpectedValueOf<BlendMode>()
         };
     }

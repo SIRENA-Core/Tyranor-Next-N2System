@@ -9,6 +9,7 @@ internal abstract class ArchiveFile : IDisposable
 {
     public abstract Stream OpenStream(string path);
     public abstract bool Contains(string path);
+    public abstract IEnumerable<string> EnumerateFiles();
     public abstract void Dispose();
 }
 

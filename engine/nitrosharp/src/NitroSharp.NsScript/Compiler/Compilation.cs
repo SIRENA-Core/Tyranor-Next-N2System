@@ -238,6 +238,19 @@ public class Compilation
         return GetModuleSymbol(tree);
     }
 
+    internal FunctionSymbol? FindFunctionInCompilation(string name)
+    {
+        foreach (SourceModuleSymbol module in _sourceModuleSymbols.Values)
+        {
+            FunctionSymbol? function = module.LookupFunction(name);
+            if (function is not null)
+            {
+                return function;
+            }
+        }
+        return null;
+    }
+
     private SourceModuleSymbol GetModuleSymbol(SyntaxTree syntaxTree)
     {
         if (!_sourceModuleSymbols.TryGetValue(syntaxTree, out SourceModuleSymbol? symbol))

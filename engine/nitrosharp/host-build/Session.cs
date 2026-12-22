@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using NitroSharp;
 using Veldrid;
 
@@ -41,7 +41,12 @@ internal sealed class Session : IDisposable
 
     [DllImport("liblog.so", EntryPoint = "__android_log_write")]
     static extern int Write(int level, string tag, [MarshalAs(UnmanagedType.LPUTF8Str)] string text);
-    static void Log(string text) => Write(4, "TYN-N2", text);
+    internal static void WriteLog(int level, string text)
+    {
+        try { Write(level, "TYN-N2", text); }
+        catch { }
+    }
+    static void Log(string text) => WriteLog(4, text);
 
     // This upstream VM has no save-state implementation. Reconstruct linear WaitKey
     // sequences from accepted advances only. Never record raw key streams or wall time.

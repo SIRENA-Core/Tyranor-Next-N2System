@@ -7,7 +7,7 @@
 - 包名 `com.tyranor.next.n2system`，唯一导出组件 `.N2SystemLaunchActivity`，无 LAUNCHER。运行组件不导出，在 `:game` 进程。
 - action `com.tyranor.next.n2system.action.RUN`，标准协议 1、引擎 id `n2system`。不接受外部指定工作目录。不得用隐式 MAIN 兜底。
 - NativeAOT 只加载一次；同一线程串行创建、投递事件、tick、取帧、暂停、销毁。RGBA8 像素为借用内存，不跨 tick 使用。
-- 游戏脚本和存档是用户数据，不能修改原始资源或批量删除。支持现成汉化，不制作、内置、转换补丁，不写作品特判；加密、加壳汉化跳过。
+- 游戏脚本和存档是用户数据，不能修改原始资源或批量删除。支持现成汉化与标准/公开档案解密读取，不制作、内置、转换补丁，不写作品特判。
 - 保留 LICENSE、NOTICE.md 和随包许可。不得提交游戏文件、密钥、编译缓存、APK 或用户路径配置。
 
 ## 源码维护

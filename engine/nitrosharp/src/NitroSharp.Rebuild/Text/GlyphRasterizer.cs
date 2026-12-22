@@ -14,6 +14,7 @@ using FreeTypeBindings;
 using JetBrains.Annotations;
 using NitroSharp.Graphics.Core;
 using Veldrid;
+using ZeroLog;
 
 namespace NitroSharp.Text;
 
@@ -23,8 +24,13 @@ internal sealed class GlyphRasterizer : IDisposable
     private readonly FontContext[] _contexts;
     private readonly Channel<FontContext> _freeContexts;
     private readonly Dictionary<FontFaceKey, FontData> _fontDatas;
+    private readonly List<FontFaceKey> _fontOrder;
+    private readonly Dictionary<FontFaceKey, FontFaceKey> _fontFallbacks;
+    private readonly HashSet<FontFaceKey> _warnedFallbacks;
+    private readonly object _fontFallbackLock = new();
+    private readonly Log _fontLog;
+    private string? _defaultFontFamily;
     private readonly Channel<RasterBatch> _rasterBatches;
-    private readonly ConcurrentBag<Exception> _exceptions;
     private volatile int _pendingBatches;
 
     [StructLayout(LayoutKind.Auto)]
@@ -37,7 +43,8 @@ internal sealed class GlyphRasterizer : IDisposable
         FontFaceKey Font,
         PtFontSize FontSize,
         RasterResult[] Results,
-        RasterResult[]? OutlineResults
+        RasterResult[]? OutlineResults,
+        Exception? Error = null
     );
 
     public GlyphRasterizer()
@@ -45,7 +52,10 @@ internal sealed class GlyphRasterizer : IDisposable
         _metricsContext = new FontContext();
         _contexts = new FontContext[Environment.ProcessorCount];
         _fontDatas = new Dictionary<FontFaceKey, FontData>();
-        _exceptions = [];
+        _fontOrder = new List<FontFaceKey>();
+        _fontFallbacks = new Dictionary<FontFaceKey, FontFaceKey>();
+        _warnedFallbacks = new HashSet<FontFaceKey>();
+        _fontLog = LogManager.GetLogger("Fonts");
         _freeContexts = Channel.CreateUnbounded<FontContext>(
             new UnboundedChannelOptions
             {
@@ -88,7 +98,14 @@ internal sealed class GlyphRasterizer : IDisposable
             }
             foreach ((FontFaceKey key, FontFace face) in faces)
             {
-                _fontDatas.TryAdd(key, new FontData(_metricsContext, face));
+                if (_fontDatas.TryAdd(key, new FontData(_metricsContext, face)))
+                {
+                    _fontOrder.Add(key);
+                }
+            }
+            lock (_fontFallbackLock)
+            {
+                _fontFallbacks.Clear();
             }
         }
     }
@@ -118,7 +135,14 @@ internal sealed class GlyphRasterizer : IDisposable
             }
             foreach ((FontFaceKey key, FontFace face) in faces)
             {
-                _fontDatas.TryAdd(key, new FontData(_metricsContext, face));
+                if (_fontDatas.TryAdd(key, new FontData(_metricsContext, face)))
+                {
+                    _fontOrder.Add(key);
+                }
+            }
+            lock (_fontFallbackLock)
+            {
+                _fontFallbacks.Clear();
             }
         }
 
@@ -128,15 +152,117 @@ internal sealed class GlyphRasterizer : IDisposable
             => Task.WhenAll(_contexts.Select(x => Task.Run(() => x.AddFont(path, out _))));
     }
 
+    public void SetDefaultFontFamily(string family)
+    {
+        _defaultFontFamily = family;
+    }
+
     public FontData GetFontData(FontFaceKey fontFaceKey)
     {
-        return _fontDatas.TryGetValue(fontFaceKey, out FontData? data)
-            ? data : notFound(fontFaceKey);
-
-        static FontData notFound(FontFaceKey key)
+        if (_fontDatas.TryGetValue(fontFaceKey, out FontData? data))
         {
-            throw new ArgumentException($"Font '{key}' has not been loaded.");
+            return data;
         }
+
+        lock (_fontFallbackLock)
+        {
+            if (_fontDatas.TryGetValue(fontFaceKey, out data))
+            {
+                return data;
+            }
+            if (_fontFallbacks.TryGetValue(fontFaceKey, out FontFaceKey mapped) &&
+                _fontDatas.TryGetValue(mapped, out data))
+            {
+                return data;
+            }
+            if (_fontDatas.Count == 0)
+            {
+                throw new ArgumentException($"Font '{fontFaceKey}' has not been loaded and no fallback font is available.");
+            }
+
+            mapped = ResolveFallbackFont(fontFaceKey);
+            _fontFallbacks[fontFaceKey] = mapped;
+            if (_warnedFallbacks.Add(fontFaceKey))
+            {
+                _fontLog.Warn(
+                    $"Font '{fontFaceKey.FamilyName}' ({fontFaceKey.Style}) is not loaded; using fallback '{mapped.FamilyName}' ({mapped.Style}).");
+            }
+            return _fontDatas[mapped];
+        }
+    }
+
+    private FontFaceKey ResolveFallbackFont(FontFaceKey requested)
+    {
+        FontFaceKey? bestCjk = null;
+        int bestScore = 0;
+        var seenFamilies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (FontFaceKey key in _fontOrder)
+        {
+            if (!seenFamilies.Add(key.FamilyName))
+            {
+                continue;
+            }
+            FontFaceKey? candidate = FindFamilyKey(key.FamilyName, requested.Style);
+            if (candidate is not { } cjkKey || !_fontDatas.TryGetValue(cjkKey, out FontData? data))
+            {
+                continue;
+            }
+            int score = CjkCoverageScore(data);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestCjk = cjkKey;
+            }
+        }
+        if (bestCjk is { } cjk)
+        {
+            return cjk;
+        }
+
+        if (_defaultFontFamily is not null &&
+            FindFamilyKey(_defaultFontFamily, requested.Style) is { } defaultKey)
+        {
+            return defaultKey;
+        }
+
+        return FindFamilyKey(_fontOrder[0].FamilyName, requested.Style) ?? _fontOrder[0];
+    }
+
+    private FontFaceKey? FindFamilyKey(string familyName, FontStyle style)
+    {
+        FontFaceKey? regular = null;
+        FontFaceKey? any = null;
+        foreach (FontFaceKey key in _fontOrder)
+        {
+            if (!string.Equals(key.FamilyName, familyName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (key.Style == style)
+            {
+                return key;
+            }
+            if (key.Style == FontStyle.Regular)
+            {
+                regular = key;
+            }
+            any ??= key;
+        }
+        return regular ?? any;
+    }
+
+    private static int CjkCoverageScore(FontData data)
+    {
+        const string sample = "中文测试汉龍";
+        int score = 0;
+        foreach (char c in sample)
+        {
+            if (data.HasGlyph(c))
+            {
+                score++;
+            }
+        }
+        return score;
     }
 
     public void RequestGlyphs(
@@ -180,11 +306,18 @@ internal sealed class GlyphRasterizer : IDisposable
         if (newGlyphIndices is not null)
         {
             Interlocked.Increment(ref _pendingBatches);
-            _ = Task.Run(() => RasterizeBatch(font, fontSize, newGlyphIndices, generateOutlines))
-                .ContinueWith(t => _exceptions.Add(t.Exception!),
-                    CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnFaulted,
-                    TaskScheduler.Default);
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    RasterBatch batch = await RasterizeBatch(font, fontSize, newGlyphIndices, generateOutlines);
+                    _rasterBatches.Writer.TryWrite(batch);
+                }
+                catch (Exception e)
+                {
+                    _rasterBatches.Writer.TryWrite(new RasterBatch(font, fontSize, [], null, e));
+                }
+            });
         }
     }
 
@@ -197,20 +330,25 @@ internal sealed class GlyphRasterizer : IDisposable
 
     private async Task DoResolveGlyphs(TextureCache textureCache)
     {
-        if (!_exceptions.IsEmpty)
-        {
-            Exception[] exceptions = _exceptions.ToArray();
-            throw exceptions.Length == 1
-                ? exceptions[0]
-                : new AggregateException(exceptions);
-        }
-
         ChannelReader<RasterBatch> batches = _rasterBatches.Reader;
+        List<Exception>? failures = null;
         while (_pendingBatches > 0)
         {
             RasterBatch batch = await batches.ReadAsync();
             Interlocked.Decrement(ref _pendingBatches);
+            if (batch.Error is { } error)
+            {
+                (failures ??= []).Add(error);
+                continue;
+            }
             uploadBatch(batch);
+        }
+
+        if (failures is not null)
+        {
+            throw failures.Count == 1
+                ? failures[0]
+                : new AggregateException(failures);
         }
 
         return;
@@ -263,7 +401,7 @@ internal sealed class GlyphRasterizer : IDisposable
         public fixed byte Channels[4];
     }
 
-    private async Task RasterizeBatch(
+    private async Task<RasterBatch> RasterizeBatch(
         FontFaceKey font,
         PtFontSize fontSize,
         List<uint> indices,
@@ -295,8 +433,7 @@ internal sealed class GlyphRasterizer : IDisposable
             outlineResults = await Task.WhenAll(outlineTasks);
         }
 
-        _rasterBatches.Writer.TryWrite(new RasterBatch(font, fontSize, results, outlineResults));
-        return;
+        return new RasterBatch(font, fontSize, results, outlineResults);
 
         async Task<RasterResult> rasterizeGlyph(uint index)
         {
@@ -470,6 +607,8 @@ internal sealed class FontData(FontContext fontContext, FontFace fontFace)
         }
         return index;
     }
+
+    public bool HasGlyph(char c) => GetGlyphIndex(new Rune(c)) != 0;
 
     public GlyphDimensions GetGlyphDimensions(uint index, PtFontSize fontSize)
     {

@@ -42,6 +42,35 @@ public sealed class NameExpression : Expression
     protected override SyntaxNode? GetChild(int index) => null;
 }
 
+
+public sealed class IndexExpression : Expression
+{
+    internal IndexExpression(Expression target, Expression index, TextSpan span) : base(span)
+    {
+        Target = target;
+        Index = index;
+    }
+
+    public Expression Target { get; }
+    public Expression Index { get; }
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.IndexExpression;
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitIndexExpression(this);
+    }
+
+    protected override SyntaxNode? GetChild(int index)
+    {
+        return index switch
+        {
+            0 => Target,
+            1 => Index,
+            _ => null
+        };
+    }
+}
+
 public sealed class UnaryExpression : Expression
 {
     internal UnaryExpression(

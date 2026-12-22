@@ -527,6 +527,7 @@ namespace NitroSharp.NsScript.Syntax
             else
             {
                 leftOperand = ParseTerm();
+                leftOperand = ParsePostfix(leftOperand);
             }
 
             while (true)
@@ -577,10 +578,34 @@ namespace NitroSharp.NsScript.Syntax
             return leftOperand;
         }
 
+        private Expression ParsePostfix(Expression expression)
+        {
+            while (_currentToken.Kind == SyntaxTokenKind.OpenBracket)
+            {
+                EatToken(SyntaxTokenKind.OpenBracket);
+                Expression index = ParseSubExpression(Precedence.Expression);
+                EatToken(SyntaxTokenKind.CloseBracket);
+                var span = TextSpan.FromBounds(expression.Span.Start, LexerPosition);
+                expression = new IndexExpression(expression, index, span);
+            }
+
+            return expression;
+        }
+
         private Expression ParseTerm()
         {
             switch (_currentToken.Kind)
             {
+                case SyntaxTokenKind.Dollar:
+                {
+                    SyntaxToken token = EatToken();
+                    return new LiteralExpression(ConstantValue.Sigil(SigilKind.Dollar), token.TextSpan);
+                }
+                case SyntaxTokenKind.Hash:
+                {
+                    SyntaxToken token = EatToken();
+                    return new LiteralExpression(ConstantValue.Sigil(SigilKind.Hash), token.TextSpan);
+                }
                 case SyntaxTokenKind.Identifier:
                     return IsFunctionCall() ? ParseFunctionCall() : ParseNameExpression();
 
@@ -891,9 +916,15 @@ namespace NitroSharp.NsScript.Syntax
         private CallChapterStatement ParseCallChapterStatement()
         {
             SyntaxToken keyword = EatToken(SyntaxTokenKind.CallChapterKeyword);
-            Spanned<string> filePath = ConsumeTextUntil(tk => tk == SyntaxTokenKind.Semicolon);
+            Spanned<string> filePath = ConsumeTextUntil(
+                tk => tk is SyntaxTokenKind.Semicolon or SyntaxTokenKind.Arrow);
+            Spanned<string>? chapter = null;
+            if (TryEatToken(SyntaxTokenKind.Arrow))
+            {
+                chapter = ConsumeTextUntil(tk => tk == SyntaxTokenKind.Semicolon);
+            }
             EatStatementTerminator();
-            return new CallChapterStatement(filePath, SpanFrom(keyword));
+            return new CallChapterStatement(filePath, chapter, SpanFrom(keyword));
         }
 
         private CallSceneStatement ParseCallSceneStatement()

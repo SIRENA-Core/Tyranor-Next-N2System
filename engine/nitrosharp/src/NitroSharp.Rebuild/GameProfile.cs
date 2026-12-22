@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using NitroSharp.Content;
 using NitroSharp.Text;
 using SprintfNET;
 
@@ -17,6 +18,8 @@ public sealed class GameProfile
     public required bool EnableDiagnostics { get; init; }
     public required SystemScripts SysScripts { get; init; }
 
+    public required string EncodingName { get; init; }
+    public required NpaEncryptionScheme Encryption { get; init; }
     public required bool UseUtf8 { get; init; }
     public required bool DetectEncoding { get; init; }
     public required bool SkipUpToDateCheck { get; init; }
@@ -52,6 +55,18 @@ public sealed class GameProfile
         }
 
         uint? fontSize = getUIntOpt("font.size");
+        bool useUtf8 = getBoolOpt("dev.useUtf8") ?? false;
+        string encodingName = getStringOpt("encoding") ?? (useUtf8 ? "utf-8" : "shift_jis");
+        if (!GameEncoding.IsSupported(encodingName))
+        {
+            throw new NotSupportedException($"Unsupported script encoding '{encodingName}'");
+        }
+        NpaEncryptionScheme encryption = (getStringOpt("encryption") ?? "none").ToLowerInvariant() switch
+        {
+            "none" => NpaEncryptionScheme.None,
+            "npa-muramasa" => NpaEncryptionScheme.Muramasa,
+            var other => throw new NotSupportedException($"Unsupported NPA encryption '{other}'")
+        };
 
         return new GameProfile
         {
@@ -62,7 +77,9 @@ public sealed class GameProfile
             ContentRoot = getStringOpt("dev.contentRoot") ?? "content",
             ScriptRoot = getStringOpt("dev.scriptRoot") ?? "nss",
             EnableDiagnostics = false,
-            UseUtf8 = getBoolOpt("dev.useUtf8") ?? false,
+            EncodingName = encodingName,
+            Encryption = encryption,
+            UseUtf8 = useUtf8,
             DetectEncoding = getBoolOpt("dev.detectEncoding") ?? false,
             PlatformId = (int)(getUIntOpt("dev.platformId") ?? 100),
             SkipUpToDateCheck = true,

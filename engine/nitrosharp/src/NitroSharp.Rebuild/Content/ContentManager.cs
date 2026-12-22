@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -7,9 +7,9 @@ using System.Runtime.InteropServices;
 using System.Linq;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using NitroSharp.Utilities;
 using Veldrid;
+using ZeroLog;
 
 namespace NitroSharp.Content;
 
@@ -48,13 +48,21 @@ internal sealed class ContentManager : IDisposable
 {
     private static readonly Encoding s_defaultEncoding;
 
-    private readonly TextureLoader _textureLoader;
-    private readonly Func<Stream, bool, Texture> _loadTextureFunc;
+    private readonly TextureLoader? _textureLoader;
+    private readonly Log _log;
+    private readonly ConcurrentDictionary<string, byte> _warnedPaths;
 
     private readonly FreeList<CacheEntry> _cache;
     private readonly Dictionary<string, FreeListHandle> _strongHandles;
-    private readonly ConcurrentBag<(string, IDisposable)> _loadedAssets;
+    private readonly ConcurrentQueue<PendingTexture> _pendingTextures;
     private volatile int _nbPending;
+
+    private readonly record struct PendingTexture(
+        string Path,
+        FreeListHandle Handle,
+        Stream Stream,
+        bool Staging
+    );
 
     private readonly VfsNode _root;
     private readonly Encoding _encoding;
@@ -76,21 +84,23 @@ internal sealed class ContentManager : IDisposable
 
     public ContentManager(
         string rootDirectory,
-        TextureLoader textureLoader,
+        TextureLoader? textureLoader,
         MountPoint[]? mountPoints,
-        Encoding? encoding = null)
+        Encoding? encoding = null,
+        NpaEncryptionScheme npaEncryption = NpaEncryptionScheme.None)
     {
         RootDirectory = rootDirectory;
         _textureLoader = textureLoader;
-        _loadTextureFunc = (stream, staging) => _textureLoader.LoadTexture(stream, staging);
+        _log = LogManager.GetLogger("Content");
+        _warnedPaths = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
         _cache = new FreeList<CacheEntry>();
         _strongHandles = new Dictionary<string, FreeListHandle>();
-        _loadedAssets = [];
+        _pendingTextures = [];
         _encoding = encoding ?? s_defaultEncoding;
         _root = new VfsNode();
         _archiveLoadFuncs =
         [
-            NpaFile.TryLoad,
+            (mm, enc) => NpaFile.TryLoad(mm, enc, npaEncryption),
             AfsFile.TryLoad
         ];
         if (mountPoints is not null)
@@ -107,7 +117,8 @@ internal sealed class ContentManager : IDisposable
     public Texture LoadTexture(string path, bool staging)
     {
         Stream stream = OpenStream(path);
-        return _textureLoader.LoadTexture(stream, staging);
+        return _textureLoader?.LoadTexture(stream, staging)
+            ?? throw new InvalidOperationException("No texture loader is configured.");
     }
 
     public T? TryGet<T>(AssetRef<T> assetRef) where T : class, IDisposable
@@ -151,7 +162,13 @@ internal sealed class ContentManager : IDisposable
             return new AssetRef<Texture>(this, path, existing);
         }
 
-        Stream? stream;
+        if (_textureLoader is null)
+        {
+            size = TextureSizeU.Zero;
+            return null;
+        }
+
+        Stream? stream = null;
         FreeListHandle handle;
         try
         {
@@ -164,34 +181,35 @@ internal sealed class ContentManager : IDisposable
             });
             _strongHandles.Add(path, handle);
         }
-        catch
+        catch (Exception e)
         {
+            stream?.Dispose();
+            WarnOnce("texture:" + path, $"Failed to load texture '{path}': {e.GetBaseException().Message}");
             size = TextureSizeU.Zero;
             return null;
         }
+        // Veldrid/Vulkan is not thread-safe and must only be used on the engine
+        // thread. Queue the decode/upload and process it in ResolveAssets().
         Interlocked.Increment(ref _nbPending);
-        _ = Task.Run(() =>
-        {
-            try
-            {
-                Texture tex = _loadTextureFunc(stream, staging);
-                _loadedAssets.Add((path, tex));
-            }
-            catch
-            {
-                Interlocked.Decrement(ref _nbPending);
-            }
-        });
+        _pendingTextures.Enqueue(new PendingTexture(path, handle, stream!, staging));
         return new AssetRef<Texture>(this, path, handle);
     }
 
     public void ReleaseRef<T>(AssetRef<T> assetRef)
         where T : class, IDisposable
     {
-        ref CacheEntry cacheEntry = ref _cache.Get(assetRef.Handle);
-        if (--cacheEntry.RefCount == 0 && cacheEntry.Asset is T asset)
+        if (!_strongHandles.TryGetValue(assetRef.Path, out FreeListHandle current) ||
+            !current.Equals(assetRef.Handle))
         {
-            asset.Dispose();
+            return;
+        }
+        ref CacheEntry cacheEntry = ref _cache.Get(assetRef.Handle);
+        if (--cacheEntry.RefCount == 0)
+        {
+            if (cacheEntry.Asset is T asset)
+            {
+                asset.Dispose();
+            }
             _cache.Free(assetRef.Handle);
             _strongHandles.Remove(assetRef.Path);
         }
@@ -199,18 +217,45 @@ internal sealed class ContentManager : IDisposable
 
     public bool ResolveAssets()
     {
-        if (_nbPending > 0)
+        while (_pendingTextures.TryDequeue(out PendingTexture pending))
         {
-            while (_loadedAssets.TryTake(out (string path, IDisposable asset) tup))
+            try
+            {
+                if (!_strongHandles.TryGetValue(pending.Path, out FreeListHandle currentHandle) ||
+                    !currentHandle.Equals(pending.Handle))
+                {
+                    pending.Stream.Dispose();
+                    continue;
+                }
+
+                Texture tex = _textureLoader!.LoadTexture(pending.Stream, pending.Staging);
+                ref CacheEntry cacheEntry = ref _cache.Get(pending.Handle);
+                cacheEntry.Asset = tex;
+            }
+            catch (Exception e)
+            {
+                pending.Stream.Dispose();
+                WarnOnce("texture-decode:" + pending.Path,
+                    $"Failed to decode texture '{pending.Path}': {e.GetBaseException().Message}");
+                RemovePendingEntry(pending.Handle, pending.Path);
+            }
+            finally
             {
                 Interlocked.Decrement(ref _nbPending);
-                FreeListHandle handle = _strongHandles[tup.path];
-                ref CacheEntry cacheEntry = ref _cache.Get(handle);
-                cacheEntry.Asset = tup.asset;
             }
         }
 
         return _nbPending == 0;
+    }
+
+    private void RemovePendingEntry(FreeListHandle handle, string path)
+    {
+        if (_strongHandles.TryGetValue(path, out FreeListHandle current) &&
+            current.Equals(handle))
+        {
+            _strongHandles.Remove(path);
+            _cache.Free(handle);
+        }
     }
 
     public Stream? TryOpenStream(string path)
@@ -222,6 +267,83 @@ internal sealed class ContentManager : IDisposable
         catch
         {
             return null;
+        }
+    }
+
+    public IEnumerable<string> EnumerateFiles(string directory, string searchPattern = "*")
+    {
+        string normalizedDir = directory.Replace('\\', '/').Trim('/');
+        string physicalDir = Path.Combine(RootDirectory, normalizedDir);
+        if (Directory.Exists(physicalDir))
+        {
+            foreach (string file in Directory.EnumerateFiles(physicalDir, searchPattern, SearchOption.AllDirectories))
+            {
+                yield return Path.GetRelativePath(RootDirectory, file).Replace('\\', '/');
+            }
+        }
+
+        VfsNode? node = FindNode(normalizedDir);
+        if (node is not null)
+        {
+            foreach (string file in EnumerateNodeFiles(node, normalizedDir, searchPattern))
+            {
+                yield return file;
+            }
+        }
+    }
+
+    private VfsNode? FindNode(string directory)
+    {
+        VfsNode node = _root;
+        if (string.IsNullOrEmpty(directory))
+        {
+            return node;
+        }
+        foreach (string part in directory.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (node.Children is null || !node.Children.TryGetValue(part.ToLowerInvariant(), out VfsNode? child))
+            {
+                return null;
+            }
+            node = child;
+        }
+        return node;
+    }
+
+    private static IEnumerable<string> EnumerateNodeFiles(VfsNode node, string prefix, string searchPattern)
+    {
+        var archives = new ArchiveFile[node.MountedArchives.Count];
+        node.MountedArchives.AsSpan().CopyTo(archives);
+        foreach (ArchiveFile archive in archives)
+        {
+            foreach (string entryPath in archive.EnumerateFiles())
+            {
+                if (!System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(
+                        searchPattern, Path.GetFileName(entryPath), ignoreCase: true))
+                {
+                    continue;
+                }
+                yield return string.IsNullOrEmpty(prefix) ? entryPath : prefix + "/" + entryPath;
+            }
+        }
+        if (node.Children is not null)
+        {
+            foreach ((string name, VfsNode child) in node.Children)
+            {
+                string childPrefix = string.IsNullOrEmpty(prefix) ? name : prefix + "/" + name;
+                foreach (string file in EnumerateNodeFiles(child, childPrefix, searchPattern))
+                {
+                    yield return file;
+                }
+            }
+        }
+    }
+
+    private void WarnOnce(string key, string message)
+    {
+        if (_warnedPaths.TryAdd(key, 0))
+        {
+            _log.Warn(message);
         }
     }
 
@@ -293,6 +415,8 @@ internal sealed class ContentManager : IDisposable
             (ArchiveFile, string)? parentArchiveDetails = LocateFileInArchives(mountPoint.ArchiveName);
             if (parentArchiveDetails is null)
             {
+                WarnOnce($"mount:{mountPoint.MountName}:{mountPoint.ArchiveName}",
+                    $"Archive '{mountPoint.ArchiveName}' for mount '{mountPoint.MountName}' was not found");
                 return;
             }
             (ArchiveFile parentArchive, string archivePath) = parentArchiveDetails.Value;
@@ -316,9 +440,10 @@ internal sealed class ContentManager : IDisposable
         int depth;
         for (depth = 0; depth < pathParts.Length - 1; depth++)
         {
-            if (head.Children is not null)
+            if (head.Children is not null &&
+                head.Children.TryGetValue(pathParts[depth], out VfsNode? child))
             {
-                head = head.Children[pathParts[depth]];
+                head = child;
             }
             else
             {
@@ -341,12 +466,17 @@ internal sealed class ContentManager : IDisposable
     public void Dispose()
     {
         ResolveAssets();
+        while (_pendingTextures.TryDequeue(out PendingTexture pending))
+        {
+            pending.Stream.Dispose();
+            Interlocked.Decrement(ref _nbPending);
+        }
         foreach ((_, FreeListHandle handle) in _strongHandles)
         {
             _cache.Get(handle).Asset?.Dispose();
         }
         _strongHandles.Clear();
-        _textureLoader.Dispose();
+        _textureLoader?.Dispose();
         _root.Dispose();
     }
 }

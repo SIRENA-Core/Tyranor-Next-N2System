@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Numerics;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.VM;
 
@@ -26,8 +28,27 @@ internal sealed class InputContext(GameWindow window) : IDisposable
     private readonly float[] _actionValues = new float[s_allActions.Length];
     private readonly bool[] _actionDown = new bool[s_allActions.Length];
     private readonly bool[] _actionTriggered = new bool[s_allActions.Length];
+    private readonly Dictionary<Key, string> _shortcuts = new();
+    private string? _pendingShortcut;
+    private bool _wasTouchDown;
+    private bool _hasPointer;
+    private bool _usedTouch;
+    private bool _confirmTriggered;
 
     private InputSnapshot Snapshot { get; set; } = null!;
+
+    public Vector2 PointerPosition { get; private set; }
+    public bool HasPointer => _hasPointer;
+    public bool PointerDown { get; private set; }
+    public bool PointerPressed { get; private set; }
+    public bool PointerMoved { get; private set; }
+
+    public bool ConsumeConfirm()
+    {
+        bool result = _confirmTriggered;
+        _confirmTriggered = false;
+        return result;
+    }
     private Gamepad Gamepad { get; set; } = Gamepad.Default(window is Sdl3Window);
 
     private float GetActionValue(InputAction action) => _actionValues[(int)action];
@@ -42,15 +63,57 @@ internal sealed class InputContext(GameWindow window) : IDisposable
         return result;
     }
 
+    public void RegisterShortcut(string key, string scriptPath)
+    {
+        key = key.Trim();
+        if (!Enum.TryParse(key, ignoreCase: true, out Key parsed) || parsed == Key.Unknown)
+        {
+            if (key.Length == 1 && char.IsDigit(key[0]) && key[0] != '0')
+            {
+                _ = Enum.TryParse("Num" + key, ignoreCase: true, out parsed);
+            }
+        }
+        if (parsed != Key.Unknown)
+        {
+            _shortcuts[parsed] = scriptPath;
+        }
+    }
+
+    public bool TryConsumeShortcut(out string scriptPath)
+    {
+        if (_pendingShortcut is { } pending)
+        {
+            _pendingShortcut = null;
+            scriptPath = pending;
+            return true;
+        }
+        scriptPath = string.Empty;
+        return false;
+    }
+
     public void Update(GameWindow window, SystemVariableLookup systemVariables)
     {
         Snapshot = window.PumpEvents();
+        UpdatePointerState();
+        foreach ((Key key, string scriptPath) in _shortcuts)
+        {
+            if (Snapshot.IsKeyDown(key))
+            {
+                _pendingShortcut = scriptPath;
+            }
+        }
         ProcessGamepadEvents();
 
         foreach (InputAction action in s_allActions)
         {
             PollAction(action);
         }
+
+        _confirmTriggered =
+            Snapshot.IsKeyDown(Key.Return) ||
+            Snapshot.IsKeyDown(Key.KeypadEnter) ||
+            Snapshot.IsKeyDown(Key.Space) ||
+            Gamepad.IsButtonDown(GamepadButton.SouthA);
 
         SystemVariableLookup sys = systemVariables;
         set(out sys.RightButtonDown, IsActionDown(InputAction.Back));
@@ -70,6 +133,38 @@ internal sealed class InputContext(GameWindow window) : IDisposable
         {
             target = ConstantValue.Boolean(value);
         }
+    }
+
+    private void UpdatePointerState()
+    {
+        bool touchDown = Snapshot.ActiveTouches.Count > 0;
+        bool mouseDown = Snapshot.MouseState(MouseButton.Left);
+        bool mousePressed = Snapshot.IsMouseDown(MouseButton.Left);
+        bool touchPressed = touchDown && !_wasTouchDown;
+
+        bool moved = Snapshot.MouseMoved || Snapshot.IsMouseDown(MouseButton.Left)
+            || Snapshot.IsMouseDown(MouseButton.Right) || Snapshot.IsMouseDown(MouseButton.Middle);
+        if (touchDown || touchPressed)
+        {
+            _hasPointer = true;
+            _usedTouch = true;
+        }
+        else if (Snapshot.MouseMoved || mouseDown || mousePressed)
+        {
+            _hasPointer = true;
+            _usedTouch = false;
+        }
+        else if (_usedTouch)
+        {
+            _hasPointer = false;
+            _usedTouch = false;
+        }
+
+        PointerPosition = Snapshot.MousePosition;
+        PointerDown = mouseDown || touchDown;
+        PointerPressed = mousePressed || touchPressed;
+        PointerMoved = Snapshot.MouseMoved || touchDown && !_wasTouchDown;
+        _wasTouchDown = touchDown;
     }
 
     private void PollAction(InputAction action)

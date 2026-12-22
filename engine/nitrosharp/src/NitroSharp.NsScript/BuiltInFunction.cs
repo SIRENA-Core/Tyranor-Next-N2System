@@ -120,5 +120,36 @@ public enum BuiltInFunction : byte
     assert,
     assert_eq,
     fail,
-    fail_msg
+    fail_msg,
+
+    // Runtime arrays and dynamic variables (Muramasa / N2System).
+    Array,
+    AssocArray,
+    Count,
+    VariableValue,
+
+    // Muramasa / N2System platform and UI helpers.
+    SetShortcut,
+    ReadFile,
+    WriteFile,
+    MoviePlay,
+    DrawEffect,
+    EnableDirect3DHAL,
+    System,
+    Message,
+    DialogChangeState,
+    DialogChangeState2,
+    DialogConfigStorage,
+    DialogCautionSignIn,
+
+    // Additional Muramasa / N2System helpers observed in real scripts.
+    Strstr,
+    Conquest,
+    CreateStencil,
+    CreateSurface,
+    SetSurface,
+    TextureRoll00H,
+    SceneFadeBG,
+    TokutenPatch,
+    Boxframe
 }

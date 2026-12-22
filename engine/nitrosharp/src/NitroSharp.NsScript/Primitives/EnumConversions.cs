@@ -9,18 +9,33 @@ internal static class EnumConversions
             BuiltInConstant.Lock => NsEntityAction.Lock,
             BuiltInConstant.Unlock => NsEntityAction.Unlock,
             BuiltInConstant.Disused => NsEntityAction.DestroyWhenIdle,
-            BuiltInConstant.Erase => NsEntityAction.Disable,
-            BuiltInConstant.Enter => NsEntityAction.Enable,
+            BuiltInConstant.Erase or BuiltInConstant.Disable => NsEntityAction.Disable,
+            BuiltInConstant.Enter or BuiltInConstant.Enable => NsEntityAction.Enable,
             BuiltInConstant.Start => NsEntityAction.Start,
             BuiltInConstant.Stop => NsEntityAction.Stop,
             BuiltInConstant.Smoothing => NsEntityAction.EnableFiltering,
+            BuiltInConstant.NormalRender => NsEntityAction.SetNormalBlend,
             BuiltInConstant.AddRender => NsEntityAction.SetAdditiveBlend,
             BuiltInConstant.SubRender => NsEntityAction.SetReverseSubtractiveBlend,
             BuiltInConstant.MulRender => NsEntityAction.SetMultiplicativeBlend,
+            BuiltInConstant.OverlayRender => NsEntityAction.SetOverlayBlend,
+            BuiltInConstant.ScreenRender => NsEntityAction.SetScreenBlend,
             BuiltInConstant.Play => NsEntityAction.Play,
             BuiltInConstant.PushText => NsEntityAction.NoTextAnimation,
             BuiltInConstant.Pause => NsEntityAction.Pause,
             BuiltInConstant.Resume => NsEntityAction.Resume,
+            BuiltInConstant.Hideable => NsEntityAction.Hideable,
+            BuiltInConstant.Clickable => NsEntityAction.Clickable,
+            BuiltInConstant.UnClickable => NsEntityAction.UnClickable,
+            BuiltInConstant.Passive => NsEntityAction.Passive,
+            BuiltInConstant.Decrement => NsEntityAction.ScrollDecrement,
+            BuiltInConstant.Prev => NsEntityAction.ScrollPrev,
+            BuiltInConstant.Increment => NsEntityAction.ScrollIncrement,
+            BuiltInConstant.Next => NsEntityAction.ScrollNext,
+            BuiltInConstant.CompulsorySuspend => NsEntityAction.Suspend,
+            BuiltInConstant.EntrustSuspend => NsEntityAction.EntrustSuspend,
+            BuiltInConstant.NoLog => NsEntityAction.NoLog,
+            BuiltInConstant.NoIcon => NsEntityAction.NoIcon,
             _ => NsEntityAction.Other,
         };
     }
@@ -59,7 +74,7 @@ internal static class EnumConversions
     {
         return val switch
         {
-            BuiltInConstant.LightDown => NsOutlineOffset.Unspecified,
+            BuiltInConstant.LightDown or BuiltInConstant.None or BuiltInConstant._None => NsOutlineOffset.Unspecified,
             BuiltInConstant.Around => NsOutlineOffset.Center,
             BuiltInConstant.Left => NsOutlineOffset.Left,
             BuiltInConstant.Up => NsOutlineOffset.Top,
@@ -69,7 +84,7 @@ internal static class EnumConversions
             BuiltInConstant.LeftDown => NsOutlineOffset.BottomLeft,
             BuiltInConstant.RightDown => NsOutlineOffset.BottomRight,
             BuiltInConstant.Down => NsOutlineOffset.Bottom,
-            _ => throw ThrowHelper.ArgumentOutOfRange(nameof(val))
+            _ => NsOutlineOffset.Unspecified
         };
     }
 

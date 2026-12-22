@@ -165,6 +165,79 @@
       "font.family": "VL Gothic",
       "font.size": 20,
       "startupScript": "boot.nss"
+    },
+    {
+      "id": "muramasa",
+      "name": "装甲恶鬼村正 / Full Metal Daemon: Muramasa / 装甲悪鬼村正",
+      "source": "tyn",
+      "language": "zh",
+      "detect": {
+        "layout": "npa",
+        "allOf": [
+          "nss.npa",
+          "cg.npa",
+          "system.npa",
+          "sound.npa",
+          "voice.npa"
+        ],
+        "noneOf": [
+          "bgm.afs",
+          "script.mpk"
+        ]
+      },
+      "archives": [
+        "npa"
+      ],
+      "encryption": "npa-muramasa",
+      "encoding": "gbk",
+      "vertical": false,
+      "designResolution": "1024x576",
+      "icons.waitLine": "cg/sys/icon/改行改頁アイコン/%03d.png#32",
+      "icons.waitPage": "cg/sys/icon/改行改頁アイコン/%03d.png#32",
+      "icons.waitAuto": "cg/sys/icon/自動送りアイコン/%03d.png#15",
+      "icons.backlogVoice": "cg/sys/backlog/%03d-スピーカ.png#3",
+      "dev.platformId": 100,
+      "dev.mounts": [
+        {
+          "mount": "cg",
+          "archive": "cg-patch.npa"
+        },
+        {
+          "mount": "cg",
+          "archive": "cg2.npa"
+        },
+        {
+          "mount": "cg",
+          "archive": "cg.npa"
+        },
+        {
+          "mount": "sound",
+          "archive": "sound2.npa"
+        },
+        {
+          "mount": "sound",
+          "archive": "sound.npa"
+        },
+        {
+          "mount": "voice",
+          "archive": "voice2.npa"
+        },
+        {
+          "mount": "voice",
+          "archive": "voice.npa"
+        },
+        {
+          "mount": "system",
+          "archive": "system.npa"
+        },
+        {
+          "mount": "nss",
+          "archive": "nss.npa"
+        }
+      ],
+      "font.family": "黑体",
+      "font.size": 18,
+      "startupScript": "0_boot.nss"
     }
   ]
 }

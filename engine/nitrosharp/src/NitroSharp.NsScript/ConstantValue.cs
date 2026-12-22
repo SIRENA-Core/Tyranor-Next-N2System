@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using MessagePack;
+using NitroSharp.NsScript.Syntax;
 using NitroSharp.NsScript.Primitives;
 
 namespace NitroSharp.NsScript
@@ -17,7 +19,9 @@ namespace NitroSharp.NsScript
         Boolean,
         String,
         BuiltInConstant,
-        BezierCurve
+        BezierCurve,
+        Array,
+        Sigil
     }
 
     [StructLayout(LayoutKind.Explicit)]
@@ -36,6 +40,9 @@ namespace NitroSharp.NsScript
 
         [FieldOffset(12)]
         public readonly BuiltInType Type;
+
+        [FieldOffset(13)]
+        private readonly BuiltInType _arrayScalarType;
 
         [FieldOffset(14)]
         private readonly short _slot;
@@ -60,6 +67,10 @@ namespace NitroSharp.NsScript
         public static ConstantValue Boolean(bool value) => value ? True : False;
         public static ConstantValue BezierCurve(CompositeBezier bezierCurve) => new(bezierCurve);
         public static ConstantValue BuiltInConstant(BuiltInConstant value) => new(value);
+        public static ConstantValue Array(int handle) => new(handle, BuiltInType.Array);
+        public static ConstantValue Array(int handle, in ConstantValue scalar)
+            => new(handle, BuiltInType.Array, scalar);
+        public static ConstantValue Sigil(SigilKind sigil) => new((int)sigil, BuiltInType.Sigil);
 
         public ConstantValue WithSlot(short slot) => new(this, slot);
 
@@ -73,6 +84,8 @@ namespace NitroSharp.NsScript
                 case BuiltInType.DeltaNumeric:
                 case BuiltInType.Boolean:
                 case BuiltInType.BuiltInConstant:
+                case BuiltInType.Array:
+                case BuiltInType.Sigil:
                     _numericValue = reader.ReadInt32();
                     break;
                 case BuiltInType.String:
@@ -95,6 +108,8 @@ namespace NitroSharp.NsScript
                 case BuiltInType.DeltaNumeric:
                 case BuiltInType.Boolean:
                 case BuiltInType.BuiltInConstant:
+                case BuiltInType.Array:
+                case BuiltInType.Sigil:
                     writer.Write(_numericValue);
                     break;
                 case BuiltInType.String:
@@ -170,8 +185,26 @@ namespace NitroSharp.NsScript
             _slot = UnspecifiedSlot;
         }
 
+        private ConstantValue(int rawValue, BuiltInType type) : this()
+        {
+            _numericValue = rawValue;
+            _stringValue = null;
+            Type = type;
+            _slot = UnspecifiedSlot;
+        }
+
+        private ConstantValue(int rawValue, BuiltInType type, in ConstantValue scalar) : this()
+        {
+            _numericValue = rawValue;
+            _stringValue = scalar.ConvertToString();
+            _arrayScalarType = scalar.Type;
+            Type = type;
+            _slot = UnspecifiedSlot;
+        }
+
         public bool IsNull => Type == BuiltInType.Null;
         public bool IsString => Type == BuiltInType.String;
+        public bool IsArray => Type == BuiltInType.Array;
         public bool IsZero => Type == BuiltInType.Numeric && FloatValue == 0;
         public bool IsEmptyString => Type == BuiltInType.String && _stringValue!.Length == 0;
 
@@ -189,21 +222,33 @@ namespace NitroSharp.NsScript
                 : null;
 
         public float? AsNumber()
-            => Type switch
+        {
+            if (TryGetArrayScalar(out ConstantValue scalar))
+            {
+                return scalar.AsNumber();
+            }
+            return Type switch
             {
                 BuiltInType.Numeric => FloatValue,
                 BuiltInType.Boolean or BuiltInType.BuiltInConstant => _numericValue,
                 BuiltInType.String => _stringValue == string.Empty ? 0 : null,
                 _ => null,
             };
+        }
 
         public bool? AsBool()
-            => Type switch
+        {
+            if (TryGetArrayScalar(out ConstantValue scalar))
+            {
+                return scalar.AsBool();
+            }
+            return Type switch
             {
                 BuiltInType.Boolean => _numericValue > 0,
                 BuiltInType.Numeric => FloatValue > 0,
                 _ => null
             };
+        }
 
         public string? AsString()
             => Type == BuiltInType.String ? _stringValue : null;
@@ -218,17 +263,119 @@ namespace NitroSharp.NsScript
                 ? _bezierCurve
                 : null;
 
+        public int AsArrayHandle()
+            => Type == BuiltInType.Array ? _numericValue : 0;
+
+        public bool HasArrayScalar
+            => Type == BuiltInType.Array && _arrayScalarType != BuiltInType.Uninitialized;
+
+        public bool TryGetArrayScalar(out ConstantValue scalar)
+        {
+            if (Type != BuiltInType.Array || _arrayScalarType == BuiltInType.Uninitialized)
+            {
+                scalar = default;
+                return false;
+            }
+
+            string text = _stringValue ?? string.Empty;
+            scalar = _arrayScalarType switch
+            {
+                BuiltInType.Numeric => Number(ParseFloat(text)),
+                BuiltInType.DeltaNumeric => Delta(ParseFloat(text)),
+                BuiltInType.Boolean => Boolean(text.Equals("true", StringComparison.OrdinalIgnoreCase)),
+                BuiltInType.BuiltInConstant when Enum.TryParse(text, out BuiltInConstant constant)
+                    => BuiltInConstant(constant),
+                BuiltInType.Null => Null,
+                _ => String(text)
+            };
+            return true;
+
+            static float ParseFloat(string text)
+            {
+                if (float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed))
+                {
+                    return parsed;
+                }
+                return float.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out parsed)
+                    ? parsed
+                    : 0;
+            }
+        }
+
+        public ConstantValue WithArrayScalar(in ConstantValue scalar)
+            => Type == BuiltInType.Array
+                ? new(_numericValue, BuiltInType.Array, scalar)
+                : this;
+
+        /// <summary>
+        /// Returns the scalar value carried by an array slot, or the value itself
+        /// when it is not an array.
+        /// </summary>
+        public ConstantValue UnwrapScalar()
+            => Type == BuiltInType.Array && TryGetArrayScalar(out ConstantValue scalar)
+                ? scalar
+                : this;
+
+        /// <summary>
+        /// Coerces an array slot into a numeric operand. Pure arrays (no scalar)
+        /// and non-numeric scalars degrade to 0 instead of throwing.
+        /// </summary>
+        public ConstantValue ToNumericOperand()
+        {
+            if (Type != BuiltInType.Array) { return this; }
+            ConstantValue scalar = TryGetArrayScalar(out ConstantValue found) ? found : Number(0);
+            return scalar.AsNumber() is null ? Number(0) : scalar;
+        }
+
+        /// <summary>
+        /// Coerces an array slot into a boolean operand. Pure arrays degrade to false.
+        /// </summary>
+        public ConstantValue ToBoolOperand()
+        {
+            if (Type != BuiltInType.Array) { return this; }
+            ConstantValue scalar = TryGetArrayScalar(out ConstantValue found) ? found : False;
+            return Boolean(scalar.AsBool() ?? false);
+        }
+
+        /// <summary>
+        /// Coerces an array slot into a string concatenation operand.
+        /// Pure arrays degrade to an empty string.
+        /// </summary>
+        public ConstantValue ToConcatOperand()
+        {
+            if (Type != BuiltInType.Array) { return this; }
+            return TryGetArrayScalar(out ConstantValue found) ? found : EmptyString;
+        }
+
+        public SigilKind? AsSigil()
+            => Type == BuiltInType.Sigil ? (SigilKind)_numericValue : null;
+
         private static bool Equals(ConstantValue left, ConstantValue right)
         {
+            if (left.TryGetArrayScalar(out ConstantValue leftScalar))
+            {
+                left = leftScalar;
+            }
+            if (right.TryGetArrayScalar(out ConstantValue rightScalar))
+            {
+                right = rightScalar;
+            }
+
             (float? leftNum, float? rightNum) = (left.AsNumber(), right.AsNumber());
             if (leftNum.HasValue && rightNum.HasValue)
             {
                 return leftNum.Value == rightNum.Value;
             }
 
-            return left.IsString && right.IsString
-                ? left._stringValue!.Equals(right._stringValue!)
-                : left.IsNull && right.IsNull;
+            if (left.IsString && right.IsString)
+            {
+                return left._stringValue!.Equals(right._stringValue!);
+            }
+            if (left.Type == right.Type && left.Type is BuiltInType.Array or BuiltInType.Sigil)
+            {
+                return left._numericValue == right._numericValue;
+            }
+            return left.IsNull && right.IsNull;
         }
 
         public string ConvertToString() => Type switch
@@ -239,6 +386,10 @@ namespace NitroSharp.NsScript
             BuiltInType.DeltaNumeric => "@" + FloatValue.ToString(),
             BuiltInType.BuiltInConstant => ((BuiltInConstant)_numericValue).ToString(),
             BuiltInType.Null => "null",
+            BuiltInType.Array => TryGetArrayScalar(out ConstantValue arrayScalar)
+                ? arrayScalar.ConvertToString()
+                : "<array>",
+            BuiltInType.Sigil => (SigilKind)_numericValue == SigilKind.Dollar ? "$" : "#",
             _ => throw ThrowHelper.UnexpectedValueOf<BuiltInType>()
         };
 
@@ -250,108 +401,130 @@ namespace NitroSharp.NsScript
 
         public static ConstantValue operator +(in ConstantValue left, in ConstantValue right)
         {
-            return (left.Type, right.Type) switch
+            // Array slots contribute their scalar value (never "<array>").
+            ConstantValue lhs = left.ToConcatOperand();
+            ConstantValue rhs = right.ToConcatOperand();
+            return (lhs.Type, rhs.Type) switch
             {
                 (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Number(left.AsNumber()!.Value + right.AsNumber()!.Value),
+                    => Number(lhs.AsNumber()!.Value + rhs.AsNumber()!.Value),
                 (BuiltInType.Numeric, BuiltInType.String)
-                    => integerString(left, right),
+                    => integerString(lhs, rhs),
                 (BuiltInType.String, BuiltInType.Numeric)
-                    => integerString(left, right),
-
-                _   => String(left.ConvertToString() + right.ConvertToString())
+                    => integerString(lhs, rhs),
+                _   => String(lhs.ConvertToString() + rhs.ConvertToString())
             };
 
-            static ConstantValue integerString(in ConstantValue left, in ConstantValue right)
+            static ConstantValue integerString(in ConstantValue lhs, in ConstantValue rhs)
             {
-                return left.IsAtCharacter
-                    ? Delta(right.FloatValue)
-                    : String(left.ConvertToString() + right.ConvertToString());
+                return lhs.IsAtCharacter
+                    ? Delta(rhs.AsNumber()!.Value)
+                    : String(lhs.ConvertToString() + rhs.ConvertToString());
             }
         }
 
         public static ConstantValue operator -(in ConstantValue left, in ConstantValue right)
         {
-            return (left.Type, right.Type) switch
+            ConstantValue lhs = left.ToNumericOperand();
+            ConstantValue rhs = right.ToNumericOperand();
+            return (lhs.Type, rhs.Type) switch
             {
                 (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Number(left.AsNumber()!.Value - right.AsNumber()!.Value),
-                _   => InvalidBinOp("-", left.Type, right.Type)
+                    => Number(lhs.AsNumber()!.Value - rhs.AsNumber()!.Value),
+                _   => InvalidBinOp("-", lhs.Type, rhs.Type)
             };
         }
 
         public static ConstantValue operator *(in ConstantValue left, in ConstantValue right)
         {
-            return (left.Type, right.Type) switch
+            ConstantValue lhs = left.ToNumericOperand();
+            ConstantValue rhs = right.ToNumericOperand();
+            return (lhs.Type, rhs.Type) switch
             {
                 (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Number(left.AsNumber()!.Value * right.AsNumber()!.Value),
-                _   => InvalidBinOp("*", left.Type, right.Type)
+                    => Number(lhs.AsNumber()!.Value * rhs.AsNumber()!.Value),
+                _   => InvalidBinOp("*", lhs.Type, rhs.Type)
             };
         }
 
         public static ConstantValue operator /(in ConstantValue left, in ConstantValue right)
         {
-            return (left.Type, right.Type) switch
+            ConstantValue lhs = left.ToNumericOperand();
+            ConstantValue rhs = right.ToNumericOperand();
+            return (lhs.Type, rhs.Type) switch
             {
                 (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Number(left.AsNumber()!.Value / right.AsNumber()!.Value),
-                _   => InvalidBinOp("/", left.Type, right.Type)
+                    => Number(lhs.AsNumber()!.Value / rhs.AsNumber()!.Value),
+                _   => InvalidBinOp("/", lhs.Type, rhs.Type)
             };
         }
 
         public static ConstantValue operator %(in ConstantValue left, in ConstantValue right)
         {
-            return (left.Type, right.Type) switch
+            ConstantValue lhs = left.ToNumericOperand();
+            ConstantValue rhs = right.ToNumericOperand();
+            return (lhs.Type, rhs.Type) switch
             {
                 (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Number(left.AsNumber()!.Value % right.AsNumber()!.Value),
-                _   => InvalidBinOp("/", left.Type, right.Type)
+                    => Number(lhs.AsNumber()!.Value % rhs.AsNumber()!.Value),
+                _   => InvalidBinOp("/", lhs.Type, rhs.Type)
             };
         }
 
         public static ConstantValue operator<(in ConstantValue left, in ConstantValue right)
         {
-            return (left.Type, right.Type) switch
+            ConstantValue lhs = left.ToNumericOperand();
+            ConstantValue rhs = right.ToNumericOperand();
+            return (lhs.Type, rhs.Type) switch
             {
                 (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Boolean(left.AsNumber()!.Value < right.AsNumber()!.Value),
-                _   => InvalidBinOp("<", left.Type, right.Type)
+                    => Boolean(lhs.AsNumber()!.Value < rhs.AsNumber()!.Value),
+                _   => InvalidBinOp("<", lhs.Type, rhs.Type)
             };
         }
 
         public static ConstantValue operator <=(in ConstantValue left, in ConstantValue right)
         {
-            return (left.Type, right.Type) switch
+            ConstantValue lhs = left.ToNumericOperand();
+            ConstantValue rhs = right.ToNumericOperand();
+            return (lhs.Type, rhs.Type) switch
             {
                 (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Boolean(left.AsNumber()!.Value <= right.AsNumber()!.Value),
-                _   => InvalidBinOp("<=", left.Type, right.Type)
+                    => Boolean(lhs.AsNumber()!.Value <= rhs.AsNumber()!.Value),
+                _   => InvalidBinOp("<=", lhs.Type, rhs.Type)
             };
         }
 
         public static ConstantValue operator >(in ConstantValue left, in ConstantValue right)
         {
-            return (left.Type, right.Type) switch
+            ConstantValue lhs = left.ToNumericOperand();
+            ConstantValue rhs = right.ToNumericOperand();
+            return (lhs.Type, rhs.Type) switch
             {
                 (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Boolean(left.AsNumber()!.Value > right.AsNumber()!.Value),
-                _   => InvalidBinOp(">", left.Type, right.Type)
+                    => Boolean(lhs.AsNumber()!.Value > rhs.AsNumber()!.Value),
+                _   => InvalidBinOp(">", lhs.Type, rhs.Type)
             };
         }
 
         public static ConstantValue operator >=(in ConstantValue left, in ConstantValue right)
         {
-            return (left.Type, right.Type) switch
+            ConstantValue lhs = left.ToNumericOperand();
+            ConstantValue rhs = right.ToNumericOperand();
+            return (lhs.Type, rhs.Type) switch
             {
                 (BuiltInType.Numeric, BuiltInType.Numeric)
-                    => Boolean(left.AsNumber()!.Value >= right.AsNumber()!.Value),
-                _   => InvalidBinOp(">=", left.Type, right.Type)
+                    => Boolean(lhs.AsNumber()!.Value >= rhs.AsNumber()!.Value),
+                _   => InvalidBinOp(">=", lhs.Type, rhs.Type)
             };
         }
 
         public static ConstantValue operator ++(in ConstantValue value)
         {
+            if (value.Type == BuiltInType.Array)
+            {
+                return Number((value.AsNumber() ?? 0) + 1);
+            }
             return value.Type switch
             {
                 BuiltInType.Numeric => Number(value.FloatValue + 1),
@@ -361,16 +534,20 @@ namespace NitroSharp.NsScript
 
         public static ConstantValue operator --(ConstantValue value)
         {
+            if (value.Type == BuiltInType.Array)
+            {
+                return Number((value.AsNumber() ?? 0) - 1);
+            }
             return value.Type switch
             {
                 BuiltInType.Numeric => Number(value.FloatValue - 1),
-                _ => InvalidOp("++", value.Type)
+                _ => InvalidOp("--", value.Type)
             };
         }
 
         public static ConstantValue operator &(in ConstantValue left, in ConstantValue right)
         {
-            (bool? leftBool, bool? rightBool) = (left.AsBool(), right.AsBool());
+            (bool? leftBool, bool? rightBool) = (left.ToBoolOperand().AsBool(), right.ToBoolOperand().AsBool());
             if (leftBool.HasValue && rightBool.HasValue)
             {
                 return Boolean(leftBool.Value && rightBool.Value);
@@ -381,7 +558,7 @@ namespace NitroSharp.NsScript
 
         public static ConstantValue operator |(in ConstantValue left, in ConstantValue right)
         {
-            (bool? leftBool, bool? rightBool) = (left.AsBool(), right.AsBool());
+            (bool? leftBool, bool? rightBool) = (left.ToBoolOperand().AsBool(), right.ToBoolOperand().AsBool());
             if (leftBool.HasValue && rightBool.HasValue)
             {
                 return Boolean(leftBool.Value || rightBool.Value);
