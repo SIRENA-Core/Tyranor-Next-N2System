@@ -90,6 +90,22 @@ public sealed partial class SaveTests
     }
 
     [Fact]
+    public void EngineSuppliedDefaultsReachTheScript()
+    {
+        using var game = new Harness(_root, """
+            chapter main
+            {
+                #SYSTEM_sound_volume_bgm = #SYSTEM_sound_volume_bgm_default;
+                WaitKey();
+            }
+            """);
+        Assert.True(game.Vm.SystemVariables.TrySetNumber("SYSTEM_sound_volume_bgm_default", 600));
+        game.RunToInput();
+
+        Assert.Equal(600, game.Flag("SYSTEM_sound_volume_bgm"));
+    }
+
+    [Fact]
     public void BackRouteDependsOnTheScreen()
     {
         (Key, string)? menu = (Key.M, "nss/sys_menu.nss");

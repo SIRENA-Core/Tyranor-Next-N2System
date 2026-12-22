@@ -119,12 +119,16 @@ public sealed class SystemVariableLookup
     /// <summary>Sets a "$SYSTEM_" variable or "#SYSTEM_" flag, if a script mentions it.</summary>
     public bool TrySetNumber(string name, int value)
     {
-        if (!_nameLookup.TryLookupSystemVariable(name, out int index)
-            && !_nameLookup.TryLookupSystemFlag(name, out index))
+        // Variables and flags live in separate tables.
+        if (_nameLookup.TryLookupSystemVariable(name, out int index))
         {
-            return false;
+            _vm.GetVariable(index) = ConstantValue.Number(value);
         }
-        _vm.GetVariable(index) = ConstantValue.Number(value);
+        else if (_nameLookup.TryLookupSystemFlag(name, out index))
+        {
+            _vm.GetFlag(index) = ConstantValue.Number(value);
+        }
+        else { return false; }
         return true;
     }
 
