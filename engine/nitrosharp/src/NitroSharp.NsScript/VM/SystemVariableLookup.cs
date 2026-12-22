@@ -33,6 +33,13 @@ public sealed class SystemVariableLookup
     private readonly int _positionYTextIcon;
     private readonly int _savePath;
 
+    private readonly int _soundVolumeBgm;
+    private readonly int _soundVolumeSe;
+    private readonly int _soundVolumeVoice;
+    private readonly int _soundBgm;
+    private readonly int _soundSe;
+    private readonly int _soundVoice;
+
     private readonly int _lastText;
     private readonly int _skip;
     private readonly int _textAuto;
@@ -49,6 +56,14 @@ public sealed class SystemVariableLookup
         _nameLookup = vm.GlobalsLookup;
 
         _savePath = Lookup("SYSTEM_save_path");
+
+        // Config-screen audio settings, written by sys_config.nss.
+        _soundVolumeBgm = Lookup("SYSTEM_sound_volume_bgm");
+        _soundVolumeSe = Lookup("SYSTEM_sound_volume_se");
+        _soundVolumeVoice = Lookup("SYSTEM_sound_volume_voice");
+        _soundBgm = Lookup("SYSTEM_sound_bgm");
+        _soundSe = Lookup("SYSTEM_sound_se");
+        _soundVoice = Lookup("SYSTEM_sound_voice");
 
         _presentPreprocess = Lookup("SYSTEM_present_preprocess");
         _presentText = Lookup("SYSTEM_present_text");
@@ -139,6 +154,16 @@ public sealed class SystemVariableLookup
     public ref ConstantValue PositionYTextIcon => ref _vm.GetVariable(_positionYTextIcon);
 
     public ref ConstantValue SavePath => ref Flag(_savePath);
+
+    /// <summary>BGM volume slider, 0..1000 as stored by the script.</summary>
+    public ref ConstantValue SoundVolumeBgm => ref Flag(_soundVolumeBgm);
+    public ref ConstantValue SoundVolumeSe => ref Flag(_soundVolumeSe);
+    public ref ConstantValue SoundVolumeVoice => ref Flag(_soundVolumeVoice);
+
+    /// <summary>Whether that audio kind should be audible at all.</summary>
+    public ref ConstantValue SoundBgmEnabled => ref Flag(_soundBgm);
+    public ref ConstantValue SoundSeEnabled => ref Flag(_soundSe);
+    public ref ConstantValue SoundVoiceEnabled => ref Flag(_soundVoice);
 
     public ref ConstantValue LastText => ref Var(_lastText);
 

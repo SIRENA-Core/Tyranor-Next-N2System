@@ -10,15 +10,35 @@ namespace NitroSharp.Media.OpenAL
     {
         private readonly List<OpenALAudioSource> _sources = [];
         private readonly IntPtr _context;
+        private readonly Log? _log;
+        private readonly List<OpenALAudioSource> _suspendedSources = [];
+        private bool _suspended;
 
-        private OpenALAudioDevice(in AudioParameters audioParameters, IntPtr device, IntPtr context)
+        private OpenALAudioDevice(
+            in AudioParameters audioParameters,
+            IntPtr device,
+            IntPtr context,
+            IOpenALApi api,
+            Log? log)
             : base(in audioParameters)
         {
             DeviceHandle = device;
             _context = context;
+            Api = api;
+            _log = log;
+        }
+
+        /// <summary>
+        /// Builds a device around an injected API. Used by tests, and by the
+        /// real path through <see cref="TryCreate"/>.
+        /// </summary>
+        internal OpenALAudioDevice(in AudioParameters audioParameters, IOpenALApi api, Log? log)
+            : this(in audioParameters, IntPtr.Zero, IntPtr.Zero, api, log)
+        {
         }
 
         public IntPtr DeviceHandle { get; }
+        public IOpenALApi Api { get; }
         public override AudioBackend Backend => AudioBackend.OpenAL;
 
         /// <summary>
@@ -49,7 +69,8 @@ namespace NitroSharp.Media.OpenAL
                 }
 
                 AL10.alGetError();
-                var result = new OpenALAudioDevice(in audioParameters, device, context);
+                var api = new OpenALApi(device);
+                var result = new OpenALAudioDevice(in audioParameters, device, context, api, log);
                 log?.Info($"OpenAL: device '{result.GetDeviceName()}' ready, {audioParameters.SampleRate} Hz.");
                 return result;
             }
@@ -64,15 +85,62 @@ namespace NitroSharp.Media.OpenAL
 
         private string GetDeviceName()
         {
+            if (DeviceHandle == IntPtr.Zero) { return "injected"; }
             IntPtr name = ALC10.alcGetString(DeviceHandle, ALC10.ALC_DEVICE_SPECIFIER);
             return System.Runtime.InteropServices.Marshal.PtrToStringAnsi(name) ?? "unknown";
         }
 
         public override AudioSource CreateAudioSource(int bufferSize = 16 * 1024, int bufferCount = 16)
         {
-            var source = new OpenALAudioSource(this, bufferSize, bufferCount);
+            var source = new OpenALAudioSource(
+                Api,
+                (int)AudioParameters.SampleRate,
+                AudioParameters.ChannelCount,
+                bufferSize,
+                bufferCount);
             _sources.Add(source);
             return source;
+        }
+
+        /// <summary>
+        /// Stops output when the app goes to the background. Uses the device-wide
+        /// alcDevicePauseSOFT when available, otherwise pauses each playing
+        /// source. Only sources that were playing are resumed later.
+        /// </summary>
+        public override void Suspend()
+        {
+            if (_suspended) { return; }
+            _suspended = true;
+
+            if (Api.PauseDevice())
+            {
+                _log?.Info("OpenAL: device paused (background).");
+                return;
+            }
+
+            _suspendedSources.Clear();
+            foreach (OpenALAudioSource source in _sources)
+            {
+                if (source.SuspendForDevice()) { _suspendedSources.Add(source); }
+            }
+            _log?.Info("OpenAL: sources paused (background, no device pause extension).");
+        }
+
+        public override void Resume()
+        {
+            if (!_suspended) { return; }
+            _suspended = false;
+
+            if (Api.ResumeDevice())
+            {
+                return;
+            }
+
+            foreach (OpenALAudioSource source in _suspendedSources)
+            {
+                source.ResumeFromDevice(wasPlaying: true);
+            }
+            _suspendedSources.Clear();
         }
 
         public override async ValueTask DisposeAsync()
@@ -85,9 +153,15 @@ namespace NitroSharp.Media.OpenAL
             }
             _sources.Clear();
 
-            ALC10.alcMakeContextCurrent(IntPtr.Zero);
-            ALC10.alcDestroyContext(_context);
-            ALC10.alcCloseDevice(DeviceHandle);
+            if (_context != IntPtr.Zero)
+            {
+                ALC10.alcMakeContextCurrent(IntPtr.Zero);
+                ALC10.alcDestroyContext(_context);
+            }
+            if (DeviceHandle != IntPtr.Zero)
+            {
+                ALC10.alcCloseDevice(DeviceHandle);
+            }
         }
     }
 }

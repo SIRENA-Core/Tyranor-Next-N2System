@@ -20,6 +20,7 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
     private VolumeAnimation? _volumeAnimation;
     private bool _playbackStarted;
     private bool _disposed;
+    private bool _suspended;
 
     public Video(
         EntityName name,
@@ -60,11 +61,30 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
     public bool DestroyWhenIdle { get; private set; }
     public ZeroLog.Log Log { get; }
 
+    /// <summary>
+    /// Full-screen movies are scaled to the design resolution preserving aspect
+    /// ratio; the source is not necessarily 1024x576.
+    /// </summary>
+    public bool FitToDesignResolution { get; set; }
+
     public override DesignSize GetSize(RenderContext ctx)
     {
         TextureSizeU resolution = Stream.VideoResolution;
-        uint height = _enableAlpha ? resolution.Height / 2 : resolution.Height;
-        return new DesignSize(resolution.Width, height);
+        uint sourceWidth = resolution.Width;
+        uint sourceHeight = _enableAlpha ? resolution.Height / 2 : resolution.Height;
+        if (sourceWidth == 0 || sourceHeight == 0)
+        {
+            return DesignSize.Zero;
+        }
+
+        if (!FitToDesignResolution)
+        {
+            return new DesignSize(sourceWidth, sourceHeight);
+        }
+
+        DesignSize design = ctx.DesignResolution.ToFloatSize();
+        float scale = MathF.Min(design.Width / sourceWidth, design.Height / sourceHeight);
+        return new DesignSize(sourceWidth * scale, sourceHeight * scale);
     }
 
     public override void Update(GameContext ctx)
@@ -154,6 +174,20 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
     public void Stop() => Stream.Stop();
     public void Pause() => Stream.Pause();
     public void Resume() => Stream.Resume();
+
+    public void SuspendMedia()
+    {
+        if (_suspended || !Stream.IsPlaying) { return; }
+        _suspended = true;
+        Stream.Pause();
+    }
+
+    public void ResumeMedia()
+    {
+        if (!_suspended) { return; }
+        _suspended = false;
+        Stream.Resume();
+    }
 
     public override bool Request(NsEntityAction action)
     {

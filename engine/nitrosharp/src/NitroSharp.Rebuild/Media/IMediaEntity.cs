@@ -14,4 +14,10 @@ internal interface IMediaEntity
     /// (the Disused action).
     /// </summary>
     bool DestroyWhenIdle { get; }
+
+    /// <summary>Pauses decoding/playback for a background app.</summary>
+    void SuspendMedia();
+
+    /// <summary>Resumes only what <see cref="SuspendMedia"/> paused.</summary>
+    void ResumeMedia();
 }

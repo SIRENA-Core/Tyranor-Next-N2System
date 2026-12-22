@@ -13,6 +13,7 @@ internal sealed class Process : Entity
     private readonly List<Entity> _updateList = [];
     private readonly List<RenderItem> _renderList = [];
     private readonly List<Entity> _finishedMedia = [];
+    private readonly List<IMediaEntity> _resumeMedia = [];
 
     public Process(EntityName name, Entity? parent, FontSettings fontSettings)
         : base(name, parent)
@@ -89,6 +90,30 @@ internal sealed class Process : Entity
                 node.Update(ctx);
             }
         }
+    }
+
+    /// <summary>
+    /// Pauses media decoding while the app is in the background. Only streams
+    /// that were actually running are resumed later.
+    /// </summary>
+    internal void SuspendMedia()
+    {
+        _resumeMedia.Clear();
+        foreach (Entity entity in GetDescendants())
+        {
+            if (entity is not IMediaEntity media || !media.IsMediaPlaying) { continue; }
+            media.SuspendMedia();
+            _resumeMedia.Add(media);
+        }
+    }
+
+    internal void ResumeMedia()
+    {
+        foreach (IMediaEntity media in _resumeMedia)
+        {
+            media.ResumeMedia();
+        }
+        _resumeMedia.Clear();
     }
 
     /// <summary>

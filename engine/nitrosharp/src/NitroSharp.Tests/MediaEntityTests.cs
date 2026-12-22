@@ -50,16 +50,16 @@ public sealed class MediaEntityTests
     }
 
     [Fact]
-    public void VolumeScalingAppliesThePerKindMixerAndClamps()
+    public void SystemVolumeAndKindSwitchMultiplyWithoutChangingLogicalVolume()
     {
-        // BGM/SE/VOICE are mixed at different levels; everything clamps to the
-        // AL gain range so a script value of 5000 cannot blow up the device.
-        Assert.Equal(0.7f, Sound.ScaleVolume(NsAudioKind.BackgroundMusic, 1.0f), precision: 3);
-        Assert.Equal(0.35f, Sound.ScaleVolume(NsAudioKind.BackgroundMusic, 0.5f), precision: 3);
-        Assert.Equal(1.0f, Sound.ScaleVolume(NsAudioKind.SoundEffect, 1.0f), precision: 3);
-        Assert.Equal(0.9f, Sound.ScaleVolume(NsAudioKind.Voice, 1.0f), precision: 3);
-        Assert.Equal(1.0f, Sound.ScaleVolume(NsAudioKind.SoundEffect, 5.0f), precision: 3);
-        Assert.Equal(0.0f, Sound.ScaleVolume(NsAudioKind.SoundEffect, -1.0f), precision: 3);
+        // The config screen stores 0..1000 in #SYSTEM_sound_volume_*, and
+        // #SYSTEM_sound_bgm/se/voice disables a kind outright. Neither may
+        // overwrite the logical value that a fade animates.
+        Assert.Equal(0.5f, Sound.ComputeGain(1.0f, 0.5f, kindEnabled: true), precision: 3);
+        Assert.Equal(0.25f, Sound.ComputeGain(0.5f, 0.5f, kindEnabled: true), precision: 3);
+        Assert.Equal(0.0f, Sound.ComputeGain(0.5f, 1.0f, kindEnabled: false), precision: 3);
+        Assert.Equal(1.0f, Sound.ComputeGain(5.0f, 1.0f, kindEnabled: true), precision: 3);
+        Assert.Equal(0.0f, Sound.ComputeGain(1.0f, -1.0f, kindEnabled: true), precision: 3);
     }
 
     [Fact]
@@ -144,6 +144,9 @@ public sealed class MediaEntityTests
 
         public bool IsMediaPlaying => _source.IsPlaying;
         public bool DestroyWhenIdle { get; private set; }
+
+        public void SuspendMedia() => _source.Pause();
+        public void ResumeMedia() => _source.Resume();
 
         public override bool Request(NsEntityAction action)
         {

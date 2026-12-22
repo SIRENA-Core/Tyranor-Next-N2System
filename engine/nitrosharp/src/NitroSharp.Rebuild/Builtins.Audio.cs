@@ -5,12 +5,50 @@ using NitroSharp.Content;
 using NitroSharp.Graphics;
 using NitroSharp.Media;
 using NitroSharp.NsScript;
+using NitroSharp.NsScript.VM;
 
 namespace NitroSharp;
 
 internal sealed partial class Builtins
 {
     private const int AudioBytesPerSample = AudioDevice.BitDepth / 8;
+
+    /// <summary>
+    /// Applies the config-screen audio settings (#SYSTEM_sound_volume_*,
+    /// #SYSTEM_sound_bgm/se/voice) to a sound. Called on creation and every
+    /// frame so slider changes reach sounds that are already playing.
+    /// </summary>
+    private void ApplySystemVolume(Sound sound)
+    {
+        SystemVariableLookup sys = _ctx.VM.SystemVariables;
+        (ConstantValue volume, ConstantValue enabled) = sound.Kind switch
+        {
+            NsAudioKind.BackgroundMusic => (sys.SoundVolumeBgm, sys.SoundBgmEnabled),
+            NsAudioKind.SoundEffect => (sys.SoundVolumeSe, sys.SoundSeEnabled),
+            NsAudioKind.Voice => (sys.SoundVolumeVoice, sys.SoundVoiceEnabled),
+            _ => (ConstantValue.Null, ConstantValue.Null)
+        };
+
+        float normalized = volume.AsNumber() is { } raw
+            ? Math.Clamp(raw / 1000.0f, 0.0f, 1.0f)
+            : 1.0f;
+        // Missing or unset flags mean "enabled", which is what the script does
+        // before ConfigFormat runs.
+        bool isEnabled = enabled.AsBool() ?? true;
+        sound.SetSystemVolume(normalized, isEnabled);
+    }
+
+    /// <summary>
+    /// Re-applies the config volumes to every sound in the world. Cheap enough
+    /// to run once per frame and it keeps live slider changes audible.
+    /// </summary>
+    internal void UpdateSystemVolumes()
+    {
+        foreach (Sound sound in _world.CurrentProcess.DescendantsOfType<Sound>())
+        {
+            ApplySystemVolume(sound);
+        }
+    }
 
     public override void LoadAudio(in EntityPath entityPath, NsAudioKind kind, string fileName)
     {
@@ -37,6 +75,7 @@ internal sealed partial class Builtins
             _ctx.AudioContext,
             _ctx.RootLog);
         _world.AddEntity(sound);
+        ApplySystemVolume(sound);
     }
 
     public override void SetVolume(in EntityQuery query, TimeSpan duration, NsRational volume)
@@ -113,35 +152,6 @@ internal sealed partial class Builtins
             ? longest + TimeSpan.FromSeconds(2)
             : TimeSpan.FromSeconds(5);
         CurrentThread.Wait(Thread.WaitOperation.MediaCompleted(query, Clock.Elapsed + timeout));
-    }
-
-    public override void WaitAction(in EntityQuery query, TimeSpan? timeout)
-    {
-        if (Thread.IsMediaIdle(_world, query) && !HasRunningAnimations(query)) { return; }
-
-        TimeSpan deadline = timeout is { } explicitTimeout && explicitTimeout > TimeSpan.Zero
-            ? Clock.Elapsed + explicitTimeout
-            : Clock.Elapsed + TimeSpan.FromSeconds(10);
-        CurrentThread.Wait(new Thread.WaitOperation(
-            Thread.WaitCondition.MediaCompleted,
-            query,
-            deadline));
-    }
-
-    private bool HasRunningAnimations(in EntityQuery query)
-    {
-        foreach (Entity entity in Query(query))
-        {
-            if (entity.IsAnimationActive(AnimationKind.Move)
-                || entity.IsAnimationActive(AnimationKind.Fade)
-                || entity.IsAnimationActive(AnimationKind.Zoom)
-                || entity.IsAnimationActive(AnimationKind.Rotate))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     public override int GetMediaDuration(in EntityQuery query)

@@ -2,8 +2,8 @@ using System;
 using System.IO;
 using NitroSharp.Graphics;
 using NitroSharp.Media;
-using NitroSharp.NsScript.Primitives;
 using NitroSharp.NsScript;
+using NitroSharp.NsScript.Primitives;
 
 namespace NitroSharp;
 
@@ -61,20 +61,25 @@ internal sealed partial class Builtins
         video.Stream.Start();
     }
 
-    public override void MoviePlay(string path, bool wait)
+    /// <summary>
+    /// Plays a full-screen movie. The second script argument is
+    /// #SYSTEM_break_play_movie: it says whether the player may skip the movie,
+    /// not whether to wait. Both cases block until playback ends; when skipping
+    /// is allowed, confirm/back/cancel ends it early.
+    /// </summary>
+    public override void MoviePlay(string path, bool skippable)
     {
-        // .ngs files are MPEG-PS movies. They play full screen in their own
-        // process so WaitKey/Stop on the calling thread can still skip them.
-        const string movieThreadName = "MoviePlay";
-        EntityName name = EntityName.Parse(movieThreadName);
+        const string movieName = "MoviePlay";
+        EntityName name = EntityName.Parse(movieName);
         Entity? parent = _world.CurrentProcess;
-        if (parent?.TryGetChild(name) is { } existing)
+
+        if (parent.TryGetChild(name) is { } existing)
         {
             _world.DestroyEntity(existing);
         }
 
         PlayVideo(
-            EntityPath.Parse(movieThreadName),
+            EntityPath.Parse(movieName),
             priority: 100_000,
             NsCoordinate.FromValue(ConstantValue.Number(0)),
             NsCoordinate.FromValue(ConstantValue.Number(0)),
@@ -82,16 +87,74 @@ internal sealed partial class Builtins
             alpha: false,
             source: path);
 
-        if (!wait) { return; }
-
-        EntityQuery query = EntityQuery.Parse(movieThreadName);
+        EntityQuery query = EntityQuery.Parse(movieName);
         if (Query(query).Count == 0) { return; }
 
-        // Bounded wait and skippable: a broken file or a missing decoder must
-        // never park the script thread.
-        CurrentThread.Wait(new Thread.WaitOperation(
-            Thread.WaitCondition.MediaCompleted,
-            query,
-            Clock.Elapsed + TimeSpan.FromMinutes(10)));
+        foreach (Entity entity in Query(query))
+        {
+            if (entity is Video video) { video.FitToDesignResolution = true; }
+        }
+
+        // The movie plays in its own entity while the calling thread waits. A
+        // bounded deadline keeps a missing decoder from parking the script.
+        TimeSpan timeout = GetMovieTimeout(query) + TimeSpan.FromSeconds(5);
+        // Only a skippable movie watches for input; the wait itself is bounded
+        // either way so a broken file cannot park the script thread.
+        _skippableMovieQuery = skippable ? query : null;
+        CurrentThread.Wait(Thread.WaitOperation.MediaCompleted(query, Clock.Elapsed + timeout));
+        _skippableMovieQuery = null;
+    }
+
+    private TimeSpan GetMovieTimeout(in EntityQuery query)
+    {
+        foreach (Entity entity in Query(query))
+        {
+            if (entity is Video video)
+            {
+                return video.Stream.Duration;
+            }
+        }
+
+        return TimeSpan.FromMinutes(10);
+    }
+
+    /// <summary>
+    /// Called once per frame while a skippable movie is playing: confirm, back
+    /// or cancel ends the movie early. The entity is removed either way.
+    /// </summary>
+    internal void UpdateSkippableMovie()
+    {
+        if (_skippableMovieQuery is not { } query) { return; }
+
+        bool playing = false;
+        Video? movie = null;
+        foreach (Entity entity in Query(query))
+        {
+            if (entity is Video video && video.Stream.IsPlaying)
+            {
+                playing = true;
+                movie = video;
+                break;
+            }
+        }
+
+        if (!playing)
+        {
+            // Playback ended on its own; drop the entity and stop watching.
+            foreach (Entity entity in Query(query))
+            {
+                _world.DestroyEntity(entity);
+            }
+            _skippableMovieQuery = null;
+            return;
+        }
+
+        if (_ctx.InputContext.Consume(Input.InputAction.Advance)
+            || _ctx.InputContext.Consume(Input.InputAction.Back))
+        {
+            movie!.Stop();
+            _world.DestroyEntity(movie);
+            _skippableMovieQuery = null;
+        }
     }
 }

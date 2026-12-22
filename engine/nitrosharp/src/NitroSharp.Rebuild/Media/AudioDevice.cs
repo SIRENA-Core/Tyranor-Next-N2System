@@ -21,6 +21,19 @@ internal abstract class AudioDevice(in AudioParameters audioParameters) : IAsync
 
     public abstract ValueTask DisposeAsync();
 
+    /// <summary>
+    /// Stops output while the app is in the background. Backends without a
+    /// device-wide pause pause their playing sources instead.
+    /// </summary>
+    public virtual void Suspend()
+    {
+    }
+
+    /// <summary>Restores only what was playing before <see cref="Suspend"/>.</summary>
+    public virtual void Resume()
+    {
+    }
+
     public static AudioBackend GetPlatformDefaultBackend()
     {
         if (OperatingSystem.IsWindows())

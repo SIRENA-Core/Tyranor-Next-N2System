@@ -86,6 +86,7 @@ internal abstract class Entity : EntityScope, EntityInternal, SmallLookupListEnt
     private AscendantsAndSelfEnumerable AscendantsAndSelf() => new(this);
     public DescendantEnumerable GetDescendants() => new(this);
     protected DescendantOfTypeEnumerable<T> GetDescendants<T>() where T : Entity => new(GetDescendants());
+    internal DescendantOfTypeEnumerable<T> DescendantsOfType<T>() where T : Entity => new(GetDescendants());
 
     public void ProcessSubtree<T>(Action<T> action) where T : Entity
     {

@@ -25,7 +25,7 @@ cc=$triple-clang
       --disable-avdevice --disable-avfilter --disable-everything --enable-protocol=file \
       --enable-demuxer=ogg,wav,mp3,asf,avi,mov,mpegps,mpegts,matroska,flac,aac \
       --enable-parser=aac,ac3,h264,mpegaudio,mpegvideo,mpeg4video,vorbis,flac,vc1 \
-      --enable-decoder=vorbis,opus,flac,aac,mp3,mp3float,pcm_s16le,pcm_u8,adpcm_ms,adpcm_ima_wav,wmav1,wmav2,wmapro,wmv1,wmv2,wmv3,vc1,h264,mpeg1video,mpeg2video,mpeg4,msmpeg4v3,mjpeg,vp8,vp9,theora
+      --enable-decoder=vorbis,opus,flac,aac,mp3,mp3float,mp2,mp2float,pcm_s16le,pcm_u8,adpcm_ms,adpcm_ima_wav,wmav1,wmav2,wmapro,wmv1,wmv2,wmv3,vc1,h264,mpeg1video,mpeg2video,mpeg4,msmpeg4v3,mjpeg,vp8,vp9,theora
     make -j3
     "$cc" -shared -Wl,-z,max-page-size=16384 -Wl,-Bsymbolic,--no-undefined -o "$out/libn2system_media.so" \
       -Wl,--whole-archive lib{avformat,avcodec,swresample,swscale,avutil}/*.a -Wl,--no-whole-archive -lm -lz -ldl -llog
