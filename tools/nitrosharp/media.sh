@@ -12,18 +12,20 @@ fetch() {
     mkdir -p "$abi/$1"
     tar xf "$file" --strip-components=1 -C "$abi/$1"
 }
-fetch ff FFmpeg/FFmpeg n8.0.1 679aa13a19415d5ddab91e580084e3ab20c963c8240001e5cbb955a97bdd81b1
+# Keep in step with third_party/FFmpeg.AutoGen, which mirrors the 4.4 struct
+# layouts: newer majors move fields and drop APIs the engine calls.
+fetch ff44 FFmpeg/FFmpeg n4.4.6 9cdeaab9ddc0c0ddb63bad319adc977eba8ac946b15d5b4d9635222d8ba27a8b
 fetch ft freetype/freetype VER-2-13-3 bc5c898e4756d373e0d991bab053036c5eb2aa7c0d5c67e8662ddc6da40c4103
 fetch al kcat/openal-soft 1.24.3 7e1fecdeb45e7f78722b776c5cf30bd33934b961d7fd2a11e0494e064cc631ce
 cd "$abi"
 cc=$triple-clang
 (
-    cd ff
+    cd ff44
     ./configure --target-os=android --arch="$arch" --enable-cross-compile --cc="$cc" \
       --ar=llvm-ar --strip=llvm-strip --ranlib=llvm-ranlib --nm=llvm-nm --enable-pic \
       --disable-autodetect --disable-doc --disable-programs --disable-debug --disable-network \
       --disable-avdevice --disable-avfilter --disable-everything --enable-protocol=file \
-      --enable-demuxer=ogg,wav,mp3,asf,avi,mov,mpegps,mpegts,matroska,flac,aac \
+      --enable-demuxer=ogg,wav,mp3,asf,avi,mov,mpegps,mpegts,mpegvideo,matroska,flac,aac \
       --enable-parser=aac,ac3,h264,mpegaudio,mpegvideo,mpeg4video,vorbis,flac,vc1 \
       --enable-decoder=vorbis,opus,flac,aac,mp3,mp3float,mp2,mp2float,pcm_s16le,pcm_u8,adpcm_ms,adpcm_ima_wav,wmav1,wmav2,wmapro,wmv1,wmv2,wmv3,vc1,h264,mpeg1video,mpeg2video,mpeg4,msmpeg4v3,mjpeg,vp8,vp9,theora
     make -j3
@@ -43,6 +45,6 @@ cmake --build al-out -j3
 cp -L al-out/libopenal.so "$out/libn2system_openal.so"
 llvm-strip --strip-unneeded "$out"/libn2system_*.so
 mkdir -p "$licenses"
-cp ff/COPYING.LGPLv2.1 "$licenses/FFmpeg-LGPL.txt"
+cp ff44/COPYING.LGPLv2.1 "$licenses/FFmpeg-LGPL.txt"
 cp al/COPYING "$licenses/OpenAL-Soft.txt"
 cp ft/docs/FTL.TXT "$licenses/FreeType.txt"

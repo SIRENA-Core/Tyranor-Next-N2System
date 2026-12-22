@@ -6,10 +6,9 @@ namespace FFmpeg.AutoGen
     {
         public static class avcodec
         {
-            // FFmpeg.AutoGen is pinned to the FFmpeg 4.4 sonames, while the
-            // Android payload bundles FFmpeg 8.0.1. Only the entry points the
-            // engine uses are stable across that gap.
-            public const string PortableName = "libavcodec.62";
+            // The bindings mirror FFmpeg 4.4 struct layouts, so the bundled
+            // libraries (tools/nitrosharp/media.sh) must be 4.4 as well.
+            public const string PortableName = "libavcodec.58";
             public const string WindowsName = "avcodec-58.dll";
             public const string OsxName = "libavcodec.58.dylib";
             public const string LinuxName = "libavcodec.so.58";
@@ -49,7 +48,7 @@ namespace FFmpeg.AutoGen
 
         public static class avformat
         {
-            public const string PortableName = "libavformat.62";
+            public const string PortableName = "libavformat.58";
             public const string WindowsName = "avformat-58.dll";
             public const string OsxName = "libavformat.58.dylib";
             public const string LinuxName = "libavformat.so.58";
@@ -69,7 +68,7 @@ namespace FFmpeg.AutoGen
 
         public static class avutil
         {
-            public const string PortableName = "libavutil.60";
+            public const string PortableName = "libavutil.56";
             public const string WindowsName = "avutil-56.dll";
             public const string OsxName = "libavutil.56.dylib";
             public const string LinuxName = "libavutil.so.56";
@@ -89,7 +88,7 @@ namespace FFmpeg.AutoGen
 
         public static class avfilter
         {
-            public const string PortableName = "libavfilter.11";
+            public const string PortableName = "libavfilter.7";
             public const string WindowsName = "avfilter-7.dll";
             public const string OsxName = "libavfilter.7.dylib";
             public const string LinuxName = "libavfilter.so.7";
@@ -109,7 +108,7 @@ namespace FFmpeg.AutoGen
 
         public static class swresample
         {
-            public const string PortableName = "libswresample.6";
+            public const string PortableName = "libswresample.3";
             public const string WindowsName = "swresample-3.dll";
             public const string OsxName = "libswresample.3.dylib";
             public const string LinuxName = "libswresample.so.3";
@@ -129,7 +128,7 @@ namespace FFmpeg.AutoGen
 
         public static class swscale
         {
-            public const string PortableName = "libswscale.9";
+            public const string PortableName = "libswscale.5";
             public const string WindowsName = "swscale-5.dll";
             public const string OsxName = "libswscale.5.dylib";
             public const string LinuxName = "libswscale.so.5";
