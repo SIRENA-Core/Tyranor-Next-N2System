@@ -94,6 +94,17 @@ public sealed class SystemVariableLookup
         _backlogLock = Lookup("SYSTEM_backlog_lock");
     }
 
+    /// <summary>Sets a system variable by name; false if no compiled script mentions it.</summary>
+    public bool TrySet(string name, bool value)
+    {
+        if (!_nameLookup.TryLookupSystemVariable(name, out int index)) { return false; }
+        _vm.GetVariable(index) = ConstantValue.Boolean(value);
+        return true;
+    }
+
+    public bool IsSet(string name)
+        => _nameLookup.TryLookupSystemVariable(name, out int index) && (_vm.GetVariable(index).AsBool() ?? false);
+
     private int Lookup(string name)
     {
         if (!_nameLookup.TryLookupSystemVariable(name, out int index))

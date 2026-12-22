@@ -266,6 +266,7 @@ namespace NitroSharp.Input
             Array.Clear(_actionTriggered);
             _confirmTriggered = false;
             _pendingShortcut = null;
+            ClearScriptVariables();
         }
     }
 }

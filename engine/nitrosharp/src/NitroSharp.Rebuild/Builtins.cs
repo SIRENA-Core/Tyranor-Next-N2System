@@ -107,6 +107,7 @@ internal sealed partial class Builtins : BuiltInFunctions
         }
         if (state.HasValue)
         {
+            _ctx.InputContext.ClearScriptVariables();
             _ctx.Saves.BeginSystemMenu();
             var thread = new Thread(
                 EntityName.Parse(threadName),

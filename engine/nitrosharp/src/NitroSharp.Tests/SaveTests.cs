@@ -357,8 +357,12 @@ public sealed partial class SaveTests : IDisposable
     private sealed class KeyWindow : InputSnapshot, GameWindow
     {
         private KeyEvent[] _keys = [];
+        private MouseButtonEvent[] _buttons = [];
 
         public void Press(Key key, bool down) => _keys = [new KeyEvent(0, 0, down, false, key, default, default)];
+
+        public void Click(MouseButton button, bool down) => _buttons = [new MouseButtonEvent(0, 0, button, down, 1)];
+        public void Wheel(float amount) => WheelDelta = new Vector2(0, amount);
 
         public SizeU<ScreenPixel> Size => new(1024, 576);
         public SwapchainSource SwapchainSource => throw new NotSupportedException();
@@ -371,12 +375,13 @@ public sealed partial class SaveTests : IDisposable
         {
             Refresh();
             _keys = [];
+            _buttons = [];
             return this;
         }
         public void Dispose() { }
 
         public override ReadOnlySpan<KeyEvent> KeyEvents => _keys;
-        public override ReadOnlySpan<MouseButtonEvent> MouseEvents => [];
+        public override ReadOnlySpan<MouseButtonEvent> MouseEvents => _buttons;
         public override ReadOnlySpan<GamepadEvent> GamepadEvents => [];
         public override ReadOnlySpan<TouchEvent> TouchEvents => [];
     }

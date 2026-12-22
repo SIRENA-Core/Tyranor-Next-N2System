@@ -116,7 +116,7 @@ internal sealed partial class InputContext(GameWindow window) : IDisposable
             Gamepad.IsButtonDown(GamepadButton.SouthA);
 
         SystemVariableLookup sys = systemVariables;
-        set(out sys.RightButtonDown, IsActionDown(InputAction.Back));
+        UpdateScriptVariables(sys);
         set(out sys.X360StartButtonDown, IsActionDown(InputAction.Advance));
         set(out sys.X360AButtonDown, IsActionDown(InputAction.Advance));
         set(out sys.X360BButtonDown, IsActionDown(InputAction.Back));
