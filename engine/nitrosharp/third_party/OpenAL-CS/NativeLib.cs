@@ -7,7 +7,10 @@
         public const string OsxName = "libopenal.dylib";
         public const string LinuxName = "libopenal.so.1";
 
-#if WINDOWS
+#if TYN_ANDROID
+        // OpenAL Soft is bundled next to libn2system.so and loaded by name.
+        public const string Name = "libn2system_openal.so";
+#elif WINDOWS
         public const string Name = WindowsName;
 #elif MACOS
         public const string Name = OsxName;

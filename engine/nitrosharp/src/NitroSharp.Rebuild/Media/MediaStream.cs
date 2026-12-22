@@ -53,6 +53,7 @@ namespace NitroSharp.Media
         private readonly AsyncManualResetEvent _unpauseSignal = new(initialState: false);
 
         private bool _started;
+        private int _playToken;
         /// <summary>
         /// All the frames have been decoded *and displayed*
         /// </summary>
@@ -60,6 +61,9 @@ namespace NitroSharp.Media
         private bool _loopingEnabled;
         private LoopRegion? _loopRegion;
         private TimeSpan? _seekRequest;
+        private TimeSpan _startOffset;
+        private bool _loopSeekPending;
+        private bool _disposed;
 
         private readonly Stopwatch _timer = new();
         private VideoFrameInfo _lastDisplayedFrameInfo;
@@ -68,9 +72,12 @@ namespace NitroSharp.Media
         private Clock _videoClock;
         private Clock _externalClock;
 
-        public bool IsPlaying =>_combinedTask is { IsCompleted: false }
-            || (_video is not null && !_videoEnded)
-            || _audioSource is { IsPlaying: true };
+        // A stopped stream is idle at once, even while its decoder tasks are
+        // still winding down.
+        public bool IsPlaying => !_cts.IsCancellationRequested
+            && (_combinedTask is { IsCompleted: false }
+                || (_video is not null && !_videoEnded)
+                || _audioSource is { IsPlaying: true });
 
         public TimeSpan Elapsed => TimeSpan.FromSeconds(GetSecondsElapsed());
 
@@ -292,6 +299,7 @@ namespace NitroSharp.Media
                     : AVDiscard.AVDISCARD_ALL;
             }
 
+            _playToken = audioSource?.PlayToken ?? 0;
             if (audioSource is not null && (_audio = OpenStream(audioStreamId)) is not null)
             {
                 var options = new PipeOptions(minimumSegmentSize: 16384);
@@ -349,10 +357,22 @@ namespace NitroSharp.Media
                 : new StreamContext(stream, codecCtx, 256, 48);
         }
 
-        public void Start()
+        public bool Looping => _loopingEnabled;
+        public LoopRegion? LoopRegion => _loopRegion;
+
+        /// <summary>
+        /// Starts playback at <paramref name="startAt"/>. The seek is queued
+        /// before the reader runs, so nothing before it is ever decoded.
+        /// </summary>
+        public void Start(TimeSpan startAt = default)
         {
-            if (_started) { return; }
+            if (_started || _cts.IsCancellationRequested) { return; }
             _started = true;
+            if (startAt > TimeSpan.Zero)
+            {
+                _startOffset = startAt;
+                Seek(startAt);
+            }
             _unpauseSignal.Set();
             var tasks = new List<Task>(5);
             tasks.Add(Task.Run(Read));
@@ -366,6 +386,7 @@ namespace NitroSharp.Media
                     _audioPipe.Writer
                 )));
                 _audioSource.Play(_audioPipe.Reader);
+                _playToken = _audioSource.PlayToken;
             }
 
             if (_video is not null && _videoBuffer is not null)
@@ -390,9 +411,32 @@ namespace NitroSharp.Media
             _loopRegion = loopRegion;
         }
 
+        /// <summary>True once playback finished or was stopped for good.</summary>
+        public bool HasEnded => _cts.IsCancellationRequested
+            || _videoEnded
+            || (!IsPlaying && _started);
+
+        public void Stop()
+        {
+            Cancel();
+            _audioSource?.StopIfCurrent(_playToken);
+            _videoEnded = true;
+        }
+
+
+
+        private void Cancel()
+        {
+            _cts.Cancel();
+            _resumeReading.Set();
+            // Tasks parked on a paused stream must wake up to observe the
+            // cancellation, otherwise disposal never completes.
+            _unpauseSignal.Set();
+        }
+
         public void Pause()
         {
-            if (_unpauseSignal.IsSet)
+            if (!_cts.IsCancellationRequested && _unpauseSignal.IsSet)
             {
                 _externalClock.Refresh();
                 _audioSource?.Pause();
@@ -402,7 +446,7 @@ namespace NitroSharp.Media
 
         public void Resume()
         {
-            if (!_unpauseSignal.IsSet)
+            if (!_cts.IsCancellationRequested && !_unpauseSignal.IsSet)
             {
                 _frameTimer += _timer.Elapsed.TotalSeconds - _videoClock.LastUpdated;
                 _videoClock.Refresh();
@@ -508,7 +552,7 @@ namespace NitroSharp.Media
         {
             return _video is not null
                 ? _externalClock.Get()
-                : _audioSource!.SecondsElapsed;
+                : _startOffset.TotalSeconds + _audioSource!.SecondsElapsed;
         }
 
         private void Seek(TimeSpan target)
@@ -779,12 +823,23 @@ namespace NitroSharp.Media
                     if (frame.Eof)
                     {
                         bytesBuffered = 0;
-                        await writer.FlushAsync();
-                        if (_loopingEnabled && _loopRegion is null)
+                        if (!await FlushAudio(writer)) { break; }
+                        if (_loopingEnabled)
                         {
-                            Seek(TimeSpan.Zero);
+                            // A loop end at or past the end of the file is
+                            // never matched by a frame, so wrap here. Skip the
+                            // end marker left over from a seek already issued.
+                            if (_loopRegion is null)
+                            {
+                                Seek(TimeSpan.Zero);
+                            }
+                            else if (!_loopSeekPending)
+                            {
+                                _loopSeekPending = true;
+                                Seek(_loopRegion.Start);
+                            }
                         }
-                        else if (!_loopingEnabled)
+                        else
                         {
                             break;
                         }
@@ -793,6 +848,7 @@ namespace NitroSharp.Media
                     continue;
                 }
 
+                _loopSeekPending = false;
                 double timestamp = frame.Value.best_effort_timestamp * audio.TimeBase.ToDouble();
                 BufferRequirements bufferReqs = resampler.GetBufferRequirements(frame.Value);
                 Memory<byte> buffer = writer.GetMemory(bufferReqs.SizeInBytes);
@@ -809,6 +865,7 @@ namespace NitroSharp.Media
                             int desiredSize = resampler.GetBufferSize(actualDuration);
                             bytesWritten = Math.Min(bufferReqs.SizeInBytes, desiredSize);
                         }
+                        _loopSeekPending = true;
                         Seek(loopRegion.Start);
                     }
                     else if (audio.SeekRequest is not null
@@ -842,12 +899,29 @@ namespace NitroSharp.Media
                 if (bytesBuffered >= 16384)
                 {
                     bytesBuffered = 0;
-                    await writer.FlushAsync();
+                    if (!await FlushAudio(writer)) { break; }
                 }
             }
 
             await writer.CompleteAsync();
             resampler.Dispose();
+        }
+
+        /// <summary>
+        /// Flushes decoded audio. The pipe applies back-pressure and nobody
+        /// reads it once the source is stopped, so the wait must be cancellable.
+        /// </summary>
+        private async Task<bool> FlushAudio(PipeWriter writer)
+        {
+            try
+            {
+                await writer.FlushAsync(_cts.Token);
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
         }
 
         private async Task ProcessVideo(StreamContext video, YCbCrBufferWriter bufferWriter)
@@ -939,39 +1013,47 @@ namespace NitroSharp.Media
             return result == 0 ? ffmpeg.AVERROR_EOF : result;
         }
 
+        /// <summary>
+        /// Completes once the decoder threads have stopped and every native
+        /// resource is released. The audio source is silenced (not returned to
+        /// the pool) so the owner can hand it back only after this finishes.
+        /// </summary>
+        public Task DisposalTask { get; private set; } = Task.CompletedTask;
+
         public void Dispose()
         {
-            _audioSource?.Pause();
-            _audioSource?.FlushBuffers();
-            _cts.Cancel();
-            _resumeReading.Set();
+            // A second call must not free the FFmpeg state again, nor touch a
+            // source that may already belong to someone else.
+            if (_disposed) { return; }
+            _disposed = true;
+            int token = _playToken;
+            _audioSource?.SilenceIfCurrent(token);
+            Cancel();
             _videoBuffer?.Writer.Clear();
             _video?.DestroyQueues();
             _audio?.DestroyQueues();
 
             if (_combinedTask is not null)
             {
-                _ = _combinedTask.ContinueWith(
-                    _ => finishDispose(),
+                DisposalTask = _combinedTask.ContinueWith(
+                    _ => finishDispose(token),
                     TaskContinuationOptions.ExecuteSynchronously
                 );
             }
             else
             {
-                finishDispose();
+                finishDispose(token);
             }
 
-            void finishDispose()
+            void finishDispose(int playToken)
             {
                 _video?.Dispose();
                 _audio?.Dispose();
                 _videoBuffer?.Dispose();
 
-                if (_audioSource is not null)
-                {
-                    Debug.Assert(_audioSource is not null);
-                    _audioSource.Stop();
-                }
+                // Only silence the source if this stream still owns it. A pooled
+                // source reused by the next voice must not be stopped here.
+                _audioSource?.StopIfCurrent(playToken);
 
                 _formatContext.Dispose();
                 _fileStream.Dispose();

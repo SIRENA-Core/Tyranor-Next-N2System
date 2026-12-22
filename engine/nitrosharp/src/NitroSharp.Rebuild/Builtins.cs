@@ -26,6 +26,7 @@ internal sealed partial class Builtins : BuiltInFunctions
     private readonly HashSet<string> _warnedUnsupported = new(StringComparer.Ordinal);
     private readonly HashSet<string> _warnedRequests = new(StringComparer.Ordinal);
     private readonly HashSet<string> _warnedMissingTextures = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _warnedMissingAudio = new(StringComparer.Ordinal);
     private ChoiceController? _choiceController;
     private long _choiceInputFrameId = long.MinValue;
     private long _selectIteration;
@@ -39,10 +40,10 @@ internal sealed partial class Builtins : BuiltInFunctions
         _log = gameContext.RootLog;
     }
 
-    private Thread CurrentThread => _world.CurrentProcess.CurrentThread;
+    internal Thread CurrentThread => _world.CurrentProcess.CurrentThread;
     private Stopwatch Clock => _ctx.Clock;
 
-    private SmallList<Entity> Query(in EntityQuery query) => _world.Query(query);
+    internal SmallList<Entity> Query(in EntityQuery query) => _world.Query(query);
 
     private bool ResolveEntityPath(in EntityPath path, out EntityName name, out Entity? parent)
     {
@@ -198,7 +199,7 @@ internal sealed partial class Builtins : BuiltInFunctions
         }
     }
 
-    public override void MoviePlay(string path, bool wait) => WarnUnsupported("MoviePlay");
+
 
     public override void DrawEffect() => WarnUnsupported("DrawEffect");
 
@@ -668,11 +669,6 @@ internal sealed partial class Builtins : BuiltInFunctions
         return _world.Query(query) is [RenderItem renderItem, ..]
             ? (int)renderItem.GetSize(_ctx.RenderContext).Height
             : 0;
-    }
-
-    public override int GetSoundAmplitude(string characterName)
-    {
-        return 0;
     }
 
     public override void CreateThread(in EntityPath entityPath, string target, NsCoordinate x, NsCoordinate y)

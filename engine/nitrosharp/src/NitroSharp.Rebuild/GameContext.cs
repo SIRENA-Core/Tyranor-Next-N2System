@@ -98,6 +98,10 @@ internal sealed partial class GameContext
         RenderContext.BeginFrame(FrameStamp);
         World.BeginFrame();
         Builtins.UpdatePointerControls();
+        // Config-screen volumes are script flags; re-apply them every frame so
+        // slider changes reach sounds that are already playing.
+        Builtins.UpdateSystemVolumes();
+        Builtins.UpdateMovie();
         World.Update(this);
         Builtins.DestroyIdleEntities();
         if (Content.ResolveAssets())
@@ -287,6 +291,7 @@ internal sealed partial class GameContext
 
     private static AudioContext InitAudio(Config config)
     {
+        Log log = LogManager.GetLogger("audio");
         var audioParameters = AudioParameters.Default;
         AudioBackend backend = AudioDevice.GetPlatformDefaultBackend();
         if (config.PreferredAudioBackend is { } preferredBackend && AudioDevice.IsBackendAvailable(preferredBackend))
@@ -294,7 +299,7 @@ internal sealed partial class GameContext
             backend = preferredBackend;
         }
 
-        var audioDevice = AudioDevice.Create(backend, audioParameters);
+        var audioDevice = AudioDevice.Create(backend, audioParameters, log);
         return new AudioContext(audioDevice);
     }
 

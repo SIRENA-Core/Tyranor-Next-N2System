@@ -236,7 +236,12 @@ public abstract class BuiltInFunctions
     public virtual void SetShortcut(string key, string scriptPath) { NotImplemented(); }
     public virtual string ReadFile(string path) => NotImplemented<string>();
     public virtual void WriteFile(string path, string content, bool append) { NotImplemented(); }
-    public virtual void MoviePlay(string path, bool wait) { NotImplemented(); }
+    /// <summary>
+    /// Original name: MoviePlay. <paramref name="skippable"/> comes from
+    /// #SYSTEM_break_play_movie: true lets the player cancel the movie early.
+    /// Both values wait for playback to finish.
+    /// </summary>
+    public virtual void MoviePlay(string path, bool skippable) { NotImplemented(); }
     public virtual void DrawEffect() { NotImplemented(); }
     public virtual void EnableDirect3DHAL() { NotImplemented(); }
     public virtual void System(ReadOnlySpan<ConstantValue> args) { NotImplemented(); }

@@ -45,7 +45,7 @@ internal sealed class AudioContext : IAsyncDisposable
         AudioSource audioSource = _freeSources.TryDequeue(out AudioSource? pooled)
             ? pooled
             : Device.CreateAudioSource();
-        audioSource.Volume = 1.0f;
+        audioSource.ResetForReuse();
         return new PooledAudioSource(this, audioSource);
     }
 
@@ -54,5 +54,19 @@ internal sealed class AudioContext : IAsyncDisposable
         _freeSources.Enqueue(audioSource);
     }
 
-    public ValueTask DisposeAsync() => Device.DisposeAsync();
+    public void Suspend() => Device.Suspend();
+
+    public void Resume() => Device.Resume();
+
+    public async ValueTask DisposeAsync()
+    {
+        // Pooled sources hold device handles; the device can only be closed
+        // once every source is released.
+        while (_freeSources.TryDequeue(out AudioSource? source))
+        {
+            await source.DisposeAsync();
+        }
+        await VoiceAudioSource.DisposeAsync();
+        await Device.DisposeAsync();
+    }
 }

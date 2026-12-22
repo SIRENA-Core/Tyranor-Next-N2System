@@ -51,9 +51,21 @@ internal sealed class Session : IDisposable
 
     public void Pause(bool paused)
     {
-        // Slots are written by the scripts; only the shared flags need flushing here.
-        if (paused) { game.Clock.Stop(); game.Saves.SaveGlobals(); }
-        else game.Clock.Start();
+        if (paused)
+        {
+            game.Clock.Stop();
+            // Audio must not keep playing in the background; videos pause with
+            // it so decoding does not run behind a hidden surface.
+            game.AudioContext.Suspend();
+            game.World.CurrentProcess.SuspendMedia();
+            game.Saves.SaveGlobals();
+        }
+        else
+        {
+            game.World.CurrentProcess.ResumeMedia();
+            game.AudioContext.Resume();
+            game.Clock.Start();
+        }
     }
 
     public void Dispose()

@@ -6,12 +6,16 @@ namespace FFmpeg.AutoGen
     {
         public static class avcodec
         {
+            // The bindings mirror FFmpeg 4.4 struct layouts, so the bundled
+            // libraries (tools/nitrosharp/media.sh) must be 4.4 as well.
             public const string PortableName = "libavcodec.58";
             public const string WindowsName = "avcodec-58.dll";
             public const string OsxName = "libavcodec.58.dylib";
             public const string LinuxName = "libavcodec.so.58";
 
-#if WINDOWS
+#if TYN_ANDROID
+            public const string Name = "libn2system_media.so";
+#elif WINDOWS
             public const string Name = WindowsName;
 #elif MACOS
             public const string Name = OsxName;
@@ -29,7 +33,9 @@ namespace FFmpeg.AutoGen
             public const string OsxName = "libavdevice.58.dylib";
             public const string LinuxName = "libavdevice.so.58";
 
-#if WINDOWS
+#if TYN_ANDROID
+            public const string Name = "libn2system_media.so";
+#elif WINDOWS
             public const string Name = WindowsName;
 #elif MACOS
             public const string Name = OsxName;
@@ -47,7 +53,9 @@ namespace FFmpeg.AutoGen
             public const string OsxName = "libavformat.58.dylib";
             public const string LinuxName = "libavformat.so.58";
 
-#if WINDOWS
+#if TYN_ANDROID
+            public const string Name = "libn2system_media.so";
+#elif WINDOWS
             public const string Name = WindowsName;
 #elif MACOS
             public const string Name = OsxName;
@@ -65,7 +73,9 @@ namespace FFmpeg.AutoGen
             public const string OsxName = "libavutil.56.dylib";
             public const string LinuxName = "libavutil.so.56";
 
-#if WINDOWS
+#if TYN_ANDROID
+            public const string Name = "libn2system_media.so";
+#elif WINDOWS
             public const string Name = WindowsName;
 #elif MACOS
             public const string Name = OsxName;
@@ -83,7 +93,9 @@ namespace FFmpeg.AutoGen
             public const string OsxName = "libavfilter.7.dylib";
             public const string LinuxName = "libavfilter.so.7";
 
-#if WINDOWS
+#if TYN_ANDROID
+            public const string Name = "libn2system_media.so";
+#elif WINDOWS
             public const string Name = WindowsName;
 #elif MACOS
             public const string Name = OsxName;
@@ -101,7 +113,9 @@ namespace FFmpeg.AutoGen
             public const string OsxName = "libswresample.3.dylib";
             public const string LinuxName = "libswresample.so.3";
 
-#if WINDOWS
+#if TYN_ANDROID
+            public const string Name = "libn2system_media.so";
+#elif WINDOWS
             public const string Name = WindowsName;
 #elif MACOS
             public const string Name = OsxName;
@@ -119,7 +133,9 @@ namespace FFmpeg.AutoGen
             public const string OsxName = "libswscale.5.dylib";
             public const string LinuxName = "libswscale.so.5";
 
-#if WINDOWS
+#if TYN_ANDROID
+            public const string Name = "libn2system_media.so";
+#elif WINDOWS
             public const string Name = WindowsName;
 #elif MACOS
             public const string Name = OsxName;

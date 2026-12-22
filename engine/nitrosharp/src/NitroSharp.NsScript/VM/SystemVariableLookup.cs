@@ -42,6 +42,12 @@ public sealed class SystemVariableLookup
     private int _menuLock;
     private int _skipLock;
     private int _backlogLock;
+    private int _soundVolumeBgm;
+    private int _soundVolumeSe;
+    private int _soundVolumeVoice;
+    private int _soundBgm;
+    private int _soundSe;
+    private int _soundVoice;
 
     private ConstantValue _missingVariable = ConstantValue.Null;
 
@@ -59,6 +65,14 @@ public sealed class SystemVariableLookup
         _savePath = Lookup("SYSTEM_save_path");
         _saveThumbnailWidth = Lookup("SYSTEM_save_thumbnail_width");
         _saveThumbnailHeight = Lookup("SYSTEM_save_thumbnail_height");
+
+        // Config-screen audio settings, written by sys_config.nss.
+        _soundVolumeBgm = Lookup("SYSTEM_sound_volume_bgm");
+        _soundVolumeSe = Lookup("SYSTEM_sound_volume_se");
+        _soundVolumeVoice = Lookup("SYSTEM_sound_volume_voice");
+        _soundBgm = Lookup("SYSTEM_sound_bgm");
+        _soundSe = Lookup("SYSTEM_sound_se");
+        _soundVoice = Lookup("SYSTEM_sound_voice");
 
         _presentPreprocess = Lookup("SYSTEM_present_preprocess");
         _presentText = Lookup("SYSTEM_present_text");
@@ -162,6 +176,16 @@ public sealed class SystemVariableLookup
     public ref ConstantValue SavePath => ref Flag(_savePath);
     public ref ConstantValue SaveThumbnailWidth => ref Flag(_saveThumbnailWidth);
     public ref ConstantValue SaveThumbnailHeight => ref Flag(_saveThumbnailHeight);
+
+    /// <summary>BGM volume slider, 0..1000 as stored by the script.</summary>
+    public ref ConstantValue SoundVolumeBgm => ref Flag(_soundVolumeBgm);
+    public ref ConstantValue SoundVolumeSe => ref Flag(_soundVolumeSe);
+    public ref ConstantValue SoundVolumeVoice => ref Flag(_soundVolumeVoice);
+
+    /// <summary>Whether that audio kind should be audible at all.</summary>
+    public ref ConstantValue SoundBgmEnabled => ref Flag(_soundBgm);
+    public ref ConstantValue SoundSeEnabled => ref Flag(_soundSe);
+    public ref ConstantValue SoundVoiceEnabled => ref Flag(_soundVoice);
 
     public ref ConstantValue LastText => ref Var(_lastText);
 

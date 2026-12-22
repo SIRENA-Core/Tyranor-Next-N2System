@@ -1,4 +1,4 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 
 namespace NitroSharp.Media.NullAudio
 {
@@ -13,7 +13,7 @@ namespace NitroSharp.Media.NullAudio
 
         public override AudioSource CreateAudioSource(int bufferSize = 16384, int bufferCount = 16)
         {
-            return new NullAudioSource();
+            return new NullAudioSource(AudioParameters.SampleRate, AudioParameters.ChannelCount);
         }
 
         public override ValueTask DisposeAsync() => default;

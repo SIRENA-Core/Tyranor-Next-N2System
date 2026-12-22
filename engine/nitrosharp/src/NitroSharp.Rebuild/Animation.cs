@@ -3,6 +3,7 @@ using MessagePack;
 using System.Collections.Immutable;
 using System.Numerics;
 using NitroSharp.Graphics;
+using NitroSharp.Media;
 using NitroSharp.NsScript;
 
 namespace NitroSharp;
@@ -244,6 +245,61 @@ internal sealed partial class OpacityAnimation : AnimationWithDuration
         float delta = _endOpacity - _startOpacity;
         float current = _startOpacity + delta * factor;
         _entity.Color.SetAlpha(current);
+        return base.Advance();
+    }
+}
+
+internal interface IVolumeTarget
+{
+    float Volume { get; set; }
+}
+
+internal sealed class VolumeAnimation : AnimationWithDuration
+{
+    private readonly IVolumeTarget _target;
+    private readonly float _startVolume;
+    private readonly float _endVolume;
+
+    public VolumeAnimation(
+        IVolumeTarget target,
+        float startVolume, float endVolume,
+        TimeSpan duration,
+        NsEaseFunction easeFunction,
+        bool repeat = false) : base(duration, easeFunction, repeat)
+    {
+        _target = target;
+        _startVolume = startVolume;
+        _endVolume = endVolume;
+    }
+
+    protected override AdvanceResult Advance()
+    {
+        float factor = GetFactor(Progress, EaseFunction);
+        _target.Volume = _startVolume + (_endVolume - _startVolume) * factor;
+        return base.Advance();
+    }
+}
+
+internal sealed class ScalarAnimation : AnimationWithDuration
+{
+    private readonly Action<float> _apply;
+    private readonly float _start;
+    private readonly float _end;
+
+    public ScalarAnimation(
+        Action<float> apply,
+        float start, float end,
+        TimeSpan duration,
+        NsEaseFunction easeFunction) : base(duration, easeFunction)
+    {
+        _apply = apply;
+        _start = start;
+        _end = end;
+    }
+
+    protected override AdvanceResult Advance()
+    {
+        _apply(_start + (_end - _start) * GetFactor(Progress, EaseFunction));
         return base.Advance();
     }
 }
