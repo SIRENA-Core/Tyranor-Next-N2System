@@ -36,6 +36,8 @@ internal sealed class DialogueText : RenderItem
     private float _iconTime;
     private bool _waiting;
     private bool _done;
+    private bool _iconRequested;
+    private readonly IconPathPattern _fallbackIcon;
     private float _glyphInterval = 25.0f;
 
     public DialogueText(
@@ -49,6 +51,7 @@ internal sealed class DialogueText : RenderItem
         uint maxWidth,
         uint maxHeight,
         int lineSpacing,
+        IconPathPattern fallbackIcon,
         Action<VoiceSegment> playVoice,
         Action<string> log) : base(name, parent, priority)
     {
@@ -57,6 +60,7 @@ internal sealed class DialogueText : RenderItem
         _textContext = textContext;
         _layout = new TextLayout(maxWidth, maxHeight, lineSpacing > 0 ? lineSpacing : null,
             fontSettings.RubyFontSizeMultiplier);
+        _fallbackIcon = fallbackIcon;
         _playVoice = playVoice;
         _log = log;
         EnabledOnSpawn = false;
@@ -190,18 +194,33 @@ internal sealed class DialogueText : RenderItem
     }
 
     // "cg/…/name%04d.png#12": printf-style frame number starting at 1, then the frame count.
+    // The script variable wins; the profile's icon covers flows that never set it.
     private void LoadIcon(GameContext ctx)
     {
-        if (_icon.Count > 0 || NoIcon) { return; }
+        if (_iconRequested || NoIcon) { return; }
+        _iconRequested = true;
         ConstantValue value = ctx.VM.GetGlobal("SYSTEM_text_icon_page");
-        string? pattern = value.IsString ? value.AsString() : null;
-        int hash = pattern?.IndexOf('#') ?? -1;
-        int format = pattern?.IndexOf("%04d", StringComparison.Ordinal) ?? -1;
-        if (hash < 0 || format < 0 || !int.TryParse(pattern.AsSpan(hash + 1), out int count)) { return; }
-        for (int i = 1; i <= count; i++)
+        string pattern = value.IsString && value.AsString()!.Contains('#')
+            ? value.AsString()!
+            : $"{_fallbackIcon.FormatString}#{_fallbackIcon.IconCount}";
+        foreach (string path in IconFrames(pattern))
         {
-            string path = string.Concat(pattern.AsSpan(0, format), i.ToString("D4"), pattern.AsSpan(format + 4, hash - format - 4));
             if (ctx.Content.RequestTexture(path) is { } frame) { _icon.Add(frame); }
+        }
+    }
+
+    internal static IEnumerable<string> IconFrames(string pattern)
+    {
+        int hash = pattern.LastIndexOf('#');
+        int start = pattern.IndexOf('%');
+        int end = start < 0 ? -1 : pattern.IndexOf('d', start);
+        if (end < 0 || hash < end || !int.TryParse(pattern.AsSpan(hash + 1), out int count)) { yield break; }
+        _ = int.TryParse(pattern.AsSpan(start + 1, end - start - 1), out int width);
+        // The pattern can come from a script variable; keep a bad width from throwing.
+        if ((uint)width > 32) { yield break; }
+        for (int i = 1; i <= Math.Min(count, 100); i++)
+        {
+            yield return pattern[..start] + i.ToString("D" + width) + pattern[(end + 1)..hash];
         }
     }
 

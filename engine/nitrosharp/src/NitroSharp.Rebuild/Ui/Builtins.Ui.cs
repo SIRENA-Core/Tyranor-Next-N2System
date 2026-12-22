@@ -291,6 +291,7 @@ internal sealed partial class Builtins
             _ctx.RenderContext.Text,
             _ctx.FontSettings,
             maxWidth, maxHeight, lineSpacing,
+            _ctx.Profile.IconPathPatterns.WaitPage,
             voice => PlayDialogueVoice(voice),
             LogDialogue);
         _world.AddEntity(text);

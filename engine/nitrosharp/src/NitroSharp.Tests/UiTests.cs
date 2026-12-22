@@ -168,6 +168,14 @@ public sealed class UiTests : IDisposable
     }
 
     [Fact]
+    public void WaitIconPatternsExpandToFramePaths()
+    {
+        Assert.Equal(["a/01.png", "a/02.png"], DialogueText.IconFrames("a/%02d.png#2"));
+        Assert.Empty(DialogueText.IconFrames("a/plain.png"));
+        Assert.Empty(DialogueText.IconFrames("a/%99d.png#2"));
+    }
+
+    [Fact]
     public void VerticalFontsKeepBracketsTurnedAndGlyphsUpright()
     {
         Assert.True(VerticalText.IsUpright(new Rune('字')));
