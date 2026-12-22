@@ -10,7 +10,7 @@ internal sealed class EmitContext(Compilation compilation)
     public TokenMap<string> Flags { get; } = new(256);
     public List<string> SystemVariables { get; } = [];
     public List<string> SystemFlags { get; } = [];
-    public DiagnosticBuilder DiagnosticBuilder { get; } = new();
+    public DiagnosticBuilder DiagnosticBuilder { get; set; } = new();
 
     public NsxModuleBuilder GetNsxModuleBuilder(SourceFileSymbol sourceFile)
     {

@@ -155,8 +155,7 @@ public sealed class SourceFileSymbol : NamedSymbol
                 case SyntaxNodeKind.ChapterDeclaration:
                     var chapterDecl = (ChapterDeclaration)decl;
                     var chapter = new ChapterSymbol(this, declName, chapterDecl);
-                    _chapterMap.Add(declName, chapter);
-                    chapters.Add(chapter);
+                    if (_chapterMap.TryAdd(declName, chapter)) { chapters.Add(chapter); }
                     break;
                 case SyntaxNodeKind.FunctionDeclaration:
                     var functionDecl = (FunctionDeclaration)decl;
@@ -167,8 +166,8 @@ public sealed class SourceFileSymbol : NamedSymbol
                 case SyntaxNodeKind.SceneDeclaration:
                     var sceneDecl = (SceneDeclaration)decl;
                     var scene = new SceneSymbol(this, declName, sceneDecl);
-                    _sceneMap.Add(declName, scene);
-                    scenes.Add(scene);
+                    // Some scripts declare a scene twice; the first one counts.
+                    if (_sceneMap.TryAdd(declName, scene)) { scenes.Add(scene); }
                     break;
             }
         }

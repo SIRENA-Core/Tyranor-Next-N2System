@@ -61,6 +61,7 @@ internal sealed class Session : IDisposable
         game.Saves.SaveGlobals();
         game.RenderContext.GraphicsDevice.WaitForIdle();
         game.InputContext.Dispose();
+        game.Scripts.Dispose();
         game.Content.Dispose();
         game.RenderContext.Dispose();
         game.GlyphRasterizer.Dispose();

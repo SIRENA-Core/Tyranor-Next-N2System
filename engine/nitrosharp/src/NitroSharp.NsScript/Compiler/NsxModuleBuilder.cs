@@ -2,9 +2,11 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.Runtime.InteropServices;
 using NitroSharp.Common;
 using NitroSharp.NsScript.Syntax;
 using NitroSharp.NsScript.Utilities;
+using NitroSharp.NsScript.VM;
 
 namespace NitroSharp.NsScript.Compiler;
 
@@ -101,7 +103,7 @@ internal sealed class NsxModuleBuilder
         FileOffset rtiTableOffset = NsxConstants.NsxHeaderSize + subTableSize;
         using var rtiBuffer = PooledBuffer<byte>.Allocate(8 * 1024);
         var rtiWriter = new BufferWriter(rtiBuffer);
-        uint rtiOffsetBlockSize = SourceFile.SubroutineCount * sizeof(ushort);
+        uint rtiOffsetBlockSize = SourceFile.SubroutineCount * sizeof(int);
         using var rtiEntryOffsets = PooledBuffer<byte>.Allocate((int)rtiOffsetBlockSize);
         var rtiOffsetWriter = new BufferWriter(rtiEntryOffsets);
         WriteRuntimeInformation(
@@ -212,6 +214,7 @@ internal sealed class NsxModuleBuilder
         headerWriter.WriteInt32LE(dbgTableOffset);
         headerWriter.WriteInt32LE(codeSectionStart);
         headerWriter.WriteInt32LE(stringHeapStart);
+        headerWriter.WriteInt32LE((int)LayoutHash(codeWriter.Position));
 
         // --- Write everything to the stream ---
         outputStream.Write(headerWriter.Written);
@@ -244,6 +247,15 @@ internal sealed class NsxModuleBuilder
         }
     }
 
+    // Identifies the positions program counters refer to. Global tokens are left out on
+    // purpose: they depend on the order in which modules happen to get compiled.
+    private uint LayoutHash(int codeSize)
+    {
+        string source = EmitContext.Compilation.GetSyntaxTree(SourceFile.FilePath.RelativeTo(
+            EmitContext.Compilation.SourceDirectory).Value).SourceText.Source;
+        return Crc32.Compute(MemoryMarshal.AsBytes(source.AsSpan()), seed: (uint)codeSize);
+    }
+
     private void CompileSubroutines(
         ImmutableArray<SubroutineSymbol> subroutines,
         ref BufferWriter writer, List<CodeOffset> subroutineOffsets)
@@ -257,8 +269,9 @@ internal sealed class NsxModuleBuilder
             SubroutineDeclaration decl = subroutine.Declaration;
             int dialogueBlockCount = decl.DialogueBlocks.Length;
             int start = writer.Position;
-            int offsetBlockSize = sizeof(ushort) + dialogueBlockCount * sizeof(ushort);
-            writer.Position += 2 + offsetBlockSize;
+            // Story scenes easily exceed 64 KB, so sizes and offsets are 32 bit.
+            int headerSize = sizeof(int) + sizeof(ushort) + dialogueBlockCount * sizeof(int);
+            writer.Position += headerSize;
             dialogueBlockOffsets.Clear();
 
             int codeStart = writer.Position;
@@ -267,12 +280,12 @@ internal sealed class NsxModuleBuilder
 
             int codeSize = codeEnd - codeStart;
             writer.Position = start;
-            writer.WriteUInt16LE((ushort)(offsetBlockSize + codeSize));
+            writer.WriteInt32LE(codeSize);
 
             writer.WriteUInt16LE((ushort)dialogueBlockCount);
             for (int i = 0; i < dialogueBlockCount; i++)
             {
-                writer.WriteUInt16LE((ushort)dialogueBlockOffsets[i]);
+                writer.WriteInt32LE(dialogueBlockOffsets[i]);
             }
 
             writer.Position = codeEnd;
@@ -287,7 +300,7 @@ internal sealed class NsxModuleBuilder
         if (subroutines.Length == 0) { return; }
         foreach (SubroutineSymbol subroutine in subroutines)
         {
-            offsetWriter.WriteUInt16LE((ushort)rtiWriter.Position);
+            offsetWriter.WriteInt32LE(rtiWriter.Position);
             byte kind = subroutine.Kind switch
             {
                 SymbolKind.Chapter => 0x00,

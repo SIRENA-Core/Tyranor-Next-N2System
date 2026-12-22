@@ -31,6 +31,15 @@ public abstract class NsxModuleLocator
 
     protected internal abstract SourceText LoadSourceText(string moduleName);
     public SourceMappingScope BeginSourceMapping() => new(this);
+
+    /// <summary>Maps a script path such as "nss/dir/x.nss" to a module name, or null if there is none.</summary>
+    public virtual string? ResolveModule(string scriptPath) => null;
+
+    /// <summary>False while the module is still being compiled; ask again later.</summary>
+    public virtual bool TryPrepare(string name) => true;
+
+    /// <summary>The global names table, if compiling added to it since the last call.</summary>
+    public virtual Stream? TakeGlobalsUpdate() => null;
 }
 
 public sealed class FileSystemNsxModuleLocator : NsxModuleLocator
@@ -55,6 +64,19 @@ public sealed class FileSystemNsxModuleLocator : NsxModuleLocator
         _sourceDirectory = sourceDirectory;
         _sourceEncoding = sourceEncoding;
         _sourceFallback = sourceFallback;
+    }
+
+    // The source directory's name is the prefix scripts put in front of module paths.
+    public override string? ResolveModule(string scriptPath)
+    {
+        string path = scriptPath.Replace('\\', '/').Trim().TrimStart('/');
+        string prefix = Path.GetFileName(Path.TrimEndingDirectorySeparator(_sourceDirectory)) + "/";
+        if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { path = path[prefix.Length..]; }
+        if (path.EndsWith(".nss", StringComparison.OrdinalIgnoreCase)) { path = path[..^4]; }
+        return path.Length > 0 && !path.Contains("..", StringComparison.Ordinal)
+            && File.Exists(Path.Combine(_bytecodeDirectory, path) + ".nsx")
+            ? path
+            : null;
     }
 
     public override Stream OpenModule(string name)

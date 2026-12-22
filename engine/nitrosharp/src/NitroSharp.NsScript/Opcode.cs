@@ -38,6 +38,7 @@ public enum Opcode : byte
     CallChapter = 0x36,     // <ushort module>
     CallScene = 0x37,       // <ushort module> <ushort scene>
     Return = 0x38,          // <>
+    CallIndirect = 0x39,    // <byte subroutineKind>, target string on the stack
 
     SelectLoopStart = 0x40, // <>
     IsPressed = 0x41,       // <ushort token>

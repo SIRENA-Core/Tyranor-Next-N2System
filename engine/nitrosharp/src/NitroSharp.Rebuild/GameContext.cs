@@ -44,6 +44,8 @@ internal sealed partial class GameContext
     internal required AudioContext AudioContext { get; init; }
     internal required InputContext InputContext { get; init; }
     internal required NsScriptVM VM { get; init; }
+    /// <summary>Dispose before <see cref="Content"/>: it may be compiling a script from it.</summary>
+    internal required CompilingModuleLocator Scripts { get; init; }
     internal Builtins Builtins { get; private set; }
     internal required World World { get; init; }
     internal Stopwatch Clock { get; } = Stopwatch.StartNew();
@@ -130,7 +132,7 @@ internal sealed partial class GameContext
         (GlyphRasterizer glyphRasterizer, FontSettings fontSettings) = await loadFonts;
 
         var inputContext = new InputContext(window);
-        (NsScriptVM vm, NsScriptThreadState mainThreadState) = await startVM;
+        (NsScriptVM vm, CompilingModuleLocator scripts, NsScriptThreadState mainThreadState) = await startVM;
         var renderContext = new RenderContext(
             window,
             config,
@@ -166,6 +168,7 @@ internal sealed partial class GameContext
             FontSettings = fontSettings,
             InputContext = inputContext,
             VM = vm,
+            Scripts = scripts,
             World = world,
             RootLog = log
         };
@@ -394,7 +397,7 @@ internal sealed partial class GameContext
         }
     }
 
-    private static (NsScriptVM vm, NsScriptThreadState mainThread) LoadStartupScript(
+    private static (NsScriptVM vm, CompilingModuleLocator scripts, NsScriptThreadState mainThread) LoadStartupScript(
         GameProfile gameProfile, Log log, string? work, ContentManager content)
     {
         DirectoryInfo tempDir = work == null ? Directory.CreateTempSubdirectory("NitroSharp")
@@ -404,77 +407,63 @@ internal sealed partial class GameContext
 
         string nssFolder = Path.Combine(gameProfile.ContentRoot, gameProfile.ScriptRoot);
         string bytecodeCacheDir = tempDir.FullName;
-
         string globalsPath = Path.Combine(bytecodeCacheDir, globalsFileName);
         Encoding? sourceEncoding = gameProfile.DetectEncoding ? null : GameEncoding.Get(gameProfile.EncodingName);
-        if (gameProfile.SkipUpToDateCheck || !File.Exists(globalsPath))
+
+        // Only the startup scripts and what they refer to statically. Story scripts are named at run
+        // time and get compiled when first called.
+        var resolver = CreateScriptResolver(gameProfile, content);
+
+        SystemScripts sysScripts = gameProfile.SysScripts;
+        string[] moduleNames =
+        [
+            sysScripts.Startup,
+            sysScripts.Backlog,
+            sysScripts.Menu,
+            sysScripts.Load,
+            sysScripts.Save
+        ];
+
+        string[] existingModules = moduleNames
+            .Where(x => resolver.TryResolvePath(x) is not null)
+            .ToArray();
+        IEnumerable<string> nonExistingModules = moduleNames.Except(existingModules);
+
+        foreach (string nonExistingModule in nonExistingModules)
         {
-            if (!Directory.Exists(bytecodeCacheDir))
-            {
-                Directory.CreateDirectory(bytecodeCacheDir);
-                log.Info("Bytecode cache is empty. Compiling the scripts...");
-            }
-            else
-            {
-                log.Info("Bytecode cache is not up-to-date. Recompiling the scripts...");
-                foreach (string file in Directory
-                    .EnumerateFiles(bytecodeCacheDir, "*.nsx", SearchOption.AllDirectories))
-                {
-                    File.Delete(file);
-                }
-            }
+            log.Warn($"System module '{nonExistingModule}' is missing");
+        }
 
-            var resolver = CreateScriptResolver(gameProfile, content);
-
-            SystemScripts sysScripts = gameProfile.SysScripts;
-            string[] moduleNames =
-            [
-                sysScripts.Startup,
-                sysScripts.Backlog,
-                sysScripts.Menu,
-                sysScripts.Load,
-                sysScripts.Save
-            ];
-
-            string[] existingModules = moduleNames
-                .Where(x => resolver.TryResolvePath(x) is not null)
+        var compilation = new Compilation(resolver, sourceEncoding);
+        var session = new CompilationSession(compilation);
+        TimeSpan compilationTime;
+        using (TimingScope.Start(out compilationTime))
+        {
+            SourceModuleSymbol[] modules = existingModules
+                .Select(compilation.GetSourceModule)
                 .ToArray();
-            IEnumerable<string> nonExistingModules = moduleNames.Except(existingModules);
-
-            foreach (string nonExistingModule in nonExistingModules)
-            {
-                log.Warn($"System module '{nonExistingModule}' is missing");
-            }
-
-            TimeSpan compilationTime;
-            using (TimingScope.Start(out compilationTime))
-            {
-                var compilation = new Compilation(resolver, sourceEncoding);
-                SourceModuleSymbol[] modules = existingModules
-                    .Select(compilation.GetSourceModule)
-                    .ToArray();
-
-                // ReSharper disable once RedundantAssignment
-                compilation = compilation.Emit(modules, bytecodeCacheDir, globalsFileName);
-                LogCompilationDiagnostics(log, compilation.Diagnostics);
-            }
-            log.Info($"Compilation finished in {compilationTime.TotalMilliseconds} ms.");
+            LogCompilationDiagnostics(log, session.Compile(
+                modules, name => Compilation.CreateModuleFile(bytecodeCacheDir, name)));
+            using FileStream globals = File.Create(globalsPath);
+            session.WriteGlobals(globals);
         }
-        else
-        {
-            log.Info("Bytecode cache is up-to-date.");
-        }
+        log.Info($"Compilation finished in {compilationTime.TotalMilliseconds} ms.");
 
         string scriptRoot = NormalizeScriptRoot(gameProfile.ScriptRoot);
-        var nsxLocator = new FileSystemNsxModuleLocator(
+        var scripts = new CompilingModuleLocator(
+            session,
             bytecodeCacheDir,
             nssFolder,
             sourceEncoding,
-            relativePath => content.TryOpenStream(ToVirtualScriptPath(scriptRoot, relativePath)));
-        var vm = new NsScriptVM(nsxLocator, File.OpenRead(globalsPath));
+            relativePath => content.TryOpenStream(ToVirtualScriptPath(scriptRoot, relativePath)))
+        {
+            Background = true,
+            DiagnosticReported = diagnostic => LogCompilationDiagnostics(log, [diagnostic])
+        };
+        var vm = new NsScriptVM(scripts, File.OpenRead(globalsPath));
         string moduleName = Path.ChangeExtension(gameProfile.SysScripts.Startup, null);
         NsScriptThreadState mainThread = vm.CreateThread(moduleName, "main")!.Value;
-        return (vm, mainThread);
+        return (vm, scripts, mainThread);
     }
 
     private static (Process process, Thread thread) CreateProcess(

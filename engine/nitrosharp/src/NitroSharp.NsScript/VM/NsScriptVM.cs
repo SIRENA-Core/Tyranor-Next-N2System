@@ -32,15 +32,16 @@ public sealed partial class NsScriptVM
         _log = LogManager.GetLogger("VM");
         _loadedModules = new Dictionary<string, NsxModule>(16);
         _moduleLocator = moduleLocator;
-        _variables = new ConstantValue[5000];
-        _flags = new ConstantValue[2000];
+        // Every script of a game shares these tables; tokens go up to short.MaxValue.
+        _variables = new ConstantValue[short.MaxValue];
+        _flags = new ConstantValue[short.MaxValue];
         _builtInCallDispatcher = new BuiltInFunctionDispatcher(_variables);
         GlobalsLookup = GlobalsLookupTable.Load(globalsLookupTableStream);
         SystemVariables = new SystemVariableLookup(this);
         _bezierSegmentStack = new Stack<CubicBezierSegment>();
     }
 
-    internal GlobalsLookupTable GlobalsLookup { get; }
+    internal GlobalsLookupTable GlobalsLookup { get; private set; }
 
     public SystemVariableLookup SystemVariables { get; }
 
@@ -88,6 +89,7 @@ public sealed partial class NsScriptVM
         if (!_loadedModules.TryGetValue(name, out NsxModule? module))
         {
             Stream stream = _moduleLocator.OpenModule(name);
+            if (_moduleLocator.TakeGlobalsUpdate() is { } globals) { ReloadGlobals(globals); }
             module = NsxModule.LoadModule(stream, name);
             _loadedModules.Add(name, module);
         }
@@ -194,7 +196,12 @@ public sealed partial class NsScriptVM
                     var opKind = (BinaryOperatorKind)program.ReadByte();
                     ConstantValue op1 = evalStack.Pop();
                     ConstantValue op2 = evalStack.Pop();
-                    evalStack.Push(BinOp(op1, opKind, op2));
+                    try { evalStack.Push(BinOp(op1, opKind, op2)); }
+                    catch (InvalidOperationException e)
+                    {
+                        ReportFailure(thisModule, program.Position - 2, $"{opKind}", e);
+                        evalStack.Push(ConstantValue.Number(0));
+                    }
                     break;
                 case Opcode.Equal:
                     op1 = evalStack.Pop();
@@ -248,18 +255,15 @@ public sealed partial class NsScriptVM
                     return TickResult.Ok;
                 case Opcode.CallFar:
                 case Opcode.CallChapter:
+                case Opcode.CallScene:
                     newFrame = externalCall(ref program);
                     frame.ProgramCounter = program.Position;
                     thread.CallFrameStack.Push(newFrame);
                     return TickResult.Ok;
-                case Opcode.CallScene:
-                    newFrame = externalCall(ref program);
-                    frame.ProgramCounter = program.Position;
-                    var newThread = new NsScriptThreadState(newFrame);
-                    // TODO: CallScene not actually implemented
-                    //Join(thread, newThread);
-                    //ResumeThread(newThread);
-                    return TickResult.Ok;
+                case Opcode.CallIndirect:
+                    CodeOffset instruction = program.Position - 1;
+                    var kind = (SubroutineKind)program.ReadByte();
+                    return CallIndirect(ref thread, kind, instruction, program.Position);
                 case Opcode.Jump:
                     int @base = program.Position - 1;
                     int offset = program.DecodeOffset();
@@ -297,22 +301,8 @@ public sealed partial class NsScriptVM
                     _bezierSegmentStack.Clear();
                     break;
                 case Opcode.BezierEndSeg:
-
-                    var seg = new CubicBezierSegment(
-                        popPoint(ref evalStack),
-                        popPoint(ref evalStack),
-                        popPoint(ref evalStack),
-                        popPoint(ref evalStack)
-                    );
-                    _bezierSegmentStack.Push(seg);
+                    PushBezierSegment(ref evalStack, thisModule, program.Position - 1);
                     break;
-
-                    static BezierControlPoint popPoint(ref ValueStack<ConstantValue> stack)
-                    {
-                        var x = NsCoordinate.FromValue(stack.Pop());
-                        var y = NsCoordinate.FromValue(stack.Pop());
-                        return new BezierControlPoint(x, y);
-                    }
                 case Opcode.BezierEnd:
                     var curve = new CompositeBezier(_bezierSegmentStack.ToImmutableArray());
                     evalStack.Push(ConstantValue.BezierCurve(curve));
@@ -448,6 +438,12 @@ public sealed partial class NsScriptVM
             ConstantValue? result = null;
             switch (func)
             {
+                case BuiltInFunction.Escape:
+                    int levels = args.Length > 0 ? (int)(args[0].AsNumber() ?? 1) : 1;
+                    evalStack.Pop(argCount);
+                    // No result: the statement that would discard it is in a frame being left.
+                    Escape(ref thread, levels);
+                    return;
                 case BuiltInFunction.Count:
                     result = args.Length > 0
                         ? ExecuteCount(args[0])
@@ -461,7 +457,12 @@ public sealed partial class NsScriptVM
                     result = ConstantValue.Null;
                     break;
                 default:
-                    result = _builtInCallDispatcher.Dispatch(builtins, func, args);
+                    // A call the engine cannot carry out costs that call, not the game.
+                    try { result = _builtInCallDispatcher.Dispatch(builtins, func, args); }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        ReportFailure(thisModule, program.Position - 3, $"{func}", e);
+                    }
                     break;
 
                 case BuiltInFunction.log:

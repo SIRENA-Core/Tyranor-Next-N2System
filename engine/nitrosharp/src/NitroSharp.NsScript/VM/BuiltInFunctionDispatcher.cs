@@ -1320,16 +1320,23 @@ internal sealed class BuiltInFunctionDispatcher
             };
         }
 
+        // Constant names that went through a variable or a script function arrive as strings:
+        // the compiler leaves function arguments unresolved.
+        private static ConstantValue ResolveConstantName(in ConstantValue value)
+            => value.AsString() is { } name && Compiler.WellKnownSymbols.LookupBuiltInConstant(name) is { } constant
+                ? ConstantValue.BuiltInConstant(constant)
+                : value;
+
         public NsCoordinate TakeCoordinate()
         {
-            ConstantValue val = TakeOpt(ConstantValue.Number(0));
+            ConstantValue val = ResolveConstantName(TakeOpt(ConstantValue.Number(0)));
             NsCoordinate? ret = NsCoordinate.FromValue(val);
             return ret ?? UnexpectedType<NsCoordinate>(val.Type);
         }
 
         public NsTextDimension TakeDimension()
         {
-            ConstantValue val = TakeOpt(ConstantValue.Number(0));
+            ConstantValue val = ResolveConstantName(TakeOpt(ConstantValue.Number(0)));
             return val.Type switch
             {
                 BuiltInType.Numeric
@@ -1342,7 +1349,7 @@ internal sealed class BuiltInFunctionDispatcher
 
         public NsEaseFunction TakeEaseFunction()
         {
-            ConstantValue val = TakeOpt(ConstantValue.Null);
+            ConstantValue val = ResolveConstantName(TakeOpt(ConstantValue.Null));
             return val.Type switch
             {
                 BuiltInType.BuiltInConstant
@@ -1354,7 +1361,7 @@ internal sealed class BuiltInFunctionDispatcher
 
         public NsAudioKind TakeAudioKind()
         {
-            ConstantValue val = TakeOpt(ConstantValue.Null);
+            ConstantValue val = ResolveConstantName(TakeOpt(ConstantValue.Null));
             return val.Type == BuiltInType.BuiltInConstant
                 ? EnumConversions.ToAudioKind(val.AsBuiltInConstant()!.Value)
                 : UnexpectedType<NsAudioKind>(val.Type);
@@ -1424,7 +1431,7 @@ internal sealed class BuiltInFunctionDispatcher
 
         public BuiltInConstant TakeConstant()
         {
-            ConstantValue val = TakeOpt(ConstantValue.Null);
+            ConstantValue val = ResolveConstantName(TakeOpt(ConstantValue.Null));
             return val.Type == BuiltInType.BuiltInConstant
                 ? val.AsBuiltInConstant()!.Value
                 : UnexpectedType<BuiltInConstant>(val.Type);

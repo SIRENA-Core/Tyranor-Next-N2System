@@ -74,7 +74,8 @@ internal sealed partial class Builtins : BuiltInFunctions
 
     public override int GetSecondsElapsed() => (int)Clock.Elapsed.TotalSeconds;
 
-    public override string GetCurrentModuleName() => CurrentModule?.Name ?? string.Empty;
+    // With extension: scripts build scene names from it ("x.nss_MAIN").
+    public override string GetCurrentModuleName() => CurrentModule is { } module ? module.Name + ".nss" : string.Empty;
 
     public override void SetShortcut(string key, string scriptPath)
     {

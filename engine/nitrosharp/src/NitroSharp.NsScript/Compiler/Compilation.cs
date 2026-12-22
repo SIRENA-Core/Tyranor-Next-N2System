@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -56,21 +56,17 @@ public class Compilation
         string globalsFileName)
     {
         FileStream globalsStream = File.Create(Path.Combine(outputDirectory, globalsFileName));
-        return Emit(roots, createOutputStream, globalsStream);
+        return Emit(roots, name => CreateModuleFile(outputDirectory, name), globalsStream);
+    }
 
-        Stream createOutputStream(NsxModuleBuilder nsxBuilder)
+    public static Stream CreateModuleFile(string outputDirectory, string moduleName)
+    {
+        string? subDir = Path.GetDirectoryName(moduleName);
+        if (!string.IsNullOrEmpty(subDir))
         {
-            string? subDir = Path.GetDirectoryName(nsxBuilder.SourceFile.Name);
-            if (!string.IsNullOrEmpty(subDir))
-            {
-                subDir = Path.Combine(outputDirectory, subDir);
-                Directory.CreateDirectory(subDir);
-            }
-
-            string nameDotNsx = Path.ChangeExtension(nsxBuilder.SourceFile.Name, "nsx");
-            string path = Path.Combine(outputDirectory, nameDotNsx);
-            return File.Create(path);
+            Directory.CreateDirectory(Path.Combine(outputDirectory, subDir));
         }
+        return File.Create(Path.Combine(outputDirectory, Path.ChangeExtension(moduleName, "nsx")));
     }
 
     [MustUseReturnValue]
@@ -82,114 +78,40 @@ public class Compilation
     [MustUseReturnValue]
     private EmittedCompilation Emit(
         ReadOnlySpan<SourceModuleSymbol> roots,
-        Func<NsxModuleBuilder, Stream> outputStreamFactory,
+        Func<string, Stream> outputStreamFactory,
         Stream globalsOutputStream)
     {
-        var context = new EmitContext(this);
-        var compiledSourceFiles = new HashSet<ResolvedPath>();
-        foreach (SourceModuleSymbol sourceModule in roots)
+        var session = new CompilationSession(this);
+        ImmutableArray<Diagnostic> diagnostics = session.Compile(roots, outputStreamFactory);
+        using (globalsOutputStream)
         {
-            NsxModuleBuilder nsxBuilder = context.GetNsxModuleBuilder(sourceModule.RootSourceFile);
-            emitCore(nsxBuilder);
+            session.WriteGlobals(globalsOutputStream);
         }
+        return new EmittedCompilation(this, diagnostics);
+    }
 
-        int filesCompiledThisIter;
-        do
+    internal IEnumerable<ResolvedPath> ParsedFiles => _syntaxTrees.Keys;
+
+    /// <summary>Adds reference errors and the parse errors of files not reported yet.</summary>
+    internal void CollectDiagnostics(DiagnosticBuilder target, HashSet<ResolvedPath> reported)
+    {
+        target.MergeFrom(_referenceResolveDiagnostics);
+        foreach ((ResolvedPath path, SyntaxTree tree) in _syntaxTrees)
         {
-            filesCompiledThisIter = 0;
-            KeyValuePair<ResolvedPath, NsxModuleBuilder>[] nsxBuilders = context.NsxModuleBuilders.ToArray();
-            foreach ((ResolvedPath path, NsxModuleBuilder nsxBuilder) in nsxBuilders)
+            if (reported.Add(path))
             {
-                if (!compiledSourceFiles.Contains(path))
-                {
-                    emitCore(nsxBuilder);
-                    filesCompiledThisIter++;
-                }
+                target.MergeFrom(tree.DiagnosticBuilder);
             }
-        } while (filesCompiledThisIter > 0);
-
-        emitGlobals();
-        return new EmittedCompilation(this, mergeDiagnostics());
-
-        void emitCore(NsxModuleBuilder nsxBuilder)
-        {
-            using Stream outputStream = outputStreamFactory(nsxBuilder);
-            nsxBuilder.Emit(outputStream);
-            compiledSourceFiles.Add(nsxBuilder.SourceFile.FilePath);
         }
+    }
 
-        void emitGlobals()
+    /// <summary>Releases every parsed file not in <paramref name="keep"/>.</summary>
+    internal void Forget(HashSet<ResolvedPath> keep)
+    {
+        foreach (ResolvedPath path in _syntaxTrees.Keys.Where(x => !keep.Contains(x)).ToArray())
         {
-            using var nameHeapBuffer = PooledBuffer<byte>.Allocate(32 * 1024);
-            var nameWriter = new BufferWriter(nameHeapBuffer);
-            (BufferSlice<byte> varOffsets, BufferSlice<byte> sysVarList) = appendGlobals(
-                context.Variables,
-                context.SystemVariables,
-                ref nameWriter
-            );
-            (BufferSlice<byte> flagOffsets, BufferSlice<byte> sysFlagList) = appendGlobals(
-                context.Flags,
-                context.SystemFlags,
-                ref nameWriter
-            );
-
-            using (globalsOutputStream)
-            {
-                globalsOutputStream.Write(varOffsets.AsSpan());
-                globalsOutputStream.Write(sysVarList.AsSpan());
-                globalsOutputStream.Write(flagOffsets.AsSpan());
-                globalsOutputStream.Write(sysFlagList.AsSpan());
-                globalsOutputStream.Write(nameWriter.Written);
-            }
-
-            varOffsets.Buffer.Dispose();
-            sysVarList.Buffer.Dispose();
-            flagOffsets.Buffer.Dispose();
-            sysFlagList.Buffer.Dispose();
-        }
-
-        static (BufferSlice<byte> offsets, BufferSlice<byte> sysList) appendGlobals(
-            TokenMap<string> globals,
-            List<string> systemGlobals,
-            ref BufferWriter nameWriter)
-        {
-            int offsetTableSize = globals.Count * 4 + 2;
-            var offsetTableBuffer = PooledBuffer<byte>.Allocate(offsetTableSize);
-            var offsetWriter = new BufferWriter(offsetTableBuffer);
-            offsetWriter.WriteUInt16LE((ushort)globals.Count);
-
-            int sysListSize = systemGlobals.Count * 2 + 4;
-            var sysListBuffer = PooledBuffer<byte>.Allocate(sysListSize);
-            var sysListWriter = new BufferWriter(sysListBuffer);
-            sysListWriter.WriteUInt16LE((ushort)systemGlobals.Count);
-
-            ReadOnlySpan<string> globalsSpan = globals.AsSpan();
-            for (int i = 0; i < globalsSpan.Length; i++)
-            {
-                string name = globalsSpan[i];
-                offsetWriter.WriteInt32LE(nameWriter.Position);
-                if (name.StartsWith("SYSTEM"))
-                {
-                    sysListWriter.WriteUInt16LE((ushort)i);
-                }
-                nameWriter.WriteLengthPrefixedUtf8String(name);
-            }
-
-            var offsets = new BufferSlice<byte>(offsetTableBuffer, offsetWriter.Position);
-            var sysList = new BufferSlice<byte>(sysListBuffer, sysListWriter.Position);
-            return (offsets, sysList);
-        }
-
-        ImmutableArray<Diagnostic> mergeDiagnostics()
-        {
-            DiagnosticBuilder allDiagnostics = context.DiagnosticBuilder;
-            allDiagnostics.MergeFrom(_referenceResolveDiagnostics);
-            foreach (SyntaxTree syntaxTree in _syntaxTrees.Values)
-            {
-                allDiagnostics.MergeFrom(syntaxTree.DiagnosticBuilder);
-            }
-
-            return allDiagnostics.ToImmutable();
+            _sourceModuleSymbols.Remove(_syntaxTrees[path]);
+            _syntaxTrees.Remove(path);
         }
     }
 

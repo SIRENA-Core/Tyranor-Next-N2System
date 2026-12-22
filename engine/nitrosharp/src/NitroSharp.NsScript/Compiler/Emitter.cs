@@ -682,23 +682,66 @@ internal ref struct Emitter
 
     private void EmitCallChapter(CallChapterStatement statement)
     {
-        if (_checker.ResolveCallChapterTarget(statement) is { } chapter)
+        string file = statement.TargetModule.Value.Trim();
+        string? symbol = statement.TargetChapter?.Value.Trim();
+        if (!IsVariable(file) && _checker.ResolveCallChapterTarget(statement) is { } chapter)
         {
             using (BeginSourceMapping(statement))
             {
                 EmitCallFar(Opcode.CallChapter, chapter);
             }
         }
+        else
+        {
+            EmitCallIndirect(statement, SubroutineKind.Chapter, file, symbol);
+        }
     }
 
     private void EmitCallScene(CallSceneStatement statement)
     {
-        if (_checker.ResolveCallSceneTarget(statement) is { } scene)
+        string? file = statement.TargetModule?.Value.Trim();
+        string symbol = statement.TargetScene.Value.Trim();
+        if ((file is null || !IsVariable(file)) && _checker.ResolveCallSceneTarget(statement) is { } scene)
         {
             using (BeginSourceMapping(statement))
             {
                 EmitCallFar(Opcode.CallScene, scene);
             }
+        }
+        else
+        {
+            EmitCallIndirect(statement, SubroutineKind.Scene, file, symbol);
+        }
+    }
+
+    private static bool IsVariable(string target) => target.StartsWith('$') || target.StartsWith('#');
+
+    // Targets only known at run time, and static ones that do not resolve: the VM looks the
+    // target up when it gets there and reports the script line if there is none.
+    private void EmitCallIndirect(Statement statement, SubroutineKind kind, string? file, string? symbol)
+    {
+        using (BeginSourceMapping(statement))
+        {
+            string target = file is null ? symbol! : symbol is null ? file : $"{file}->{symbol}";
+            if (IsVariable(target) && !target.Contains("->", StringComparison.Ordinal))
+            {
+                if (target[0] == '$')
+                {
+                    EmitOpcode(Opcode.LoadVar);
+                    _code.WriteUInt16LE(GetVariableToken(target[1..]));
+                }
+                else
+                {
+                    EmitOpcode(Opcode.LoadFlag);
+                    _code.WriteUInt16LE(GetFlagToken(target[1..]));
+                }
+            }
+            else
+            {
+                EmitLoadImm(ConstantValue.String(target));
+            }
+            EmitOpcode(Opcode.CallIndirect);
+            _code.WriteByte((byte)kind);
         }
     }
 
@@ -918,7 +961,7 @@ internal ref struct Emitter
         AssertJumpInstr(opcode);
         int pos = _code.Position;
         EmitOpcode(opcode);
-        _code.WriteInt16LE((short)(dst - pos));
+        _code.WriteInt16LE(checked((short)(dst - pos)));
     }
 
     private JumpPlaceholder EmitJump(Opcode opcode)
@@ -939,7 +982,7 @@ internal ref struct Emitter
     {
         int oldPos = _code.Position;
         _code.Position = jumpPlaceholder.OffsetPos;
-        _code.WriteInt16LE((short)(dst - jumpPlaceholder.InstructionPos));
+        _code.WriteInt16LE(checked((short)(dst - jumpPlaceholder.InstructionPos)));
         _code.Position = oldPos;
     }
 
@@ -1013,7 +1056,7 @@ internal ref struct Emitter
 
     private void EmitDialogueBlock(DialogueBlock dialogueBlock)
     {
-        _code.WriteByte((byte)dialogueBlock.Parts.Length);
+        _code.WriteUInt16LE(checked((ushort)dialogueBlock.Parts.Length));
         foreach (DialogueBlockPart part in dialogueBlock.Parts)
         {
             EmitDialogueBlockPart(part);
@@ -1049,7 +1092,8 @@ internal ref struct Emitter
 
                 int newPosition = _code.Position;
                 _code.Position = lengthOffset;
-                _code.WriteUInt16LE((ushort)(newPosition - lengthOffset));
+                // The reader skips this many bytes after the length field itself.
+                _code.WriteUInt16LE(checked((ushort)(newPosition - lengthOffset - sizeof(ushort))));
                 _code.Position = newPosition;
                 break;
             }

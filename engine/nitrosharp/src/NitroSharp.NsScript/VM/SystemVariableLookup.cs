@@ -3,45 +3,45 @@
 public sealed class SystemVariableLookup
 {
     private readonly NsScriptVM _vm;
-    private readonly GlobalsLookupTable _nameLookup;
+    private GlobalsLookupTable _nameLookup;
 
-    public readonly int PresentProcess;
-    private readonly int _presentPreprocess;
-    private readonly int _presentText;
+    public int PresentProcess { get; private set; }
+    private int _presentPreprocess;
+    private int _presentText;
 
-    private readonly int _rButtonDown;
-    private readonly int _x360ButtonStartDown;
-    private readonly int _x360ButtonADown;
-    private readonly int _x360ButtonBDown;
-    private readonly int _x360ButtonYDown;
+    private int _rButtonDown;
+    private int _x360ButtonStartDown;
+    private int _x360ButtonADown;
+    private int _x360ButtonBDown;
+    private int _x360ButtonYDown;
 
-    private readonly int _x360ButtonLeftDown;
-    private readonly int _x360ButtonUpDown;
-    private readonly int _x360ButtonRightDown;
-    private readonly int _x360ButtonDownDown;
+    private int _x360ButtonLeftDown;
+    private int _x360ButtonUpDown;
+    private int _x360ButtonRightDown;
+    private int _x360ButtonDownDown;
 
-    private readonly int _x360ButtonLbDown;
-    private readonly int _x360ButtonRbDown;
-    private readonly int _backlogEnable;
-    private readonly int _backlogRowMax;
-    private readonly int _backlogPositionX;
-    private readonly int _backlogPositionY;
-    private readonly int _backlogRowInterval;
-    private readonly int _backlogCharacterWidth;
+    private int _x360ButtonLbDown;
+    private int _x360ButtonRbDown;
+    private int _backlogEnable;
+    private int _backlogRowMax;
+    private int _backlogPositionX;
+    private int _backlogPositionY;
+    private int _backlogRowInterval;
+    private int _backlogCharacterWidth;
 
-    private readonly int _positionXTextIcon;
-    private readonly int _positionYTextIcon;
-    private readonly int _savePath;
-    private readonly int _saveThumbnailWidth;
-    private readonly int _saveThumbnailHeight;
+    private int _positionXTextIcon;
+    private int _positionYTextIcon;
+    private int _savePath;
+    private int _saveThumbnailWidth;
+    private int _saveThumbnailHeight;
 
-    private readonly int _lastText;
-    private readonly int _skip;
-    private readonly int _textAuto;
-    private readonly int _textAutoLock;
-    private readonly int _menuLock;
-    private readonly int _skipLock;
-    private readonly int _backlogLock;
+    private int _lastText;
+    private int _skip;
+    private int _textAuto;
+    private int _textAutoLock;
+    private int _menuLock;
+    private int _skipLock;
+    private int _backlogLock;
 
     private ConstantValue _missingVariable = ConstantValue.Null;
 
@@ -49,7 +49,13 @@ public sealed class SystemVariableLookup
     {
         _vm = vm;
         _nameLookup = vm.GlobalsLookup;
+        Refresh();
+    }
 
+    /// <summary>Resolves the names again after compiling a module added some.</summary>
+    internal void Refresh()
+    {
+        _nameLookup = _vm.GlobalsLookup;
         _savePath = Lookup("SYSTEM_save_path");
         _saveThumbnailWidth = Lookup("SYSTEM_save_thumbnail_width");
         _saveThumbnailHeight = Lookup("SYSTEM_save_thumbnail_height");

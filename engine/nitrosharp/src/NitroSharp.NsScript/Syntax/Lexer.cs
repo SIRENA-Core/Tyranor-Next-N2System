@@ -483,6 +483,10 @@ namespace NitroSharp.NsScript.Syntax
                 AdvanceChar();
             }
 
+            // An ideographic space at the end separates tokens ("call_scene\u3000@->x"), it is
+            // not part of the name. Inside a name it stays.
+            while (Position - 1 > valueStart && Text[Position - 1] == '\u3000') { SetPosition(Position - 1); }
+
             var valueSpan = TextSpan.FromBounds(valueStart, Position);
 
             // Identifiers are allowed to start with a number to support '215_ＡＡルートグッドエンド'

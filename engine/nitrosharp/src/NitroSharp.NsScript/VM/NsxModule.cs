@@ -61,7 +61,7 @@ public sealed class NsxModule
         var rtiEntryOffsets = new int[subroutineCount];
         for (int i = 0; i < subroutineCount; i++)
         {
-            rtiEntryOffsets[i] = rtiReader.ReadUInt16LE();
+            rtiEntryOffsets[i] = rtiReader.ReadInt32LE();
         }
 
         _srti = new SubroutineRuntimeInfo[subroutineCount];
@@ -78,6 +78,8 @@ public sealed class NsxModule
 
     public string Name { get; }
     public string[] Imports { get; }
+    /// <summary>Changes when saved program counters stop being valid.</summary>
+    public uint LayoutHash { get; private init; }
     public DateTimeOffset SourceModificationTime { get; }
     public ReadOnlySpan<byte> Code => _codeSection;
 
@@ -188,6 +190,7 @@ public sealed class NsxModule
         FileOffset dbgTableOffset = reader.ReadInt32LE();
         FileOffset codeSectionOffset = reader.ReadInt32LE();
         FileOffset stringHeapOffset = reader.ReadInt32LE();
+        uint layoutHash = (uint)reader.ReadInt32LE();
 
         int codeSectionSize = stringHeapOffset - codeSectionOffset;
         stream.Position = codeSectionOffset;
@@ -271,7 +274,10 @@ public sealed class NsxModule
             sourceMappings,
             codeSectionBytes,
             stringHeapOffset
-        );
+        )
+        {
+            LayoutHash = layoutHash
+        };
 
         static unsafe void assertMarker(ref TableHeader header, ReadOnlySpan<byte> expected)
         {
@@ -304,12 +310,12 @@ public readonly struct Subroutine
     public Subroutine(byte[] codeSection, CodeOffset subStart)
     {
         var reader = new BufferReader(codeSection.AsSpan(subStart));
-        int size = reader.ReadUInt16LE();
+        int size = reader.ReadInt32LE();
         int dialogueBlockCount = reader.ReadUInt16LE();
         int[] dialogueBlockOffsets = new int[dialogueBlockCount];
         for (int i = 0; i < dialogueBlockCount; i++)
         {
-            dialogueBlockOffsets[i] = reader.ReadUInt16LE();
+            dialogueBlockOffsets[i] = reader.ReadInt32LE();
         }
 
         BytecodeStart = subStart + reader.Position;
@@ -332,7 +338,7 @@ public readonly struct CompiledDialogueBlock
 {
     internal CompiledDialogueBlock(ref BufferReader reader)
     {
-        int partCount = reader.ReadByte();
+        int partCount = reader.ReadUInt16LE();
         var parts = ImmutableArray.CreateBuilder<CompiledDialogueBlockPart>(partCount);
         for (int i = 0; i < partCount; i++)
         {

@@ -10,6 +10,7 @@ using NitroSharp.Graphics;
 using NitroSharp.Input;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.Compiler;
+using NitroSharp.NsScript.Primitives;
 using NitroSharp.NsScript.VM;
 using NitroSharp.Saving;
 using NitroSharp.Text;
@@ -22,7 +23,7 @@ using TextureSizeU = NitroSharp.SizeU<NitroSharp.TexturePixel>;
 
 namespace NitroSharp.Tests;
 
-public sealed class SaveTests : IDisposable
+public sealed partial class SaveTests : IDisposable
 {
     private const string Script = """
         chapter main
@@ -402,7 +403,15 @@ public sealed class SaveTests : IDisposable
         public override void WaitForInput() => Waiting = true;
         public override ConstantValue ConquestValue(string file, string? name, bool? mark)
             => ConstantValue.Boolean(Read.Conquest(file, name, mark));
-        public override void SceneCompleted(string moduleName, string sceneName) => Read.Mark(moduleName, sceneName);
+        public readonly List<string> Scenes = [];
+        public readonly List<NsCoordinate> Rectangles = [];
+        public override void SceneCompleted(string moduleName, string sceneName)
+        {
+            Read.Mark(moduleName, sceneName);
+            Scenes.Add(sceneName);
+        }
+        public override void CreateRectangle(in EntityPath entityPath, int priority, NsCoordinate x, NsCoordinate y,
+            uint width, uint height, NsColor color) => Rectangles.Add(x);
     }
 
     private sealed class Host(World world, NsScriptVM vm, ContentManager content) : ISaveHost
@@ -441,18 +450,28 @@ public sealed class SaveTests : IDisposable
         private readonly ContentManager _content;
         private readonly FileStream _globals;
 
-        public Harness(string root, string script = Script)
+        /// <param name="modules">Scripts that only get compiled when something calls them.</param>
+        public Harness(string root, string script = Script, IReadOnlyDictionary<string, string>? modules = null)
         {
-            string source = Path.Combine(root, "src-" + Guid.NewGuid().ToString("N"));
-            string output = Path.Combine(source, "out");
+            string work = Path.Combine(root, "src-" + Guid.NewGuid().ToString("N"));
+            string source = Path.Combine(work, "nss");
+            string output = Path.Combine(work, "out");
+            Directory.CreateDirectory(source);
             Directory.CreateDirectory(output);
             File.WriteAllText(Path.Combine(source, "game.nss"), script, Encoding.UTF8);
+            foreach ((string name, string text) in modules ?? new Dictionary<string, string>())
+            {
+                File.WriteAllText(Path.Combine(source, name), text, Encoding.UTF8);
+            }
             var compilation = new Compilation(source, Encoding.UTF8);
-            EmittedCompilation emitted = compilation.Emit(
-                [compilation.GetSourceModule("game.nss")], output, "_globals");
-            Assert.Empty(emitted.Diagnostics);
+            var session = new CompilationSession(compilation);
+            session.Compile(
+                [compilation.GetSourceModule("game.nss")], name => Compilation.CreateModuleFile(output, name));
+            using (FileStream globals = File.Create(Path.Combine(output, "_globals"))) { session.WriteGlobals(globals); }
             _globals = File.OpenRead(Path.Combine(output, "_globals"));
-            Vm = new NsScriptVM(new FileSystemNsxModuleLocator(output, source), _globals);
+            Locator = new CompilingModuleLocator(session, output, source, Encoding.UTF8);
+            Vm = new NsScriptVM(Locator, _globals);
+            Vm.ScriptError += Errors.Add;
 
             var assets = Path.Combine(root, "assets");
             Directory.CreateDirectory(Path.Combine(assets, "cg"));
@@ -473,6 +492,10 @@ public sealed class SaveTests : IDisposable
         }
 
         public NsScriptVM Vm { get; }
+        public CompilingModuleLocator Locator { get; }
+        public List<string> Errors { get; } = [];
+        public List<string> Scenes => _builtins.Scenes;
+        public List<NsCoordinate> Rectangles => _builtins.Rectangles;
         public Host Host { get; }
         public SaveManager Saves { get; }
         public string Primary { get; }
@@ -497,6 +520,9 @@ public sealed class SaveTests : IDisposable
             Assert.True(_builtins.Waiting);
         }
 
+        public NsScriptVM.TickResult Tick() => Vm.Tick(ref Host.World.MainProcess.MainThread.State, _builtins);
+        public bool Waiting => _builtins.Waiting;
+
         public float Number(string name) => Vm.CaptureVariables(name)[name].AsNumber()!.Value;
 
         // Round trip through the public writer: flags have no direct accessor.
@@ -509,7 +535,7 @@ public sealed class SaveTests : IDisposable
             byte[] data = stream.ToArray();
             int at = data.AsSpan().IndexOf([(byte)name.Length, .. Encoding.UTF8.GetBytes(name)]);
             Assert.True(at >= 0);
-            return BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(at + 1 + name.Length + 3));
+            return BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(at + 1 + name.Length + 1));
         }
 
         public void SetVariable(string name, ConstantValue value)
@@ -553,6 +579,7 @@ public sealed class SaveTests : IDisposable
 
         public void Dispose()
         {
+            Locator.Dispose();
             _content.Dispose();
             _globals.Dispose();
         }

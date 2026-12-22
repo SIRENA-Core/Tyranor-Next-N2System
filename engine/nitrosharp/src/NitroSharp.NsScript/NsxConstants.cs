@@ -7,7 +7,7 @@ namespace NitroSharp.NsScript;
 
 internal static class NsxConstants
 {
-    public const int NsxHeaderSize = 40;
+    public const int NsxHeaderSize = 44;
     public const int TableHeaderSize = 8;
 
     public static ReadOnlySpan<byte> NsxMagic => "NSX\0"u8;

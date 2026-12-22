@@ -85,6 +85,15 @@ public sealed partial class NsScriptVM
         return result;
     }
 
+    internal string VariableName(int index)
+    {
+        foreach ((string name, int i) in GlobalsLookup.Variables)
+        {
+            if (i == index) { return name; }
+        }
+        return string.Empty;
+    }
+
     internal void ApplyGlobals(bool flags, List<(string, ConstantValue)> values)
     {
         ConstantValue[] table = flags ? _flags : _variables;
@@ -134,13 +143,18 @@ public sealed class VmStateWriter
         {
             ref CallFrame frame = ref state.CallFrameStack[i];
             _writer.Write(frame.Module.Name);
-            _writer.Write(Crc32.Compute(frame.Module.Code));
+            _writer.Write(frame.Module.LayoutHash);
             _writer.Write(frame.SubroutineIndex);
             _writer.Write(frame.ProgramCounter);
         }
         ReadOnlySpan<ConstantValue> eval = state.EvalStack.Count > 0 ? state.EvalStack.AsSpan() : default;
         _writer.Write(eval.Length);
-        foreach (ConstantValue value in eval) { WriteValue(value, 0); }
+        foreach (ConstantValue value in eval)
+        {
+            WriteValue(value, 0);
+            // Slot numbers differ between runs; a pending reference is stored by name.
+            _writer.Write(value.GetSlotInfo(out short slot) ? _vm.VariableName(slot) : string.Empty);
+        }
         _writer.Write(state.Yielded);
         _writer.Write(state.SelectResult);
     }
@@ -149,8 +163,6 @@ public sealed class VmStateWriter
     {
         if (depth > MaxDepth) { throw new InvalidDataException("Array nesting is too deep."); }
         _writer.Write((byte)value.Type);
-        value.GetSlotInfo(out short slot);
-        _writer.Write(slot);
         switch (value.Type)
         {
             case BuiltInType.Numeric:
@@ -257,7 +269,7 @@ public sealed class VmStateReader
                 throw new InvalidDataException($"Bad module name '{moduleName}'.");
             }
             NsxModule module = _vm.GetModule(moduleName);
-            if (Crc32.Compute(module.Code) != fingerprint)
+            if (module.LayoutHash != fingerprint)
             {
                 throw new InvalidDataException($"Script '{moduleName}' has changed since the game was saved.");
             }
@@ -268,7 +280,14 @@ public sealed class VmStateReader
             state.CallFrameStack.Push(new CallFrame(module, subroutine, pc));
         }
         int evalCount = ReadCount();
-        for (int i = 0; i < evalCount; i++) { state.EvalStack.Push(ReadValue(0)); }
+        for (int i = 0; i < evalCount; i++)
+        {
+            ConstantValue value = ReadValue(0);
+            string name = _reader.ReadString();
+            state.EvalStack.Push(name.Length > 0 && _vm.GlobalsLookup.Variables.TryGetValue(name, out int index)
+                ? value.WithSlot((short)index)
+                : value);
+        }
         state.Yielded = _reader.ReadBoolean();
         state.SelectResult = _reader.ReadBoolean();
         return state;
@@ -289,8 +308,7 @@ public sealed class VmStateReader
     {
         if (depth > MaxDepth) { throw new InvalidDataException("Array nesting is too deep."); }
         var type = (BuiltInType)_reader.ReadByte();
-        short slot = _reader.ReadInt16();
-        ConstantValue value = type switch
+        return type switch
         {
             BuiltInType.Uninitialized => default,
             BuiltInType.Null => ConstantValue.Null,
@@ -304,7 +322,6 @@ public sealed class VmStateReader
             BuiltInType.Array => ReadArray(depth),
             _ => throw new InvalidDataException($"Unknown value type {(byte)type}.")
         };
-        return type == BuiltInType.Uninitialized ? value : value.WithSlot(slot);
     }
 
     private ConstantValue ReadBezier()
