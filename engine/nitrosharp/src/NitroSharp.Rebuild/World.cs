@@ -5,7 +5,7 @@ using NitroSharp.NsScript;
 
 namespace NitroSharp;
 
-internal sealed class World : EntityScope
+internal sealed partial class World : EntityScope
 {
     private readonly List<Process> _processes = [];
     private readonly List<Entity> _newEntities = [];
@@ -19,7 +19,7 @@ internal sealed class World : EntityScope
         AddEntity(mainThread);
     }
 
-    internal Thread StartupThread { get; }
+    internal Thread StartupThread { get; private set; }
     public Process CurrentProcess { get; private set; }
     public Process MainProcess { get; private set; }
 

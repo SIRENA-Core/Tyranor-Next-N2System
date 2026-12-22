@@ -7,7 +7,7 @@ using NitroSharp.NsScript.Primitives;
 
 namespace NitroSharp;
 
-internal sealed class Choice : Entity
+internal sealed partial class Choice : Entity
 {
     public const string MouseUsualName = "MouseUsual";
     public const string MouseOverName = "MouseOver";
@@ -165,7 +165,7 @@ internal readonly record struct ChoiceInputState(
     bool Down,
     bool PointerMoved = false);
 
-internal sealed class ChoiceController
+internal sealed partial class ChoiceController
 {
     private static readonly EntityName s_mouseUsual = EntityName.Parse(Choice.MouseUsualName);
     private static readonly EntityName s_mouseOver = EntityName.Parse(Choice.MouseOverName);

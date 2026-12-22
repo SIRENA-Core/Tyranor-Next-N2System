@@ -26,7 +26,7 @@ internal interface EntityInternal
 internal sealed class BlankEntity(EntityName name, Entity? parent) : Entity(name, parent);
 
 [DebuggerDisplay("{GetAbsolutePath()}")]
-internal abstract class Entity : EntityScope, EntityInternal, SmallLookupListEntry<EntityName>, IDisposable
+internal abstract partial class Entity : EntityScope, EntityInternal, SmallLookupListEntry<EntityName>, IDisposable
 {
     private SmallLookupList<EntityName, Entity> _children;
     private bool _hasExplicitEnabledState;

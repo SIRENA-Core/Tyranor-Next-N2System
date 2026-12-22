@@ -20,7 +20,7 @@ internal enum InputAction
     TriggerRight
 }
 
-internal sealed class InputContext(GameWindow window) : IDisposable
+internal sealed partial class InputContext(GameWindow window) : IDisposable
 {
     private static readonly InputAction[] s_allActions = Enum.GetValues<InputAction>();
 

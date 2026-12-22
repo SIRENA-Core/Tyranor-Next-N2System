@@ -282,7 +282,7 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
         return true;
     }
 
-    private static final int[] KEYS = {40, 41, 79, 80, 81, 82, 62, 66};
+    private static final int[] KEYS = {40, 41, 79, 80, 81, 82, 66};
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int code;
         switch (event.getKeyCode()) {
@@ -296,8 +296,6 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
             case KeyEvent.KEYCODE_DPAD_LEFT: code = 80; break;
             case KeyEvent.KEYCODE_DPAD_DOWN: code = 81; break;
             case KeyEvent.KEYCODE_DPAD_UP: code = 82; break;
-            case KeyEvent.KEYCODE_BUTTON_L1:
-            case KeyEvent.KEYCODE_F5: code = 62; break;
             case KeyEvent.KEYCODE_BUTTON_R1:
             case KeyEvent.KEYCODE_F9: code = 66; break;
             default: return super.dispatchKeyEvent(event);

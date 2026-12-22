@@ -7,7 +7,7 @@ using Veldrid;
 
 namespace NitroSharp.Graphics;
 
-internal sealed class TextBlock : RenderItem
+internal sealed partial class TextBlock : RenderItem
 {
     private readonly TextRenderContext _textContext;
     private readonly string _markup;

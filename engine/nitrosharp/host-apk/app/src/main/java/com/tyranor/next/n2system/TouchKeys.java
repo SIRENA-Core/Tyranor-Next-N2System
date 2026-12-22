@@ -8,8 +8,7 @@ import java.util.TreeSet;
  * <p>Only codes this host can really deliver are listed. Each one is an SDL3 scancode that
  * {@code NitroSharp.Rebuild/Input/InputContext.CreateDefaultMap} binds to an action (Return, Space and the
  * mouse buttons advance; Escape and Backspace go back; the arrows are exported to the
- * {@code SYSTEM_x360_*_button_down} variables scripts read), plus F5, which
- * {@code host-build/Session.Input} turns into a checkpoint save. Keys the engine binds but never consumes or
+ * {@code SYSTEM_x360_*_button_down} variables scripts read). Saving and loading use the game's own screens. Keys the engine binds but never consumes or
  * exports (left/right Ctrl for Skip, the wheel, shoulders and NorthY on the null gamepad) are deliberately
  * absent: a button that presses them would look like a control while doing nothing.
  */
@@ -50,7 +49,6 @@ final class TouchKeys {
     static final int ESCAPE = 41;
     static final int BACKSPACE = 42;
     static final int SPACE = 44;
-    static final int F5 = 62;
     static final int RIGHT = 79;
     static final int LEFT = 80;
     static final int DOWN = 81;
@@ -66,14 +64,13 @@ final class TouchKeys {
     }
 
     static final Page[] PAGES = {
-            // What a touch-only player cannot reach otherwise: advance, back, and the checkpoint save.
+            // What a touch-only player cannot reach otherwise: advance and back.
             new Page(R.string.touch_page_main,
                     key("Enter", RETURN, R.string.touch_hint_ok),
                     key("Space", SPACE, R.string.touch_hint_ok),
                     key("Esc", ESCAPE, R.string.touch_hint_back),
                     key("Bksp", BACKSPACE, R.string.touch_hint_back),
-                    key("KP-Ent", KEYPAD_ENTER, R.string.touch_hint_ok),
-                    key("F5", F5, R.string.touch_hint_save)),
+                    key("KP-Ent", KEYPAD_ENTER, R.string.touch_hint_ok)),
             // The arrows: menus, choices and the script variables the engine exports from them.
             new Page(R.string.touch_page_nav,
                     key("\u2191", UP),

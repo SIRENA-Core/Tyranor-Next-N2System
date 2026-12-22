@@ -32,7 +32,7 @@ internal readonly record struct FrameStamp(long FrameId, long StopwatchTicks)
     public bool IsValid => FrameId >= 0 && StopwatchTicks >= 0;
 }
 
-internal sealed class GameContext
+internal sealed partial class GameContext
 {
     public required GameWindow Window { get; init; }
     internal required GameProfile Profile { get; init; }
@@ -92,6 +92,7 @@ internal sealed class GameContext
     private void Tick()
     {
         InputContext.Update(Window, VM.SystemVariables);
+        if (InputContext.TryConsumeShortcut(out string shortcut)) { Builtins.LaunchShortcut(shortcut); }
         RenderContext.BeginFrame(FrameStamp);
         World.BeginFrame();
         World.Update(this);
@@ -103,6 +104,7 @@ internal sealed class GameContext
         }
         RenderContext.EndFrame();
         RenderContext.Present();
+        Saves.EndFrame();
     }
 
     public static async Task<GameContext> Create(GameWindow window, Config config, GameProfile profile, GraphicsDevice? headless = null, string? work = null)
@@ -168,6 +170,7 @@ internal sealed class GameContext
             RootLog = log
         };
         ctx.Builtins = new Builtins(ctx);
+        ctx.InitializeSaves();
         return ctx;
     }
 
@@ -430,13 +433,19 @@ internal sealed class GameContext
                 sysScripts.Backlog,
                 sysScripts.Menu,
                 sysScripts.Load,
-                sysScripts.Save
+                sysScripts.Save,
+                // Reached only through SetShortcut or menu choices, so nothing else compiles them.
+                "sys_quicksave.nss",
+                "sys_quickload.nss",
+                "sys_backselect.nss",
+                "sys_config.nss"
             ];
 
             string[] existingModules = moduleNames
                 .Where(x => resolver.TryResolvePath(x) is not null)
                 .ToArray();
             IEnumerable<string> nonExistingModules = moduleNames.Except(existingModules);
+            existingModules = existingModules.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
             foreach (string nonExistingModule in nonExistingModules)
             {

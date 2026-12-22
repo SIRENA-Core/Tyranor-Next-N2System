@@ -67,7 +67,7 @@ internal enum SpriteTextureKind
     Pooled
 }
 
-internal readonly struct SpriteTexture : IDisposable
+internal readonly partial struct SpriteTexture : IDisposable
 {
     private readonly AssetRef<Texture>? _assetRef;
     private readonly Texture? _texture;

@@ -26,11 +26,11 @@ public class TouchModelTest {
 
     @Test public void everyKeySendsAKeyCodeTheEngineBinds() {
         // The engine binds Return, Space, KeypadEnter (advance), Escape and Backspace (back), the four arrows
-        // (menu movement and SYSTEM_x360_* variables) and F5, which the host turns into a checkpoint save.
+        // (menu movement and SYSTEM_x360_* variables).
         Set<Integer> bound = new HashSet<>();
         for (int code : new int[] {TouchKeys.RETURN, TouchKeys.SPACE, TouchKeys.KEYPAD_ENTER,
                 TouchKeys.ESCAPE, TouchKeys.BACKSPACE, TouchKeys.UP, TouchKeys.DOWN,
-                TouchKeys.LEFT, TouchKeys.RIGHT, TouchKeys.F5}) {
+                TouchKeys.LEFT, TouchKeys.RIGHT}) {
             bound.add(code);
         }
         for (TouchKeys.Page page : TouchKeys.PAGES) {
@@ -46,7 +46,7 @@ public class TouchModelTest {
         for (TouchKeys.Key key : TouchKeys.PAGES[0].keys) {
             first.add(key.code);
         }
-        for (int needed : new int[] {TouchKeys.RETURN, TouchKeys.ESCAPE, TouchKeys.F5}) {
+        for (int needed : new int[] {TouchKeys.RETURN, TouchKeys.ESCAPE}) {
             assertTrue("key code " + needed + " missing from the first page", first.contains(needed));
         }
     }

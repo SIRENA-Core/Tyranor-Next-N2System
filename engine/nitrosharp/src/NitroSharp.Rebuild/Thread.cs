@@ -6,7 +6,7 @@ using NitroSharp.NsScript.VM;
 
 namespace NitroSharp;
 
-internal sealed class Thread : Entity, IVmThread
+internal sealed partial class Thread : Entity, IVmThread
 {
     private NsScriptThreadState _vmState;
     private WaitOperation? _waitOperation;

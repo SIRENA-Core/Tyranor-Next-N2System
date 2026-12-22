@@ -23,6 +23,8 @@ public struct NsScriptThreadState
 
     internal bool DoneExecuting => CallFrameStack.Count == 0;
 
+    public bool IsFinished => CallFrameStack.Count == 0;
+
     internal ref CallFrame CurrentFrame => ref CallFrameStack.Peek();
 }
 

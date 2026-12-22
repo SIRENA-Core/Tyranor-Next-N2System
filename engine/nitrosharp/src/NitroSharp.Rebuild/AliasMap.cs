@@ -4,7 +4,7 @@ using NitroSharp.NsScript;
 
 namespace NitroSharp;
 
-internal sealed class AliasMap : EntityScope
+internal sealed partial class AliasMap : EntityScope
 {
     private readonly Process _process;
     private readonly Dictionary<EntityAlias, Entity> _aliases = new();

@@ -11,13 +11,14 @@ using NitroSharp.Input;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.Primitives;
 using NitroSharp.NsScript.VM;
+using NitroSharp.Saving;
 using NitroSharp.Text;
 using Veldrid;
 using ZeroLog;
 
 namespace NitroSharp;
 
-internal sealed class Builtins : BuiltInFunctions
+internal sealed partial class Builtins : BuiltInFunctions
 {
     private readonly GameContext _ctx;
     private readonly World _world;
@@ -85,14 +86,26 @@ internal sealed class Builtins : BuiltInFunctions
         string normalized = scriptPath.Replace('\\', '/');
         string moduleName = Path.GetFileNameWithoutExtension(normalized);
         if (string.IsNullOrEmpty(moduleName)) { return; }
-        NsScriptThreadState? state = _ctx.VM.CreateThread(moduleName, "main");
+        // One system menu at a time; it must not replace itself while running.
+        if (_world.HasActiveSystemThread) { return; }
+        NsScriptThreadState? state;
+        try { state = _ctx.VM.CreateThread(moduleName, "main"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log.Warn($"Shortcut script '{scriptPath}' is not available: {e.Message}");
+            return;
+        }
         if (state.HasValue)
         {
+            _ctx.Saves.BeginSystemMenu();
             var thread = new Thread(
                 EntityName.Parse(moduleName),
                 _world.CurrentProcess,
                 state.Value,
-                isMain: false);
+                isMain: false)
+            {
+                IsSystem = true
+            };
             thread.Start();
             _world.AddEntity(thread);
         }
@@ -124,6 +137,7 @@ internal sealed class Builtins : BuiltInFunctions
 
     public override string ReadFile(string path)
     {
+        if (SaveStore.MapVirtual(path) is { } saved) { return ReadSaveFile(saved); }
         string? full = ResolveDataPath(path);
         if (full is null || !File.Exists(full))
         {
@@ -142,6 +156,12 @@ internal sealed class Builtins : BuiltInFunctions
 
     public override void WriteFile(string path, string content, bool append)
     {
+        if (SaveStore.MapVirtual(path) is { } saved)
+        {
+            if (append) { content = ReadSaveFile(saved) is var old && old != "0" ? old + content : content; }
+            _ctx.Saves.Store.Write(saved, new UTF8Encoding(false).GetBytes(content));
+            return;
+        }
         string? full = ResolveDataPath(path);
         if (full is null)
         {
@@ -340,7 +360,7 @@ internal sealed class Builtins : BuiltInFunctions
             _world,
             source,
             sourceRect,
-            s => _ctx.Content.RequestTexture(s) is { } assetRef
+            s => _ctx.Content.RequestTexture(ResolveTexturePath(s)) is { } assetRef
                 ? SpriteTexture.FromAsset(assetRef, sourceRect)
                 : null,
             WarnMissingTexture);

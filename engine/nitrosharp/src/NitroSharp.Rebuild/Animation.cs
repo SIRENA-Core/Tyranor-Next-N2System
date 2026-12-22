@@ -17,7 +17,7 @@ internal enum AnimationKind
     Fade
 }
 
-internal abstract class Animation
+internal abstract partial class Animation
 {
     protected enum AdvanceResult
     {
@@ -97,7 +97,7 @@ internal abstract class Animation
     }
 }
 
-internal abstract class AnimationWithDuration : Animation
+internal abstract partial class AnimationWithDuration : Animation
 {
     private readonly TimeSpan _duration;
 
@@ -214,7 +214,7 @@ internal readonly struct ProcessedBezierCurve
     }
 }
 
-internal sealed class OpacityAnimation : AnimationWithDuration
+internal sealed partial class OpacityAnimation : AnimationWithDuration
 {
     private readonly RenderItem _entity;
     private readonly float _startOpacity;
@@ -242,7 +242,7 @@ internal sealed class OpacityAnimation : AnimationWithDuration
     }
 }
 
-internal abstract class Vector3Animation<TEntity> : PropertyAnimation<TEntity, Vector3>
+internal abstract partial class Vector3Animation<TEntity> : PropertyAnimation<TEntity, Vector3>
     where TEntity : Entity
 {
     private readonly Vector3 _startValue;

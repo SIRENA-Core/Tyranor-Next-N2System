@@ -32,6 +32,8 @@ public sealed class SystemVariableLookup
     private readonly int _positionXTextIcon;
     private readonly int _positionYTextIcon;
     private readonly int _savePath;
+    private readonly int _saveThumbnailWidth;
+    private readonly int _saveThumbnailHeight;
 
     private readonly int _lastText;
     private readonly int _skip;
@@ -49,6 +51,8 @@ public sealed class SystemVariableLookup
         _nameLookup = vm.GlobalsLookup;
 
         _savePath = Lookup("SYSTEM_save_path");
+        _saveThumbnailWidth = Lookup("SYSTEM_save_thumbnail_width");
+        _saveThumbnailHeight = Lookup("SYSTEM_save_thumbnail_height");
 
         _presentPreprocess = Lookup("SYSTEM_present_preprocess");
         _presentText = Lookup("SYSTEM_present_text");
@@ -139,6 +143,8 @@ public sealed class SystemVariableLookup
     public ref ConstantValue PositionYTextIcon => ref _vm.GetVariable(_positionYTextIcon);
 
     public ref ConstantValue SavePath => ref Flag(_savePath);
+    public ref ConstantValue SaveThumbnailWidth => ref Flag(_saveThumbnailWidth);
+    public ref ConstantValue SaveThumbnailHeight => ref Flag(_saveThumbnailHeight);
 
     public ref ConstantValue LastText => ref Var(_lastText);
 

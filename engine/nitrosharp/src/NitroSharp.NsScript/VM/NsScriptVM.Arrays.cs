@@ -106,14 +106,14 @@ public sealed partial class NsScriptVM
             ? ConstantValue.Array(handle, value)
             : ConstantValue.Array(handle);
 
-    private int AllocateContainer(NsContainer container)
+    internal int AllocateContainer(NsContainer container)
     {
         int handle = _nextContainerHandle++;
         _containers.Add(handle, container);
         return handle;
     }
 
-    private bool TryGetContainer(in ConstantValue value, out NsContainer container)
+    internal bool TryGetContainer(in ConstantValue value, out NsContainer container)
     {
         if (value.Type == BuiltInType.Array &&
             _containers.TryGetValue(value.AsArrayHandle(), out NsContainer? found))
@@ -529,7 +529,7 @@ public sealed partial class NsScriptVM
         indices = parsed.ToArray();
     }
 
-    internal ConstantValue ExecuteVariableValue(ReadOnlySpan<ConstantValue> args)
+    public ConstantValue ExecuteVariableValue(ReadOnlySpan<ConstantValue> args)
     {
         if (args.Length < 2)
         {

@@ -72,9 +72,12 @@ internal sealed class Process : Entity
             _updateList.Add(node);
         }
 
+        // The story waits while a system menu is open, otherwise menu clicks would advance it.
+        bool inSystemMenu = World.HasActiveSystemThread;
         foreach (Entity node in _updateList)
         {
             if (!IsNodeEffectivelyEnabled(node)) { continue; }
+            if (inSystemMenu && node is Thread && !IsInSystemMenu(node)) { continue; }
             if (node is Thread thread)
             {
                 if (!thread.IsRunning || thread.IsPaused) { continue; }
@@ -86,6 +89,15 @@ internal sealed class Process : Entity
                 node.Update(ctx);
             }
         }
+    }
+
+    private static bool IsInSystemMenu(Entity entity)
+    {
+        for (Entity? current = entity; current is not null; current = current.Parent)
+        {
+            if (current is Thread { IsSystem: true }) { return true; }
+        }
+        return false;
     }
 
     private bool IsNodeEffectivelyEnabled(Entity entity)

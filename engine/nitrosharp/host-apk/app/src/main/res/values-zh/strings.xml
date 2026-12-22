@@ -2,7 +2,6 @@
 <resources>
     <string name="touch_hint_ok">确定</string>
     <string name="touch_hint_back">返回</string>
-    <string name="touch_hint_save">存档</string>
     <string name="touch_page_main">常用</string>
     <string name="touch_page_nav">方向</string>
     <string name="touch_settings">设置</string>

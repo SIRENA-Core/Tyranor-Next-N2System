@@ -121,6 +121,11 @@ internal sealed class ContentManager : IDisposable
             ?? throw new InvalidOperationException("No texture loader is configured.");
     }
 
+    /// <summary>Uploads an image that is not part of the VFS, e.g. one embedded in a save.</summary>
+    public Texture LoadTexture(Stream stream)
+        => _textureLoader?.LoadTexture(stream, staging: false)
+            ?? throw new InvalidOperationException("No texture loader is configured.");
+
     public T? TryGet<T>(AssetRef<T> assetRef) where T : class, IDisposable
         => _cache.Get(assetRef.Handle).Asset as T;
 
@@ -347,8 +352,13 @@ internal sealed class ContentManager : IDisposable
         }
     }
 
+    /// <summary>Text after this character only distinguishes cache entries of one file.</summary>
+    public const char VersionSeparator = '\u0001';
+
     private Stream OpenStream(string path)
     {
+        int version = path.IndexOf(VersionSeparator);
+        if (version >= 0) { path = path[..version]; }
         string fsPath = path;
         if (Path.GetDirectoryName(path) is { } dir && Path.GetFileName(path) is { } filename)
         {

@@ -3,7 +3,6 @@
     <!-- On-screen controls (TouchControls). The hints name the engine action each key is bound to. -->
     <string name="touch_hint_ok">OK</string>
     <string name="touch_hint_back">Back</string>
-    <string name="touch_hint_save">Save</string>
     <string name="touch_page_main">Main</string>
     <string name="touch_page_nav">Nav</string>
     <string name="touch_settings">Set</string>
