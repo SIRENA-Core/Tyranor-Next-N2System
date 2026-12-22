@@ -257,8 +257,7 @@ internal sealed partial class Builtins
             name, parent, priority, Backlog, _ctx.RenderContext.Text, _ctx.FontSettings,
             number("SYSTEM_backlog_row_max", 16),
             number("SYSTEM_backlog_row_interval", 30),
-            // The original takes the columns from System.ini; 32 is what Muramasa ships.
-            columns: 32);
+            columns: _ctx.SystemIni.Number("word_in_row", 8, 200, fallback: 32));
         view.Transform.Position = new Vector3(
             number("SYSTEM_backlog_position_x", 0), number("SYSTEM_backlog_position_y", 0), 0);
         _world.AddEntity(view);

@@ -38,7 +38,23 @@ internal sealed partial class GameContext : ISaveHost
         Saves.RegisterEntity(Sound.EntityKind, (name, parent, reader)
             => Sound.Load(name, parent, reader, AudioContext, Content.TryOpenStream, RootLog));
         Saves.LoadGlobals();
+        ApplySystemIni();
         VM.SystemVariables.SavePath = ConstantValue.String(SaveStore.VirtualRoot);
+    }
+
+    internal SystemIni SystemIni { get; private set; } = SystemIni.Empty;
+
+    // The original engine hands the configured volumes to the scripts as "*_default"; the
+    // config screen resets to them, and reads a missing one as silence.
+    private void ApplySystemIni()
+    {
+        if (Content.TryOpenStream("system/system.ini") is { } stream) { SystemIni = SystemIni.Parse(stream); }
+        SystemVariableLookup sys = VM.SystemVariables;
+        foreach (string kind in (ReadOnlySpan<string>)["bgm", "se", "voice"])
+        {
+            sys.TrySetNumber($"SYSTEM_sound_volume_{kind}_default",
+                SystemIni.Number($"{kind}_volume", 0, 1000, fallback: 1000));
+        }
     }
 
     SpriteTexture ISaveHost.LoadTexture(string path, DesignRectU? sourceRect)
