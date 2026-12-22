@@ -594,6 +594,9 @@ internal sealed partial class Builtins : BuiltInFunctions
 
     public override void SelectEnd()
     {
+        // The loop is over, by a choice or a "break". A tap latched for it (one that closed a
+        // dialog by way of #SYSTEM_l_button_down) must not press a button of the next loop.
+        _ctx.InputContext.DiscardPending();
         _choiceController?.SelectEnd();
     }
 

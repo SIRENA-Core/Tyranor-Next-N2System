@@ -17,6 +17,7 @@ namespace NitroSharp;
 internal sealed partial class Builtins
 {
     private readonly List<Scrollbar> _scrollbars = [];
+    private readonly List<BacklogView> _backlogViews = [];
     private readonly List<Entity> _disused = [];
     private bool _animated;
     private bool _presentRequested;
@@ -57,6 +58,23 @@ internal sealed partial class Builtins
     internal void UpdatePointerControls()
     {
         InputContext input = _ctx.InputContext;
+        for (int i = _backlogViews.Count - 1; i >= 0; i--)
+        {
+            BacklogView view = _backlogViews[i];
+            if (!IsAttached(view))
+            {
+                _backlogViews.RemoveAt(i);
+                continue;
+            }
+            if (view.IsEffectivelyEnabled)
+            {
+                view.DragText(
+                    input.PointerPressed,
+                    input.PointerDown,
+                    _ctx.RenderContext.ScreenToDesign(input.PointerPosition),
+                    view.GetSize(_ctx.RenderContext));
+            }
+        }
         for (int i = _scrollbars.Count - 1; i >= 0; i--)
         {
             Scrollbar scrollbar = _scrollbars[i];
@@ -261,6 +279,7 @@ internal sealed partial class Builtins
         view.Transform.Position = new Vector3(
             number("SYSTEM_backlog_position_x", 0), number("SYSTEM_backlog_position_y", 0), 0);
         _world.AddEntity(view);
+        _backlogViews.Add(view);
     }
 
     public override void SetBacklog(string text) => Backlog.Add(text);

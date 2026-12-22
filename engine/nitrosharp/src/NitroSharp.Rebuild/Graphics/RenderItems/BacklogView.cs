@@ -43,6 +43,29 @@ internal sealed class BacklogView : RenderItem
     public int Columns { get; }
     public Scrollbar? Scrollbar { get; set; }
 
+    // Where a finger dragging the text was in the last frame, in design coordinates.
+    private float? _dragY;
+
+    /// <summary>
+    /// A finger on the text drags it: downwards brings the older lines, a row per row height.
+    /// The official scrollbar follows, being what holds the position.
+    /// </summary>
+    public void DragText(bool pressed, bool down, Vector2 pointer, DesignSize size)
+    {
+        var origin = new Vector2(Transform.Position.X, Transform.Position.Y);
+        if (pressed)
+        {
+            Vector2 inside = pointer - origin;
+            _dragY = inside.X >= 0 && inside.Y >= 0 && inside.X <= size.Width && inside.Y <= size.Height
+                ? pointer.Y
+                : null;
+        }
+        if (!down) { _dragY = null; }
+        if (_dragY is not { } last || Scrollbar is not { } scrollbar || RowHeight <= 0) { return; }
+        scrollbar.Value += (pointer.Y - last) / RowHeight * scrollbar.LineStep;
+        _dragY = pointer.Y;
+    }
+
     public override DesignSize GetSize(RenderContext ctx)
         => new(Columns * (_font.DefaultFontSize.Value.Value / 64.0f), RowCount * RowHeight);
 

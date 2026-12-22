@@ -31,6 +31,7 @@ public sealed partial class SaveTests
 
         public KeyWindow Window { get; } = new();
         public InputContext Input { get; }
+        public World World => _game.Host.World;
 
         public void Frame(int count = 1)
         {

@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using NitroSharp.Graphics;
 using NitroSharp.Input;
 using NitroSharp.NsScript;
@@ -159,5 +162,49 @@ public sealed partial class SaveTests
         Assert.True(keyboard.IsSet("keydown_l"));
         Assert.False(keyboard.IsSet("r_button_down"));
         Assert.False(keyboard.IsSet("keydown_esc"));
+    }
+
+    [Fact]
+    public void ATapThatEndsASelectLoopDoesNotReachTheNextOne()
+    {
+        using var keyboard = new Keyboard(_root);
+        keyboard.Window.Click(MouseButton.Left, down: true);
+        keyboard.Frame();
+        Assert.NotNull(keyboard.Input.PendingClick);
+
+        // The dialog saw the button variable and left its loop.
+        var context = (GameContext)RuntimeHelpers.GetUninitializedObject(typeof(GameContext));
+        Set(context, nameof(GameContext.World), keyboard.World);
+        Set(context, nameof(GameContext.InputContext), keyboard.Input);
+        new Builtins(context).SelectEnd();
+
+        Assert.Null(keyboard.Input.PendingClick);
+
+        static void Set(object target, string property, object value)
+            => target.GetType()
+                .GetField($"<{property}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(target, value);
+    }
+
+    [Fact]
+    public void DraggingTheBacklogTextMovesItsScrollbar()
+    {
+        var bar = new Scrollbar("bar", null, 0, new Vector2(0, 100), new Vector2(0, 0), 0, "",
+            SpriteTexture.SolidColor(default, new NitroSharp.SizeU<NitroSharp.DesignPixel>(1, 1))) { LineStep = 0.1f };
+        var view = new BacklogView("log", null, 0, new Backlog(), null!, new FontSettings(), 10, 20, 10)
+        {
+            Scrollbar = bar
+        };
+        var size = new DesignSize(200, 200);
+
+        view.DragText(pressed: true, down: true, new Vector2(50, 50), size);
+        view.DragText(pressed: false, down: true, new Vector2(50, 90), size);
+        Assert.Equal(0.2f, bar.Value, precision: 3);
+
+        // A finger that started outside the text does nothing, nor does a released one.
+        view.DragText(pressed: false, down: false, new Vector2(50, 90), size);
+        view.DragText(pressed: true, down: true, new Vector2(500, 50), size);
+        view.DragText(pressed: false, down: true, new Vector2(500, 150), size);
+        Assert.Equal(0.2f, bar.Value, precision: 3);
     }
 }
