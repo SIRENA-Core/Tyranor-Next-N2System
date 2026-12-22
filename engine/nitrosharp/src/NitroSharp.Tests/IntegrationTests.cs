@@ -1,0 +1,147 @@
+using System;
+using System.IO;
+using NitroSharp.Graphics;
+using NitroSharp.Input;
+using NitroSharp.NsScript;
+using NitroSharp.NsScript.VM;
+using NitroSharp.Text;
+using NitroSharp.Ui;
+using Veldrid;
+using Xunit;
+using DesignSize = NitroSharp.Size<NitroSharp.DesignPixel>;
+
+namespace NitroSharp.Tests;
+
+/// <summary>Where the save system, the official screens and the Android back key meet.</summary>
+public sealed partial class SaveTests
+{
+    private const string StoryScript = """
+        chapter main { WaitKey(); }
+
+        scene talk
+        {
+        <PRE box00>
+        [text001]
+        第一页的正文。
+
+        第二页的正文。</PRE>
+            WaitKey();
+        }
+        """;
+
+    [Fact]
+    public void LoadBringsBackTheBacklog()
+    {
+        using var game = new Harness(_root);
+        var backlog = new Backlog();
+        game.Saves.Register(backlog);
+        backlog.Add("第一句");
+        backlog.Add("第二句");
+        Assert.True(game.Saves.Save(1));
+
+        backlog.Clear();
+        backlog.Add("读档前的另一句");
+        Assert.True(game.Saves.Load(1));
+
+        Assert.Equal(["第一句", "第二句"], backlog.Entries);
+    }
+
+    [Fact]
+    public void LoadBringsBackTheDialoguePageBeingRead()
+    {
+        using var game = new Harness(_root, StoryScript);
+        World world = game.Host.World;
+        Thread main = world.MainProcess.MainThread;
+        NsScriptThreadState scene = game.Vm.CreateThread("game", "talk")!.Value;
+        DialogueBlockRef block = game.Vm.FindDialogueBlock(ref scene, "talk", "text001")!.Value;
+        var font = new FontSettings
+        {
+            DefaultFont = new FontFaceKey("VL Gothic", FontStyle.Regular),
+            DefaultFontSize = new PtFontSize(18),
+            Vertical = true
+        };
+        // Text, wait, clear, text: the reader is on the second page, four characters in.
+        var position = new DialogueTextState(
+            block, font, 800, 200, 30, Events: 4, Revealed: 4, Waiting: true, Done: false,
+            NoLog: false, NoIcon: true, Instant: false);
+        DialogueText text = game.Host.RestoreDialogueText(EntityName.Parse("page"), main, 7, position);
+        world.AddEntity(text).SetAlias(EntityAlias.Parse("text001"));
+        main.Wait(new Thread.WaitOperation(Thread.WaitCondition.TextPage, EntityQuery.Parse("@text001"), null));
+        world.BeginFrame();
+        DesignSize size = text.GetSize(null!);
+        Assert.True(size.Width > 0);
+        Assert.True(game.Saves.Save(1));
+
+        world.DestroyEntity(text);
+        world.BeginFrame();
+        Assert.True(game.Saves.Load(1));
+
+        Thread restoredMain = game.Host.World.MainProcess.MainThread;
+        var found = game.Host.World.Query(EntityQuery.Parse("@text001"));
+        Assert.Equal(1, found.Count);
+        DialogueText restored = Assert.IsType<DialogueText>(found[0]);
+        Assert.Equal(Thread.WaitCondition.TextPage, restoredMain.PendingWait!.Value.Condition);
+        DialogueTextState state = restored.State;
+        Assert.Equal((4, 4.0f, true, false), (state.Events, state.Revealed, state.Waiting, state.Done));
+        Assert.True(state.Font.Vertical);
+        Assert.True(state.NoIcon);
+        Assert.Equal(size, restored.GetSize(null!));
+        Assert.Equal(7, restored.Priority);
+    }
+
+    [Fact]
+    public void BackRouteDependsOnTheScreen()
+    {
+        (Key, string)? menu = (Key.M, "nss/sys_menu.nss");
+        BackRoute route(string? screen, bool locked = false, bool reading = true, bool movie = false)
+            => BackRoute.Decide(movie, screen, "sys_menu", menu, locked, reading);
+
+        Assert.Equal(new BackRoute(BackKind.OpenMenu, "nss/sys_menu.nss"), route(null));
+        Assert.Equal(new BackRoute(BackKind.PressKey, Key: Key.M), route("sys_menu"));
+        Assert.Equal(BackKind.Cancel, route("sys_config").Kind);
+        Assert.Equal(BackKind.Cancel, route("sys_backlog", locked: true).Kind);
+        // Title screen and choices lock the menu: the game decides.
+        Assert.Equal(BackKind.Game, route(null, locked: true).Kind);
+        Assert.Equal(BackKind.Game, route(null, reading: false).Kind);
+        Assert.Equal(BackKind.Swallow, route(null, movie: true).Kind);
+        // A game without its own menu shortcut keeps the plain behaviour.
+        Assert.Equal(BackKind.Game, BackRoute.Decide(false, null, "sys_menu", null, false, true).Kind);
+    }
+
+    [Fact]
+    public void BackOnTheStoryOpensTheMenuWithoutAskingToQuit()
+    {
+        using var keyboard = new Keyboard(_root);
+        keyboard.Window.Press(Key.Escape, down: true);
+        keyboard.Frame(new BackRoute(BackKind.OpenMenu, "nss/sys_menu.nss"));
+
+        Assert.True(keyboard.Input.TryConsumeShortcut(out string script));
+        Assert.Equal("nss/sys_menu.nss", script);
+        Assert.False(keyboard.IsSet("keydown_esc"));
+        Assert.False(keyboard.IsSet("r_button_down"));
+    }
+
+    [Fact]
+    public void BackOnASystemScreenOnlyCancels()
+    {
+        using var keyboard = new Keyboard(_root);
+        keyboard.Window.Press(Key.Escape, down: true);
+        keyboard.Frame(new BackRoute(BackKind.Cancel));
+
+        Assert.True(keyboard.IsSet("r_button_down"));
+        Assert.False(keyboard.IsSet("keydown_esc"));
+        Assert.False(keyboard.Input.TryConsumeShortcut(out _));
+    }
+
+    [Fact]
+    public void BackOnTheMenuPressesItsOwnKeyOnly()
+    {
+        using var keyboard = new Keyboard(_root);
+        keyboard.Window.Press(Key.Escape, down: true);
+        keyboard.Frame(new BackRoute(BackKind.PressKey, Key: Key.L));
+
+        Assert.True(keyboard.IsSet("keydown_l"));
+        Assert.False(keyboard.IsSet("r_button_down"));
+        Assert.False(keyboard.IsSet("keydown_esc"));
+    }
+}

@@ -80,7 +80,7 @@ internal sealed partial class Builtins
             kind,
             () => _ctx.Content.TryOpenStream(audioPath),
             _ctx.AudioContext,
-            _ctx.RootLog);
+            _ctx.RootLog) { SourcePath = audioPath };
         _world.AddEntity(sound);
         ApplySystemVolume(sound);
         return sound;

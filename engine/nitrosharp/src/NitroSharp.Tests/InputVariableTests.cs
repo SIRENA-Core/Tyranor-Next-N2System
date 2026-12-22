@@ -37,6 +37,8 @@ public sealed partial class SaveTests
             for (int i = 0; i < count; i++) { Input.Update(Window, _game.Vm.SystemVariables); }
         }
 
+        public void Frame(BackRoute back) => Input.Update(Window, _game.Vm.SystemVariables, back);
+
         public bool IsSet(string name) => _game.Vm.SystemVariables.IsSet("SYSTEM_" + name);
         public void ScriptClears(string name) => _game.Vm.SystemVariables.TrySet("SYSTEM_" + name, false);
 

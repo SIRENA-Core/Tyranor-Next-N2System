@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using NitroSharp.Content;
 using NitroSharp.Graphics;
+using NitroSharp.Media;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.VM;
 using NitroSharp.Saving;
@@ -33,6 +34,9 @@ internal sealed partial class GameContext : ISaveHost
             LogManager.GetLogger("Saves"));
         Saves = new SaveManager(this, store, Profile.Name, LogManager.GetLogger("Saves"));
         Saves.Register(Builtins.ReadRecord);
+        Saves.Register(Builtins.Backlog);
+        Saves.RegisterEntity(Sound.EntityKind, (name, parent, reader)
+            => Sound.Load(name, parent, reader, AudioContext, Content.TryOpenStream, RootLog));
         Saves.LoadGlobals();
         VM.SystemVariables.SavePath = ConstantValue.String(SaveStore.VirtualRoot);
     }
@@ -48,6 +52,15 @@ internal sealed partial class GameContext : ISaveHost
     Entity ISaveHost.CreateTextBlock(EntityName name, Entity parent, int priority, string markup,
         FontSettings font, uint? maxWidth, uint? maxHeight)
         => new TextBlock(name, parent, priority, markup, RenderContext.Text, font, maxWidth, maxHeight);
+
+    DialogueText ISaveHost.RestoreDialogueText(
+        EntityName name, Entity parent, int priority, DialogueTextState state)
+    {
+        DialogueText text = Builtins.NewDialogueText(
+            name, parent, priority, state.Block, state.Font, state.MaxWidth, state.MaxHeight, state.LineSpacing);
+        text.Restore(GlyphRasterizer, state);
+        return text;
+    }
 
     void ISaveHost.ClearInput() => InputContext.ClearTriggers();
 

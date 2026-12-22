@@ -19,6 +19,21 @@ internal enum PageStatus
     Done
 }
 
+/// <summary>What a save keeps of a <see cref="DialogueText"/>; the text itself is in the script.</summary>
+internal sealed record DialogueTextState(
+    DialogueBlockRef Block,
+    FontSettings Font,
+    uint MaxWidth,
+    uint MaxHeight,
+    int LineSpacing,
+    int Events,
+    float Revealed,
+    bool Waiting,
+    bool Done,
+    bool NoLog,
+    bool NoIcon,
+    bool Instant);
+
 /// <summary>LoadText: a dialogue block shown page by page while its thread is in WaitText.</summary>
 internal sealed class DialogueText : RenderItem
 {
@@ -37,6 +52,12 @@ internal sealed class DialogueText : RenderItem
     private bool _waiting;
     private bool _done;
     private bool _iconRequested;
+    private readonly FontSettings _font;
+    private readonly uint _maxWidth;
+    private readonly uint _maxHeight;
+    private readonly int _lineSpacing;
+    // Pager events taken so far: replaying as many rebuilds the page on load.
+    private int _events;
     private readonly IconPathPattern _fallbackIcon;
     private float _glyphInterval = 25.0f;
 
@@ -56,6 +77,10 @@ internal sealed class DialogueText : RenderItem
         Action<string> log) : base(name, parent, priority)
     {
         Block = block;
+        _font = fontSettings;
+        _maxWidth = maxWidth;
+        _maxHeight = maxHeight;
+        _lineSpacing = lineSpacing;
         _pager = new DialoguePager(steps);
         _textContext = textContext;
         _layout = new TextLayout(maxWidth, maxHeight, lineSpacing > 0 ? lineSpacing : null,
@@ -114,6 +139,7 @@ internal sealed class DialogueText : RenderItem
         while (true)
         {
             PagerEvent next = _pager.Next();
+            _events++;
             switch (next.Kind)
             {
                 case PagerEventKind.Clear:
@@ -140,6 +166,46 @@ internal sealed class DialogueText : RenderItem
                     return PageStatus.Done;
             }
         }
+    }
+
+    public DialogueTextState State => new(
+        Block, _font, _maxWidth, _maxHeight, _lineSpacing,
+        _events, _revealed, _waiting, _done, NoLog, NoIcon, Instant);
+
+    /// <summary>
+    /// Brings a freshly built text to a saved position. Voices and code blocks of the replayed
+    /// part are not run again, and nothing is logged twice.
+    /// </summary>
+    public void Restore(GlyphRasterizer glyphRasterizer, DialogueTextState state)
+    {
+        while (_events < state.Events)
+        {
+            PagerEvent next = _pager.Next();
+            _events++;
+            switch (next.Kind)
+            {
+                case PagerEventKind.Clear:
+                    _layout.Clear();
+                    break;
+                case PagerEventKind.Text:
+                    Append(glyphRasterizer, next.Step);
+                    break;
+                case PagerEventKind.Wait:
+                    _unlogged.Clear();
+                    break;
+                case PagerEventKind.End:
+                    _events = state.Events;
+                    break;
+            }
+        }
+        _revealed = Math.Clamp(state.Revealed, 0, _layout.Glyphs.Length);
+        Span<float> opacity = _layout.GetOpacityValuesMut(..);
+        for (int i = 0; i < opacity.Length; i++) { opacity[i] = Math.Clamp(_revealed - i, 0, 1); }
+        _waiting = state.Waiting;
+        _done = state.Done;
+        NoLog = state.NoLog;
+        NoIcon = state.NoIcon;
+        Instant = state.Instant;
     }
 
     private void Append(GlyphRasterizer glyphRasterizer, in DialogueStep step)

@@ -23,6 +23,7 @@ internal interface ISaveHost
     byte[]? EncodeTexture(in SpriteTexture texture);
     Entity CreateTextBlock(EntityName name, Entity parent, int priority, string markup, FontSettings font,
         uint? maxWidth, uint? maxHeight);
+    DialogueText RestoreDialogueText(EntityName name, Entity parent, int priority, DialogueTextState state);
     RgbaImage? CaptureScreen();
     void ClearInput();
 }

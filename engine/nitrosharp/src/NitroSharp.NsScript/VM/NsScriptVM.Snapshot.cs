@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using MessagePack;
 using NitroSharp.NsScript.Primitives;
@@ -134,6 +135,14 @@ public sealed class VmStateWriter
         }
     }
 
+    public void WriteDialogueBlock(in DialogueBlockRef block)
+    {
+        _writer.Write(block.Module.Name);
+        _writer.Write(block.Module.LayoutHash);
+        _writer.Write(block.SubroutineIndex);
+        _writer.Write(block.BlockIndex);
+    }
+
     public void WriteThread(in NsScriptThreadState thread)
     {
         NsScriptThreadState state = thread;
@@ -250,6 +259,31 @@ public sealed class VmStateReader
         return new VmGlobals(_vm, flags, values);
     }
 
+    public DialogueBlockRef ReadDialogueBlock()
+    {
+        (NsxModule module, ushort subroutine) = ReadSubroutine();
+        int block = _reader.ReadInt32();
+        ImmutableArray<CompiledDialogueBlock> blocks = module.GetSubroutine(subroutine).DialogueBlocks;
+        return (uint)block < (uint)blocks.Length
+            ? new DialogueBlockRef(module, subroutine, block, blocks[block])
+            : throw new InvalidDataException("Dialogue block is out of range.");
+    }
+
+    private (NsxModule Module, ushort Subroutine) ReadSubroutine()
+    {
+        string moduleName = _reader.ReadString();
+        uint fingerprint = _reader.ReadUInt32();
+        ushort subroutine = _reader.ReadUInt16();
+        if (moduleName.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(moduleName))
+        {
+            throw new InvalidDataException($"Bad module name '{moduleName}'.");
+        }
+        NsxModule module = _vm.GetModule(moduleName);
+        return module.LayoutHash == fingerprint
+            ? (module, subroutine)
+            : throw new InvalidDataException($"Script '{moduleName}' has changed since the game was saved.");
+    }
+
     public NsScriptThreadState ReadThread()
     {
         int depth = ReadCount();
@@ -260,19 +294,8 @@ public sealed class VmStateReader
         };
         for (int i = 0; i < depth; i++)
         {
-            string moduleName = _reader.ReadString();
-            uint fingerprint = _reader.ReadUInt32();
-            ushort subroutine = _reader.ReadUInt16();
+            (NsxModule module, ushort subroutine) = ReadSubroutine();
             int pc = _reader.ReadInt32();
-            if (moduleName.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(moduleName))
-            {
-                throw new InvalidDataException($"Bad module name '{moduleName}'.");
-            }
-            NsxModule module = _vm.GetModule(moduleName);
-            if (module.LayoutHash != fingerprint)
-            {
-                throw new InvalidDataException($"Script '{moduleName}' has changed since the game was saved.");
-            }
             if ((uint)pc >= (uint)module.Code.Length)
             {
                 throw new InvalidDataException("Program counter is out of range.");

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
+using NitroSharp.Saving;
 
 namespace NitroSharp.Ui;
 
@@ -8,7 +10,7 @@ namespace NitroSharp.Ui;
 /// Text history. <see cref="Entries"/> is the whole state (what a save has to keep);
 /// wrapped lines are derived from it.
 /// </summary>
-internal sealed class Backlog
+internal sealed class Backlog : ISaveParticipant
 {
     public const int Capacity = 500;
 
@@ -18,6 +20,25 @@ internal sealed class Backlog
 
     public IReadOnlyList<string> Entries => _entries;
     public int Version { get; private set; }
+
+    string ISaveParticipant.SaveKey => "backlog";
+    SaveScope ISaveParticipant.SaveScope => SaveScope.Slot;
+
+    void ISaveParticipant.Save(BinaryWriter writer)
+    {
+        writer.Write(_entries.Count);
+        foreach (string entry in _entries) { writer.Write(entry); }
+    }
+
+    void ISaveParticipant.Load(BinaryReader? reader)
+    {
+        var entries = new List<string>();
+        for (int i = 0, count = reader?.ReadInt32() ?? 0; i < count && i < Capacity; i++)
+        {
+            entries.Add(reader!.ReadString());
+        }
+        Restore(entries);
+    }
 
     public void Add(string text)
     {

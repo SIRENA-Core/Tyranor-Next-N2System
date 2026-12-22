@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using NitroSharp.Media.OpenAL;
 using NitroSharp.NsScript;
+using NitroSharp.Saving;
 
 namespace NitroSharp.Media;
 
@@ -18,8 +19,20 @@ namespace NitroSharp.Media;
 /// The device gain is the product of both, recomputed every frame so a slider
 /// change affects sounds that are already playing.
 /// </summary>
-internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
+internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity, ISaveableEntity
 {
+    public const string EntityKind = "sound";
+
+    /// <summary>The file in the game data; a sound without one is not saved.</summary>
+    public string? SourcePath { get; init; }
+
+    // Where the ramps are heading: a save keeps the end of a fade, not a value in the middle of it.
+    private float _targetVolume = 1.0f;
+    private float _targetRate = 1.0f;
+    private float _targetPan;
+    // Loaded from a save: starts on the first frame of the restored world.
+    private bool _playPending;
+
     private readonly AudioContext _audioContext;
     private readonly Func<Stream?> _openStream;
     private PooledAudioSource _audioSource;
@@ -102,7 +115,7 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
 
     /// <summary>A rebuild in progress counts as playing: the sound must neither
     /// be collected as Disused nor release a WaitPlay.</summary>
-    public bool IsMediaPlaying => _restartPending || Stream.IsPlaying;
+    public bool IsMediaPlaying => _playPending || _restartPending || Stream.IsPlaying;
 
     public TimeSpan Elapsed => _restartPending ? _startAt : Stream.Elapsed;
 
@@ -184,6 +197,13 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
     {
         if (_disposed) { return; }
         CompleteRestart();
+        if (_playPending)
+        {
+            _playPending = false;
+            bool paused = _scriptPaused;
+            Play();
+            if (paused) { Pause(); }
+        }
 
         _volumeAnimation?.Update(milliseconds);
         if (_volumeAnimation is { HasCompleted: true }) { _volumeAnimation = null; }
@@ -284,6 +304,7 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
     public void Stop()
     {
         _scriptPaused = false;
+        _playPending = false;
         _restartPending = false;
         _startAt = TimeSpan.Zero;
         Stream.Stop();
@@ -343,6 +364,7 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
 
     public void AnimatePlaybackRate(float target, TimeSpan duration, NsEaseFunction easeFunction)
     {
+        _targetRate = target;
         _rateAnimation = null;
         if (duration > TimeSpan.Zero)
         {
@@ -357,6 +379,7 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
 
     public void AnimatePan(float target, TimeSpan duration, NsEaseFunction easeFunction)
     {
+        _targetPan = target;
         _panAnimation = null;
         if (duration > TimeSpan.Zero)
         {
@@ -372,6 +395,7 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
     public void AnimateVolume(float target, TimeSpan duration)
     {
         float clamped = Math.Clamp(target, 0.0f, 1.0f);
+        _targetVolume = clamped;
         if (duration > TimeSpan.Zero)
         {
             _volumeAnimation = new VolumeAnimation(this, Volume, clamped, duration, NsEaseFunction.Linear);
@@ -381,6 +405,66 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity
             _volumeAnimation = null;
             Volume = clamped;
         }
+    }
+
+    string ISaveableEntity.SaveKind => EntityKind;
+
+    void ISaveableEntity.Save(BinaryWriter writer)
+    {
+        // Music and looping ambience go on after a load; a one-shot or a voice is not replayed,
+        // and neither is a loop that was fading out to be destroyed.
+        bool resume = (IsMediaPlaying || (_scriptPaused && _playbackStarted))
+            && (Kind == NsAudioKind.BackgroundMusic || Stream.Looping)
+            && !(DestroyWhenIdle && _targetVolume <= 0);
+        writer.Write(SourcePath ?? string.Empty);
+        writer.Write((int)Kind);
+        writer.Write(_targetVolume);
+        writer.Write(_targetRate);
+        writer.Write(_targetPan);
+        writer.Write(Stream.Looping);
+        writer.Write(Stream.LoopRegion is not null);
+        if (Stream.LoopRegion is { } region)
+        {
+            writer.Write(region.Start.Ticks);
+            writer.Write(region.End.Ticks);
+        }
+        writer.Write(resume);
+        writer.Write(_scriptPaused);
+    }
+
+    /// <summary>Rebuilds a saved sound; a blank placeholder when its file cannot be opened.</summary>
+    public static Entity Load(
+        EntityName name, Entity parent, BinaryReader reader,
+        AudioContext audioContext, Func<string, Stream?> open, ZeroLog.Log log)
+    {
+        string path = reader.ReadString();
+        var kind = (NsAudioKind)reader.ReadInt32();
+        float volume = reader.ReadSingle(), rate = reader.ReadSingle(), pan = reader.ReadSingle();
+        bool looping = reader.ReadBoolean();
+        LoopRegion? region = reader.ReadBoolean()
+            ? new LoopRegion(TimeSpan.FromTicks(reader.ReadInt64()), TimeSpan.FromTicks(reader.ReadInt64()))
+            : null;
+        bool resume = reader.ReadBoolean(), paused = reader.ReadBoolean();
+        if (path.Length == 0) { return new BlankEntity(name, parent); }
+
+        Sound sound;
+        try
+        {
+            sound = new Sound(name, parent, kind, () => open(path), audioContext, log) { SourcePath = path };
+        }
+        catch (Exception e)
+        {
+            log.Warn($"Cannot restore '{path}': {e.GetBaseException().Message}");
+            return new BlankEntity(name, parent);
+        }
+        sound.AnimateVolume(volume, TimeSpan.Zero);
+        sound.AnimatePlaybackRate(rate, TimeSpan.Zero, NsEaseFunction.Linear);
+        sound.AnimatePan(pan, TimeSpan.Zero, NsEaseFunction.Linear);
+        if (region is not null) { sound.Stream.SetLoopRegion(region); }
+        sound.Stream.ToggleLooping(looping);
+        sound._playPending = resume;
+        sound._scriptPaused = resume && paused;
+        return sound;
     }
 
     public override bool Request(NsEntityAction action)

@@ -150,6 +150,16 @@ internal sealed partial class InputContext(GameWindow window) : IDisposable
         }
     }
 
+    /// <summary>The key and script of a registered shortcut.</summary>
+    public (Key Key, string Script)? FindShortcut(Func<string, bool> scriptMatches)
+    {
+        foreach ((Key key, string script) in _shortcuts)
+        {
+            if (scriptMatches(script)) { return (key, script); }
+        }
+        return null;
+    }
+
     public bool TryConsumeShortcut(out string scriptPath)
     {
         if (_pendingShortcut is { } pending)
@@ -162,7 +172,7 @@ internal sealed partial class InputContext(GameWindow window) : IDisposable
         return false;
     }
 
-    public void Update(GameWindow window, SystemVariableLookup? systemVariables)
+    public void Update(GameWindow window, SystemVariableLookup? systemVariables, BackRoute back = default)
     {
         Snapshot = window.PumpEvents();
         UpdatePointerState();
@@ -180,6 +190,8 @@ internal sealed partial class InputContext(GameWindow window) : IDisposable
             PollAction(action);
         }
 
+        if (back.Kind == BackKind.OpenMenu && BackPressed) { _pendingShortcut = back.MenuScript; }
+
         _confirmTriggered =
             Snapshot.IsKeyDown(Key.Return) ||
             Snapshot.IsKeyDown(Key.KeypadEnter) ||
@@ -189,7 +201,7 @@ internal sealed partial class InputContext(GameWindow window) : IDisposable
 
         if (systemVariables is null) { return; }
         SystemVariableLookup sys = systemVariables;
-        UpdateScriptVariables(sys);
+        UpdateScriptVariables(sys, back);
         set(out sys.X360StartButtonDown, IsActionDown(InputAction.Advance));
         set(out sys.X360AButtonDown, IsActionDown(InputAction.Advance));
         set(out sys.X360BButtonDown, IsActionDown(InputAction.Back));
@@ -207,6 +219,8 @@ internal sealed partial class InputContext(GameWindow window) : IDisposable
             target = ConstantValue.Boolean(value);
         }
     }
+
+    private bool BackPressed => Snapshot.IsKeyDown(Key.Escape) || Gamepad.IsButtonDown(GamepadButton.EastB);
 
     private void UpdatePointerState()
     {

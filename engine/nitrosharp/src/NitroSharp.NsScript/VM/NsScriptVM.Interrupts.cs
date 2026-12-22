@@ -8,6 +8,7 @@ namespace NitroSharp.NsScript.VM;
 public readonly record struct DialogueBlockRef(
     NsxModule Module,
     ushort SubroutineIndex,
+    int BlockIndex,
     CompiledDialogueBlock Block);
 
 public sealed partial class NsScriptVM
@@ -31,9 +32,20 @@ public sealed partial class NsScriptVM
                 {
                     Subroutine subroutine = frame.Module.GetSubroutine(frame.SubroutineIndex);
                     return new DialogueBlockRef(
-                        frame.Module, frame.SubroutineIndex, subroutine.DialogueBlocks[block]);
+                        frame.Module, frame.SubroutineIndex, block, subroutine.DialogueBlocks[block]);
                 }
             }
+        }
+        return null;
+    }
+
+    /// <summary>The module nearest the top of the thread's call stack that matches, if any.</summary>
+    public string? FindModuleOnStack(ref NsScriptThreadState thread, Func<string, bool> matches)
+    {
+        for (int i = thread.CallFrameStack.Count - 1; i >= 0; i--)
+        {
+            string name = thread.CallFrameStack.AsSpan(i, 1)[0].Module.Name;
+            if (matches(name)) { return name; }
         }
         return null;
     }

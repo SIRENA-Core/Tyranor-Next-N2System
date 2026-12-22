@@ -124,7 +124,6 @@ public sealed class MovieSessionTests
         }
 
         public bool IsMediaPlaying => _source.IsPlaying;
-        public bool DestroyWhenIdle => false;
         public void SuspendMedia() => _source.Pause();
         public void ResumeMedia() => _source.Resume();
     }

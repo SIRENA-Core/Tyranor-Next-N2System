@@ -32,7 +32,8 @@ internal static class WorldSnapshot
         Text,
         Choice,
         Thread,
-        Custom
+        Custom,
+        Dialogue
     }
 
     public static void Write(
@@ -156,6 +157,25 @@ internal static class WorldSnapshot
                 writer.Write(maxWidth ?? uint.MaxValue);
                 writer.Write(maxHeight ?? uint.MaxValue);
                 WriteVisual(writer, text);
+                break;
+            case DialogueText dialogue:
+                writer.Write((byte)Kind.Dialogue);
+                entity.SaveFlags(writer);
+                writer.Write(dialogue.Priority);
+                DialogueTextState state = dialogue.State;
+                vm.WriteDialogueBlock(state.Block);
+                WriteFont(writer, state.Font);
+                writer.Write(state.MaxWidth);
+                writer.Write(state.MaxHeight);
+                writer.Write(state.LineSpacing);
+                writer.Write(state.Events);
+                writer.Write(state.Revealed);
+                writer.Write(state.Waiting);
+                writer.Write(state.Done);
+                writer.Write(state.NoLog);
+                writer.Write(state.NoIcon);
+                writer.Write(state.Instant);
+                WriteVisual(writer, dialogue);
                 break;
             case Choice choice:
                 writer.Write((byte)Kind.Choice);
@@ -314,6 +334,21 @@ internal static class WorldSnapshot
                 else { ReadVisual(reader, new SolidColorRect(name, parent, priority, default, default)); }
                 break;
             }
+            case Kind.Dialogue:
+            {
+                int priority = reader.ReadInt32();
+                var state = new DialogueTextState(
+                    vm.ReadDialogueBlock(), ReadFont(reader),
+                    reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadInt32(),
+                    reader.ReadInt32(), reader.ReadSingle(),
+                    reader.ReadBoolean(), reader.ReadBoolean(), reader.ReadBoolean(),
+                    reader.ReadBoolean(), reader.ReadBoolean());
+                if (state.Events is < 0 or > 100_000) { throw new InvalidDataException("Bad reading position."); }
+                DialogueText text = host.RestoreDialogueText(name, parent, priority, state);
+                order.Add((ReadVisual(reader, text), text));
+                entity = text;
+                break;
+            }
             case Kind.Choice:
                 var choice = new Choice(name, parent);
                 choice.LoadState(reader);
@@ -427,6 +462,7 @@ internal static class WorldSnapshot
         writer.Write(font.DefaultOutlineColor is not null);
         if (font.DefaultOutlineColor is { } outline) { writer.Write(outline); }
         writer.Write(font.RubyFontSizeMultiplier);
+        writer.Write(font.Vertical);
 
         void WriteFace(FontFaceKey face)
         {
@@ -443,14 +479,16 @@ internal static class WorldSnapshot
         var size = new PtFontSize(FreeTypeBindings.Fixed26Dot6.FromRawValue(reader.ReadInt32()));
         var color = reader.ReadVector4();
         System.Numerics.Vector4? outline = reader.ReadBoolean() ? reader.ReadVector4() : null;
+        float ruby = reader.ReadSingle();
         return new FontSettings
         {
+            Vertical = reader.ReadBoolean(),
             DefaultFont = defaultFont,
             ItalicFont = italic,
             DefaultFontSize = size,
             DefaultTextColor = color,
             DefaultOutlineColor = outline,
-            RubyFontSizeMultiplier = reader.ReadSingle()
+            RubyFontSizeMultiplier = ruby
         };
     }
 }

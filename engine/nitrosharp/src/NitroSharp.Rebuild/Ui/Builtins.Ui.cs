@@ -283,20 +283,27 @@ internal sealed partial class Builtins
         }
         if (!ResolveEntityPath(boxName, out EntityName name, out Entity? parent)) { return; }
 
-        var text = new DialogueText(
-            name, parent,
+        DialogueText text = NewDialogueText(
+            name, parent!,
             parent is RenderItem box ? box.Priority : 0,
-            block,
-            DialogueScript.Build(block, _ctx.FontSettings),
+            block, _ctx.FontSettings,
+            maxWidth, maxHeight, lineSpacing);
+        _world.AddEntity(text);
+        text.SetAlias(EntityAlias.Parse(blockName));
+    }
+
+    internal DialogueText NewDialogueText(
+        EntityName name, Entity parent, int priority, in DialogueBlockRef block, FontSettings font,
+        uint maxWidth, uint maxHeight, int lineSpacing)
+        => new(
+            name, parent, priority, block,
+            DialogueScript.Build(block, font),
             _ctx.RenderContext.Text,
-            _ctx.FontSettings,
+            font,
             maxWidth, maxHeight, lineSpacing,
             _ctx.Profile.IconPathPatterns.WaitPage,
             voice => PlayDialogueVoice(voice),
             LogDialogue);
-        _world.AddEntity(text);
-        text.SetAlias(EntityAlias.Parse(blockName));
-    }
 
     public override void WaitText(in EntityQuery query, TimeSpan timeout)
     {

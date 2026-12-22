@@ -49,7 +49,7 @@ internal sealed partial class InputContext
         return keys.ToArray();
     }
 
-    private void UpdateScriptVariables(SystemVariableLookup variables)
+    private void UpdateScriptVariables(SystemVariableLookup variables, BackRoute back)
     {
         _scriptVariables = variables;
         foreach (ScriptKey key in s_scriptKeys)
@@ -57,13 +57,18 @@ internal sealed partial class InputContext
             bool pressed = false, held = false;
             foreach (Key code in key.Keys)
             {
+                if (code == Key.Escape && !TakesBack(key, back)) { continue; }
                 pressed |= Snapshot.IsKeyDown(code);
                 held |= Snapshot.KeyState(code);
             }
-            if (key.Button is { } button)
+            if (key.Button is { } button && (button != GamepadButton.EastB || TakesBack(key, back)))
             {
                 pressed |= Gamepad.IsButtonDown(button);
                 held |= Gamepad.ButtonState(button);
+            }
+            if (back.Kind == BackKind.PressKey && key.Keys is [var opener] && opener == back.Key)
+            {
+                pressed |= BackPressed;
             }
             if (key.Mouse is { } mouse)
             {
@@ -77,6 +82,14 @@ internal sealed partial class InputContext
         UpdateScriptVariable(WheelUp, Snapshot.WheelDelta.Y > 0, held: false);
         UpdateScriptVariable(WheelDown, Snapshot.WheelDelta.Y < 0, held: false);
     }
+
+    // Whether the back key writes this one of "keydown_esc" and "r_button_down".
+    private static bool TakesBack(in ScriptKey key, BackRoute back) => back.Kind switch
+    {
+        BackKind.Game => true,
+        BackKind.Cancel => key.Mouse == MouseButton.Right,
+        _ => false
+    };
 
     private void UpdateScriptVariable(string name, bool pressed, bool held)
     {

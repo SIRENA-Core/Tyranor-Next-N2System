@@ -93,7 +93,7 @@ internal sealed partial class GameContext
 
     private void Tick()
     {
-        InputContext.Update(Window, VM.SystemVariables);
+        InputContext.Update(Window, VM.SystemVariables, Builtins.RouteBack());
         if (InputContext.TryConsumeShortcut(out string shortcut)) { Builtins.LaunchShortcut(shortcut); }
         RenderContext.BeginFrame(FrameStamp);
         World.BeginFrame();

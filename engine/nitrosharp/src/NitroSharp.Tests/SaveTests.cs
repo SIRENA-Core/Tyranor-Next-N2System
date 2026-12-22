@@ -14,6 +14,7 @@ using NitroSharp.NsScript.Primitives;
 using NitroSharp.NsScript.VM;
 using NitroSharp.Saving;
 using NitroSharp.Text;
+using NitroSharp.Ui;
 using Veldrid;
 using Xunit;
 using ZeroLog;
@@ -447,6 +448,18 @@ public sealed partial class SaveTests : IDisposable
 
         public Entity CreateTextBlock(EntityName name, Entity parent, int priority, string markup,
             FontSettings font, uint? maxWidth, uint? maxHeight) => new BlankEntity(name, parent);
+
+        private static readonly Lazy<FontContext> s_fonts = new();
+
+        public DialogueText RestoreDialogueText(EntityName name, Entity parent, int priority, DialogueTextState state)
+        {
+            var text = new DialogueText(
+                name, parent, priority, state.Block, DialogueScript.Build(state.Block, state.Font), null!, state.Font,
+                state.MaxWidth, state.MaxHeight, state.LineSpacing, new IconPathPattern("cg/%d.png#1"),
+                _ => { }, _ => { });
+            text.Restore(s_fonts.Value.Rasterizer, state);
+            return text;
+        }
 
         public RgbaImage? CaptureScreen()
         {
