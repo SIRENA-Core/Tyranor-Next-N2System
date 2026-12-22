@@ -20,8 +20,22 @@ internal sealed class BuiltInFunctionDispatcher
 
     private void SetResult(in ConstantValue value)
     {
-        Debug.Assert(_result is null);
         _result = value;
+    }
+
+    /// <summary>
+    /// Resets the per-call result so a skipped call never leaks the previous one.
+    /// </summary>
+    public void BeginCall() => _result = null;
+
+    /// <summary>
+    /// Returns and clears the value produced by the last call, if any.
+    /// </summary>
+    public ConstantValue? TakeResult()
+    {
+        ConstantValue? result = _result;
+        _result = null;
+        return result;
     }
 
     public ConstantValue? Dispatch(
@@ -396,6 +410,33 @@ internal sealed class BuiltInFunctionDispatcher
                 SkipAll(ref args);
                 _impl.Boxframe();
                 break;
+
+            // Cases below were declared in BuiltInFunction but never dispatched, so
+            // the calls silently did nothing.
+            case BuiltInFunction.SetBlur:
+                SetBlur(ref args);
+                break;
+            case BuiltInFunction.SetFrequency:
+                SetFrequency(ref args);
+                break;
+            case BuiltInFunction.SetPan:
+                SetPan(ref args);
+                break;
+            case BuiltInFunction.SetStream:
+                SetStream(ref args);
+                break;
+            case BuiltInFunction.SetFov:
+                SetFieldOfView(ref args);
+                break;
+            case BuiltInFunction.LoadFont:
+                LoadFont(ref args);
+                break;
+            case BuiltInFunction.ClearScore:
+                ClearScore(ref args);
+                break;
+            case BuiltInFunction.Escape:
+                _impl.Escape(args.TakeInt());
+                break;
         }
 
         static void SkipAll(ref ArgConsumer args)
@@ -404,9 +445,116 @@ internal sealed class BuiltInFunctionDispatcher
             for (int i = 0; i < count; i++) { args.Skip(); }
         }
 
-        ConstantValue? result = _result;
-        _result = null;
-        return result;
+        return TakeResult();
+    }
+
+    /// <summary>
+    /// SetBlur(entity, ...). The scripts use three shapes:
+    /// <code>
+    /// SetBlur("絵窓", false)                        // just turn it off
+    /// SetBlur("絵ブラー１", 8, true, 400, 200)       // passes, enable, duration, feather
+    /// SetBlur("絵背景200", true, 4, 500, 50, false)  // enable, passes, duration, feather, wait
+    /// </code>
+    /// The operand order after the entity name is therefore decided by type.
+    /// </summary>
+    private void SetBlur(ref ArgConsumer args)
+    {
+        EntityQuery query = args.TakeEntityQuery();
+        if (args.Count == 0)
+        {
+            _impl.Blur(query, false, 0, TimeSpan.Zero, TimeSpan.Zero);
+            return;
+        }
+
+        uint passes = 0;
+        bool enable;
+        if (args.PeekType() is BuiltInType.Numeric or BuiltInType.Null)
+        {
+            // 5-operand form: passes first.
+            passes = args.TakeUInt();
+            enable = args.Count > 0 && args.TakeBool();
+        }
+        else
+        {
+            // 2- and 6-operand forms: the flag comes first.
+            enable = args.TakeBool();
+            if (args.Count > 0) { passes = args.TakeUInt(); }
+        }
+
+        TimeSpan duration = args.Count > 0 ? args.TakeTimeSpan() : TimeSpan.Zero;
+        if (args.Count > 0) { args.Skip(); }              // feather, unused
+        bool wait = args.Count > 0 && args.TakeBool();
+        args.SkipRemaining();
+
+        _impl.Blur(query, enable, passes, duration, wait ? duration : TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// SetFrequency(entity, duration, value, ease) - playback rate of an audio entity.
+    /// </summary>
+    private void SetFrequency(ref ArgConsumer args)
+    {
+        _impl.SetFrequency(
+            args.TakeEntityQuery(),
+            duration: args.TakeTimeSpan(),
+            value: args.TakeInt(),
+            args.TakeOptEaseFunction()
+        );
+    }
+
+    /// <summary>
+    /// SetPan(entity, duration, value, ease) - stereo panning of an audio entity.
+    /// </summary>
+    private void SetPan(ref ArgConsumer args)
+    {
+        _impl.SetPan(
+            args.TakeEntityQuery(),
+            duration: args.TakeTimeSpan(),
+            value: args.TakeInt(),
+            args.TakeOptEaseFunction()
+        );
+    }
+
+    /// <summary>
+    /// SetStream(entity, milliseconds) - seek an audio stream.
+    /// </summary>
+    private void SetStream(ref ArgConsumer args)
+    {
+        _impl.SetStream(args.TakeEntityQuery(), args.TakeTimeSpan());
+    }
+
+    /// <summary>
+    /// SetFov(cube, degrees) - only used by function_cockpit.
+    /// </summary>
+    private void SetFieldOfView(ref ArgConsumer args)
+    {
+        _impl.SetFieldOfView(args.TakeEntityQuery(), args.TakeNumber());
+    }
+
+    /// <summary>
+    /// LoadFont(entity, family, size, color, outline, weight, outlineOffset, glyphs).
+    /// The glyph list is a preload hint; the host may ignore it.
+    /// </summary>
+    private void LoadFont(ref ArgConsumer args)
+    {
+        _impl.LoadFont(
+            args.TakeEntityQuery(),
+            family: args.TakeString(),
+            size: args.TakeUInt(),
+            color: args.TakeColor(),
+            outlineColor: args.TakeColor(),
+            weight: NsFontWeight.From(args.Take()),
+            outlineOffset: args.TakeOutlineOffset(),
+            glyphs: args.TakeString()
+        );
+    }
+
+    /// <summary>
+    /// ClearScore(scope) - Local or Global.
+    /// </summary>
+    private void ClearScore(ref ArgConsumer args)
+    {
+        _impl.ClearScore(args.TakeConstant() == BuiltInConstant.Global);
     }
 
     private void Draw()
@@ -651,25 +799,29 @@ internal sealed class BuiltInFunctionDispatcher
     private void SetTone(ref ArgConsumer args)
     {
         EntityQuery query = args.TakeEntityQuery();
-        if (args.TakeConstant() != BuiltInConstant.Monochrome)
+        // A null tone cancels the effect (SetTone("@*", null)).
+        BuiltInConstant? tone = args.TakeOptConstant();
+        if (tone is null)
         {
-            throw new Exception();
+            _impl.SetTone(query, null);
+            return;
         }
 
-        _impl.Grayscale(query);
+        _impl.SetTone(query, EnumConversions.ToTone(tone.Value));
     }
 
     private void SetShade(ref ArgConsumer args)
     {
-        _impl.BoxBlur(
-            args.TakeEntityQuery(),
-            nbPasses: args.TakeConstant() switch
-            {
-                BuiltInConstant.Heavy => 16u,
-                BuiltInConstant.Medium => 8u,
-                _ => throw new Exception()
-            }
-        );
+        EntityQuery query = args.TakeEntityQuery();
+        // SetShade(entity, NOMORE) stops blurring.
+        BuiltInConstant? grade = args.TakeOptConstant();
+        if (grade is null)
+        {
+            _impl.BoxBlur(query, 0);
+            return;
+        }
+
+        _impl.BoxBlur(query, EnumConversions.ToBlurPasses(grade.Value));
     }
 
     private void CreateText(ref ArgConsumer args)
@@ -801,11 +953,15 @@ internal sealed class BuiltInFunctionDispatcher
     {
         EntityQuery query = args.TakeEntityQuery();
         TimeSpan duration = args.TakeTimeSpan();
+        // The scale operands accept '@n' (relative). The VM keeps that flag so the
+        // host can add the value to the entity's current scale.
+        NsRational dstScaleX = args.TakeScaleRational();
+        NsRational dstScaleY = args.TakeScaleRational();
         _impl.Zoom(
             query,
             duration,
-            dstScaleX: args.TakeRational(),
-            dstScaleY: args.TakeRational(),
+            dstScaleX,
+            dstScaleY,
             easeFunction: args.TakeEaseFunction(),
             args.TakeAnimWaitTimeout(duration)
         );
@@ -832,13 +988,7 @@ internal sealed class BuiltInFunctionDispatcher
         TimeSpan duration = args.TakeTimeSpan();
         NsCoordinate dstX = args.TakeCoordinate();
         NsCoordinate dstY = args.TakeCoordinate();
-        NsEaseFunction easeFunction = NsEaseFunction.Linear;
-        TimeSpan waitTimeout = TimeSpan.Zero;
-        if (args.Count == 6)
-        {
-            easeFunction = args.TakeEaseFunction();
-            waitTimeout = args.TakeAnimWaitTimeout(duration);
-        }
+        (NsEaseFunction easeFunction, TimeSpan waitTimeout) = args.TakeEaseAndWait(duration);
         _impl.Move(
             query,
             duration,
@@ -851,50 +1001,22 @@ internal sealed class BuiltInFunctionDispatcher
     private void Fade(ref ArgConsumer args)
     {
         EntityQuery query = args.TakeEntityQuery();
-        if (args.Count == 3)
+        if (args.Count == 0)
         {
-            _impl.Fade(
-                query,
-                duration: TimeSpan.Zero,
-                dstOpacity: args.TakeRational(),
-                NsEaseFunction.Linear,
-                TimeSpan.Zero
-            );
+            _impl.Fade(query, TimeSpan.Zero, new NsRational(0, 1000), NsEaseFunction.Linear, TimeSpan.Zero);
+            return;
         }
-        else
-        {
-            TimeSpan duration = args.TakeTimeSpan();
-            NsRational dstOpacity = args.TakeRational();
-            NsEaseFunction easeFunction = NsEaseFunction.Linear;
-            TimeSpan waitTimeout;
-            if (args.Count == 4)
-            {
-                waitTimeout = args.TakeAnimWaitTimeout(duration);
-            }
-            else
-            {
 
-                if (args.AsSpan(0)[^1].AsBuiltInConstant() is null)
-                {
-                    easeFunction = args.TakeEaseFunction();
-                    waitTimeout = args.TakeAnimWaitTimeout(duration);
-                }
-                else
-                {
-                    // Sometimes the order is switched.
-                    waitTimeout = args.TakeAnimWaitTimeout(duration);
-                    easeFunction = args.TakeEaseFunction();
-                }
-            }
-
-            _impl.Fade(
-                query,
-                duration,
-                dstOpacity,
-                easeFunction,
-                waitTimeout
-            );
-        }
+        TimeSpan duration = args.TakeTimeSpan();
+        NsRational dstOpacity = args.TakeRational();
+        (NsEaseFunction easeFunction, TimeSpan waitTimeout) = args.TakeEaseAndWait(duration);
+        _impl.Fade(
+            query,
+            duration,
+            dstOpacity,
+            easeFunction,
+            waitTimeout
+        );
     }
 
     private void DrawTransition(ref ArgConsumer args)
@@ -1228,14 +1350,22 @@ internal sealed class BuiltInFunctionDispatcher
 
         public int Count => _args.Length;
 
+        /// <summary>Number of operands that have not been consumed yet.</summary>
+        public int Remaining => _args.Length - _pos;
+
         public ReadOnlySpan<ConstantValue> AsSpan(int start) => _args.Slice(start);
-        public void Skip() => _pos++;
+        public void Skip()
+        {
+            if (_pos < _args.Length) { _pos++; }
+        }
+
+        public void SkipRemaining() => _pos = _args.Length;
 
         public ConstantValue Take()
         {
             return _pos < _args.Length
                 ? UnwrapArrayScalar(_args[_pos++])
-                : throw new InvalidOperationException("Argument not provided.");
+                : throw new NsxArgumentException("Argument not provided.");
         }
 
         public ConstantValue TakeOpt(scoped in ConstantValue defaultValue)
@@ -1253,9 +1383,13 @@ internal sealed class BuiltInFunctionDispatcher
                 : value;
         }
 
-        public EntityPath TakeEntityPath() => EntityPath.Parse(TakeString());
+        public EntityPath TakeEntityPath()
+            => EntityPath.TryParse(TakeString()) ?? throw new NsxArgumentException("Malformed entity path.");
+
         public EntityAlias TakeEntityAlias() => EntityAlias.Parse(TakeString());
-        public EntityQuery TakeEntityQuery() => EntityQuery.Parse(TakeString());
+
+        public EntityQuery TakeEntityQuery()
+            => EntityQuery.TryParse(TakeString()) ?? throw new NsxArgumentException("Malformed entity query.");
 
         public string TakeString()
         {
@@ -1266,8 +1400,7 @@ internal sealed class BuiltInFunctionDispatcher
         public uint TakeUInt()
         {
             int value = TakeInt();
-            Debug.Assert(value >= 0);
-            return (uint)value;
+            return value < 0 ? 0u : (uint)value;
         }
 
         public int TakeInt()
@@ -1276,10 +1409,17 @@ internal sealed class BuiltInFunctionDispatcher
             return arg.Type switch
             {
                 BuiltInType.Numeric => (int)arg.AsNumber()!.Value,
+                BuiltInType.Boolean => (int)arg.AsNumber()!.Value,
                 BuiltInType.String when int.TryParse(arg.AsString()!, out int val) => val,
                 BuiltInType.Null => 0,
                 _ => UnexpectedType<int>(arg.Type)
             };
+        }
+
+        public float TakeNumber()
+        {
+            ConstantValue arg = Take();
+            return arg.AsNumber() ?? UnexpectedType<float>(arg.Type);
         }
 
         public TimeSpan TakeTimeSpan()
@@ -1298,7 +1438,7 @@ internal sealed class BuiltInFunctionDispatcher
         public bool TakeBool()
         {
             ConstantValue arg = TakeOpt(ConstantValue.False);
-            return arg.AsBool()!.Value;
+            return arg.AsBool() ?? UnexpectedType<bool>(arg.Type);
         }
 
         public NsColor TakeColor()
@@ -1306,9 +1446,12 @@ internal sealed class BuiltInFunctionDispatcher
             ConstantValue val = TakeOpt(ConstantValue.Null);
             return val.Type switch
             {
-                BuiltInType.String => NsColor.FromString(val.AsString()!),
+                BuiltInType.String => NsColor.TryFromString(val.AsString()!)
+                    ?? UnexpectedType<NsColor>(val.Type),
                 BuiltInType.Numeric => NsColor.FromRgb((int)val.AsNumber()!.Value),
-                BuiltInType.BuiltInConstant => NsColor.FromConstant(val.AsBuiltInConstant()!.Value),
+                BuiltInType.BuiltInConstant => NsColor.TryFromConstant(val.AsBuiltInConstant()!.Value)
+                    ?? UnexpectedType<NsColor>(val.Type),
+                BuiltInType.Null => NsColor.Unspecified,
                 _ => UnexpectedType<NsColor>(val.Type)
             };
         }
@@ -1345,6 +1488,29 @@ internal sealed class BuiltInFunctionDispatcher
             };
         }
 
+        /// <summary>
+        /// Takes an ease function, or returns Linear (consuming nothing) when the next
+        /// operand is not a built-in constant. Scripts frequently pass null, a
+        /// misspelled identifier (which becomes a string) or omit the operand.
+        /// </summary>
+        public NsEaseFunction TakeOptEaseFunction()
+        {
+            if (_pos >= _args.Length) { return NsEaseFunction.Linear; }
+            ConstantValue peek = UnwrapArrayScalar(_args[_pos]);
+            if (peek.Type is BuiltInType.Null)
+            {
+                _pos++;
+                return NsEaseFunction.Linear;
+            }
+
+            if (peek.Type is not BuiltInType.BuiltInConstant)
+            {
+                return NsEaseFunction.Linear;
+            }
+
+            return TakeEaseFunction();
+        }
+
         public NsAudioKind TakeAudioKind()
         {
             ConstantValue val = TakeOpt(ConstantValue.Null);
@@ -1377,12 +1543,15 @@ internal sealed class BuiltInFunctionDispatcher
 
         public NsOutlineOffset TakeOutlineOffset()
         {
-            ConstantValue val = Take();
+            ConstantValue val = TakeOpt(ConstantValue.Null);
             return val.Type switch
             {
                 BuiltInType.BuiltInConstant
                     => EnumConversions.ToOutlineOffset(val.AsBuiltInConstant()!.Value),
-                BuiltInType.Null => NsOutlineOffset.Unspecified,
+                // 'null', a numeric weight or a misspelled identifier in this slot all
+                // mean "no outline position specified".
+                BuiltInType.Null or BuiltInType.Numeric or BuiltInType.String
+                    => NsOutlineOffset.Unspecified,
                 _ => UnexpectedType<NsOutlineOffset>(val.Type)
             };
         }
@@ -1392,6 +1561,25 @@ internal sealed class BuiltInFunctionDispatcher
             return new(TakeInt(), denominator);
         }
 
+        /// <summary>
+        /// Takes a scale operand. Unlike TakeRational it keeps the '@n' delta flag so
+        /// the host can apply the value relative to the entity's current scale.
+        /// </summary>
+        public NsRational TakeScaleRational(float denominator = 1000.0f)
+        {
+            ConstantValue val = Take();
+            return val.Type switch
+            {
+                BuiltInType.Numeric => new NsRational(val.AsNumber()!.Value, denominator),
+                BuiltInType.DeltaNumeric
+                    => new NsRational(val.AsDeltaNumber()!.Value, denominator, isDelta: true),
+                BuiltInType.String when float.TryParse(val.AsString(), out float parsed)
+                    => new NsRational(parsed, denominator),
+                BuiltInType.Null => new NsRational(0, denominator),
+                _ => UnexpectedType<NsRational>(val.Type)
+            };
+        }
+
         public NsNumeric TakeNumeric()
         {
             ConstantValue val = Take();
@@ -1399,6 +1587,7 @@ internal sealed class BuiltInFunctionDispatcher
             {
                 BuiltInType.Numeric => new NsNumeric(val.AsNumber()!.Value, isDelta: false),
                 BuiltInType.DeltaNumeric => new NsNumeric(val.AsDeltaNumber()!.Value, isDelta: true),
+                BuiltInType.Null => NsNumeric.Zero,
                 _ => UnexpectedType<NsNumeric>(val.Type)
             };
         }
@@ -1415,12 +1604,113 @@ internal sealed class BuiltInFunctionDispatcher
             };
         }
 
+        /// <summary>
+        /// Takes the animation wait timeout only if the next operand is a boolean,
+        /// a number or null. Returns false and consumes nothing otherwise, so the
+        /// caller can treat the operand as an ease function instead.
+        /// </summary>
+        public bool TryTakeAnimWaitTimeout(TimeSpan animDuration, out TimeSpan timeout)
+        {
+            if (_pos >= _args.Length)
+            {
+                timeout = TimeSpan.Zero;
+                return false;
+            }
+
+            ConstantValue peek = UnwrapArrayScalar(_args[_pos]);
+            if (peek.Type is BuiltInType.BuiltInConstant or BuiltInType.DeltaNumeric
+                or BuiltInType.String or BuiltInType.BezierCurve or BuiltInType.Sigil)
+            {
+                timeout = TimeSpan.Zero;
+                return false;
+            }
+
+            timeout = TakeAnimWaitTimeout(animDuration);
+            return true;
+        }
+
+        /// <summary>
+        /// Takes the trailing "ease, wait" operand pair. The scripts are inconsistent:
+        /// some put the wait flag in the ease slot, some swap the two operands, and
+        /// some pass a misspelled identifier which becomes a string. The rule used
+        /// here is: the last boolean/number/null operand is the wait flag, and the
+        /// last remaining operand that names an ease function is the ease function.
+        /// </summary>
+        public (NsEaseFunction Ease, TimeSpan Wait) TakeEaseAndWait(TimeSpan animDuration)
+        {
+            NsEaseFunction ease = NsEaseFunction.Linear;
+            TimeSpan wait = TimeSpan.Zero;
+            if (Remaining == 0) { return (ease, wait); }
+
+            int end = _args.Length;
+            ConstantValue lastOperand = UnwrapArrayScalar(_args[end - 1]);
+            bool lastIsWait = lastOperand.Type is BuiltInType.Boolean or BuiltInType.Numeric
+                or BuiltInType.Null;
+            int easeSearchEnd = lastIsWait ? end - 1 : end;
+
+            for (int i = easeSearchEnd - 1; i >= _pos; i--)
+            {
+                ConstantValue candidate = UnwrapArrayScalar(_args[i]);
+                if (candidate.Type is BuiltInType.BuiltInConstant
+                    && IsEaseConstant(candidate.AsBuiltInConstant()!.Value))
+                {
+                    ease = EnumConversions.ToEaseFunction(candidate.AsBuiltInConstant()!.Value);
+                    break;
+                }
+            }
+
+            if (lastIsWait)
+            {
+                float value = lastOperand.AsNumber() ?? 0;
+                wait = (int)value == 1
+                    ? animDuration
+                    : TimeSpan.FromMilliseconds(value);
+            }
+
+            SkipRemaining();
+            return (ease, wait);
+        }
+
+        private static bool IsEaseConstant(BuiltInConstant value)
+        {
+            return value is BuiltInConstant.Axl1 or BuiltInConstant.Axl2 or BuiltInConstant.Axl3
+                or BuiltInConstant.Dxl1 or BuiltInConstant.Dxl2 or BuiltInConstant.Dxl3
+                or BuiltInConstant.AxlAuto or BuiltInConstant.DxlAuto
+                or BuiltInConstant.AxlDxl or BuiltInConstant.DxlAxl;
+        }
+
+        /// <summary>Type of the next unconsumed operand, or Null when none is left.</summary>
+        public BuiltInType PeekType()
+        {
+            return _pos < _args.Length
+                ? UnwrapArrayScalar(_args[_pos]).Type
+                : BuiltInType.Null;
+        }
+
         public BuiltInConstant TakeConstant()
         {
             ConstantValue val = TakeOpt(ConstantValue.Null);
             return val.Type == BuiltInType.BuiltInConstant
                 ? val.AsBuiltInConstant()!.Value
                 : UnexpectedType<BuiltInConstant>(val.Type);
+        }
+
+        /// <summary>
+        /// Like TakeConstant but returns null instead of failing when the operand is
+        /// missing or not a built-in constant.
+        /// </summary>
+        public BuiltInConstant? TakeOptConstant()
+        {
+            if (_pos >= _args.Length) { return null; }
+            ConstantValue val = UnwrapArrayScalar(_args[_pos]);
+            if (val.Type is BuiltInType.BuiltInConstant)
+            {
+                _pos++;
+                return val.AsBuiltInConstant()!.Value;
+            }
+
+            if (val.Type is BuiltInType.Null) { _pos++; }
+            return null;
         }
 
         public CompositeBezier TakeBezierCurve()
@@ -1432,7 +1722,8 @@ internal sealed class BuiltInFunctionDispatcher
         }
 
         public T UnexpectedType<T>(BuiltInType type)
-            => throw new NsxCallDispatchException(_pos - 1, type);
+            => throw new NsxArgumentException(
+                $"Unexpected argument type {type} for {typeof(T).Name} at operand {_pos}.");
 
         public NsFocusDirection TakeFocusDirection()
         {
@@ -1447,7 +1738,7 @@ internal sealed class BuiltInFunctionDispatcher
             ConstantValue val = Take();
             return val.GetSlotInfo(out short slot)
                 ? slot
-                : throw new Exception("ConstantValue doesn't contain slot information. TODO: better error handling");
+                : throw new NsxArgumentException("Operand is not a variable reference.");
         }
     }
 }

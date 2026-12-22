@@ -105,6 +105,18 @@ public enum NsFocusDirection
     Down
 }
 
+/// <summary>
+/// Colour tone applied by SetTone. Monochrome was the only value the original
+/// engine supported; the rest are named by the game scripts.
+/// </summary>
+public enum NsTone
+{
+    Monochrome,
+    Sepia,
+    NegaPositive,
+    KitanoBlue
+}
+
 public enum XboxTrigger
 {
     Unknown,

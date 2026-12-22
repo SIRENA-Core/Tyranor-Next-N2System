@@ -366,7 +366,9 @@ internal sealed class Builtins : BuiltInFunctions
         }
 
         warnMissing?.Invoke(source);
-        return SpriteTexture.SolidColor(RgbaFloat.CornflowerBlue, new DesignSizeU(50, 50));
+        // A missing texture must not paint over the official UI, so the fallback is
+        // fully transparent rather than an opaque placeholder colour.
+        return SpriteTexture.SolidColor(RgbaFloat.Clear, new DesignSizeU(50, 50));
     }
 
     internal static bool TryResolveImageEntity(World world, string source, out Image image)
@@ -393,6 +395,16 @@ internal sealed class Builtins : BuiltInFunctions
         if (_warnedMissingTextures.Add(source))
         {
             _log.Warn($"Failed to resolve texture '{source}' as image entity or VFS asset.");
+        }
+    }
+
+    private readonly HashSet<string> _warnedMarkupTags = new(StringComparer.OrdinalIgnoreCase);
+
+    private void WarnUnknownMarkupTag(string tag)
+    {
+        if (_warnedMarkupTags.Add(tag))
+        {
+            _log.Warn($"Unknown dialogue markup tag '<{tag}>' ignored; its text is kept.");
         }
     }
 
@@ -440,7 +452,8 @@ internal sealed class Builtins : BuiltInFunctions
                 _ctx.RenderContext.Text,
                 _ctx.FontSettings,
                 maxWidth,
-                maxHeight
+                maxHeight,
+                WarnUnknownMarkupTag
             );
             _world.AddEntity(textBlock).WithPosition(_ctx.RenderContext, x, y);
         }
@@ -456,13 +469,72 @@ internal sealed class Builtins : BuiltInFunctions
     {
         string normalizedFamily = family.TrimStart('@');
         var fontKey = new FontFaceKey(normalizedFamily, FontStyle.Regular);
+        // A null colour in the script means "leave the current colour alone".
+        Vector4 textColor = color.IsUnspecified
+            ? _ctx.FontSettings.DefaultTextColor
+            : color.ToRgbaFloat().ToVector4();
+        Vector4? outlineColorValue = outlineColor.IsUnspecified
+            ? null
+            : outlineColor.ToRgbaFloat().ToVector4();
         _ctx.FontSettings = _ctx.FontSettings with
         {
             DefaultFont = fontKey,
             DefaultFontSize = new PtFontSize(size),
-            DefaultTextColor = color.ToRgbaFloat().ToVector4(),
-            DefaultOutlineColor = outlineColor.ToRgbaFloat().ToVector4()
+            DefaultTextColor = textColor,
+            DefaultOutlineColor = outlineColorValue
         };
+    }
+
+    /// <summary>
+    /// Original name: SetTone. Only Monochrome has a renderer today; the remaining
+    /// tones are reported once and otherwise ignored.
+    /// </summary>
+    public override void SetTone(in EntityQuery query, NsTone? tone)
+    {
+        if (tone is NsTone.Monochrome)
+        {
+            Grayscale(query);
+            return;
+        }
+
+        if (tone is null)
+        {
+            WarnUnsupported("SetTone(null)");
+            return;
+        }
+
+        WarnUnsupported($"SetTone({tone.Value})");
+    }
+
+    /// <summary>
+    /// Original name: SetBlur. Routed to the same box-blur pipeline as SetShade;
+    /// the duration and wait semantics are not modelled yet.
+    /// </summary>
+    public override void Blur(
+        in EntityQuery query,
+        bool enable,
+        uint passes,
+        TimeSpan duration,
+        TimeSpan waitTimeout)
+    {
+        BoxBlur(query, enable ? passes : 0u);
+    }
+
+    public override void Escape(int target) => WarnUnsupported($"Escape({target})");
+
+    public override void ClearScore(bool global) => WarnUnsupported("ClearScore");
+
+    public override void LoadFont(
+        in EntityQuery query,
+        string family,
+        uint size,
+        NsColor color,
+        NsColor outlineColor,
+        NsFontWeight weight,
+        NsOutlineOffset outlineOffset,
+        string glyphs)
+    {
+        // The glyph list is a preload hint; glyphs are rasterised on demand.
     }
 
     public override void WaitText(in EntityQuery query, TimeSpan timeout)
@@ -645,10 +717,18 @@ internal sealed class Builtins : BuiltInFunctions
     {
         duration = AdjustDuration(duration);
         waitTimeout = AdjustDuration(waitTimeout);
-        var dstScale = new Vector3(dstScaleX.Rebase(1.0f), dstScaleY.Rebase(1.0f), 1.0f);
         foreach (Entity entity in Query(query))
         {
-            entity.Scale(dstScale, duration, easeFunction);
+            // '@n' operands are relative to the entity's current scale; plain values
+            // replace it.
+            Vector3 current = entity is RenderItem renderItem
+                ? renderItem.Transform.Scale
+                : Vector3.One;
+            float scaleX = dstScaleX.Rebase(1.0f);
+            float scaleY = dstScaleY.Rebase(1.0f);
+            if (dstScaleX.IsDelta) { scaleX += current.X; }
+            if (dstScaleY.IsDelta) { scaleY += current.Y; }
+            entity.Scale(new Vector3(scaleX, scaleY, 1.0f), duration, easeFunction);
         }
 
         WaitOpt(Thread.WaitCondition.ZoomCompleted, query, waitTimeout);

@@ -44,8 +44,10 @@ public readonly struct NsFontWeight
         return value.Type switch
         {
             BuiltInType.Numeric => new NsFontWeight((int)value.AsNumber()!.Value),
+            BuiltInType.Null => new NsFontWeight(StandardFontWeight.Normal),
             BuiltInType.BuiltInConstant => new NsFontWeight(mapConstant(value.AsBuiltInConstant()!.Value)),
-            _ => throw ThrowHelper.ArgumentInvalid(nameof(value))
+            _ => throw new NsxArgumentException(
+                $"Font weight '{value.ConvertToString()}' is not a number or a known weight.")
         };
 
         static StandardFontWeight mapConstant(BuiltInConstant val)
@@ -55,7 +57,8 @@ public readonly struct NsFontWeight
                 BuiltInConstant.Normal => StandardFontWeight.Normal,
                 BuiltInConstant.Medium => StandardFontWeight.Medium,
                 BuiltInConstant.Heavy => StandardFontWeight.Bold,
-                _ => throw ThrowHelper.ArgumentOutOfRange(nameof(val))
+                _ => throw new NsxArgumentException(
+                    $"Font weight '{val}' is not one of Normal, Medium or Heavy.")
             };
         }
     }

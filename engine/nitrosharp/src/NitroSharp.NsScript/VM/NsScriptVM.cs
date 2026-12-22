@@ -317,7 +317,6 @@ public sealed partial class NsScriptVM
                     dispatchBuiltIn(ref program, ref thread);
                     frame.ProgramCounter = program.Position;
                     return TickResult.Ok;
-
                 case Opcode.ActivateBlock:
                     ushort blockId = program.DecodeToken();
                     (string box, string textName) = frame.RuntimeInfo.DialogueBlockInfos[blockId];
@@ -442,35 +441,49 @@ public sealed partial class NsScriptVM
             int argCount = program.ReadByte();
             ReadOnlySpan<ConstantValue> args = evalStack.AsSpan(evalStack.Count - argCount, argCount);
             ConstantValue? result = null;
-            switch (func)
+            try
             {
-                case BuiltInFunction.Count:
-                    result = args.Length > 0
-                        ? ExecuteCount(args[0])
-                        : ConstantValue.Number(0);
-                    break;
-                case BuiltInFunction.VariableValue:
-                    result = ExecuteVariableValue(args);
-                    break;
-                case BuiltInFunction.Array:
-                case BuiltInFunction.AssocArray:
-                    result = ConstantValue.Null;
-                    break;
-                default:
-                    result = _builtInCallDispatcher.Dispatch(builtins, func, args);
-                    break;
+                switch (func)
+                {
+                    case BuiltInFunction.Count:
+                        result = args.Length > 0
+                            ? ExecuteCount(args[0])
+                            : ConstantValue.Number(0);
+                        break;
+                    case BuiltInFunction.VariableValue:
+                        result = ExecuteVariableValue(args);
+                        break;
+                    case BuiltInFunction.Array:
+                    case BuiltInFunction.AssocArray:
+                        result = ConstantValue.Null;
+                        break;
+                    default:
+                        _builtInCallDispatcher.BeginCall();
+                        result = _builtInCallDispatcher.Dispatch(builtins, func, args);
+                        break;
 
-                case BuiltInFunction.log:
-                    _log.Info(args[0].ConvertToString());
-                    break;
-                case BuiltInFunction.fail:
-                    string subName = frame.RuntimeInfo.SubroutineName;
-                    _log.Error($"{subName} + {program.Position - 1}: test failed.");
-                    break;
-                case BuiltInFunction.fail_msg:
-                    subName = frame.RuntimeInfo.SubroutineName;
-                    _log.Error($"{subName} + {program.Position - 1}: {args[0].ToString()}.");
-                    break;
+                    case BuiltInFunction.log:
+                        _log.Info(args[0].ConvertToString());
+                        break;
+                    case BuiltInFunction.fail:
+                        string subName = frame.RuntimeInfo.SubroutineName;
+                        _log.Error($"{subName} + {program.Position - 1}: test failed.");
+                        break;
+                    case BuiltInFunction.fail_msg:
+                        subName = frame.RuntimeInfo.SubroutineName;
+                        _log.Error($"{subName} + {program.Position - 1}: {args[0].ToString()}.");
+                        break;
+                }
+            }
+            catch (NsxArgumentException e)
+            {
+                // A script passed something the built-in cannot interpret. This is a
+                // content problem, not an engine defect: report it once per location
+                // and resume with the next instruction. Engine failures (null
+                // references, device errors, ...) still propagate.
+                ReportArgumentError(thread, func, e);
+                _builtInCallDispatcher.TakeResult();
+                result = ConstantValue.Null;
             }
 
             evalStack.Pop(argCount);
@@ -555,6 +568,45 @@ public sealed partial class NsScriptVM
 
         message = WriteStackTrace(thread.CallFrameStack, message);
         message.Log();
+    }
+
+    private readonly HashSet<string> _reportedArgumentErrors = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Reports a built-in call whose arguments could not be interpreted. Repeated
+    /// occurrences at the same script location are logged once.
+    /// </summary>
+    private void ReportArgumentError(in NsScriptThreadState thread, BuiltInFunction func, Exception exception)
+    {
+        string location = DescribeCallSite(thread, func);
+        if (!_reportedArgumentErrors.Add(location)) { return; }
+
+        LogMessage message = _log.ForLevel(LogLevel.Warn)
+            .Append($"Skipped {func}(): ")
+            .Append(exception.Message)
+            .Append("\n");
+        message = WriteStackTrace(thread.CallFrameStack, message);
+        message.Log();
+    }
+
+    private string DescribeCallSite(in NsScriptThreadState thread, BuiltInFunction func)
+    {
+        if (thread.CallFrameStack.Count == 0) { return func.ToString(); }
+
+        ref CallFrame frame = ref thread.CurrentFrame;
+        NsxModule module = frame.Module;
+        string routineName = frame.RuntimeInfo.SubroutineName;
+        int? lineNumber = null;
+        using (SourceMappingScope sourceMapping = _moduleLocator.BeginSourceMapping())
+        {
+            if (module.GetSourceSpan(frame.ProgramCounter - 1) is { } sourceSpan)
+            {
+                SourceText sourceText = sourceMapping.GetSourceText(module.Name);
+                lineNumber = sourceText.GetLineNumberFromPosition(sourceSpan.Start) + 1;
+            }
+        }
+
+        return $"{func}|{module.Name}|{routineName}|{lineNumber}";
     }
 
     private LogMessage WriteStackTrace(ValueStack<CallFrame> frames, LogMessage message)

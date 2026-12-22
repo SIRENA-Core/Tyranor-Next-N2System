@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
@@ -8,6 +9,12 @@ namespace NitroSharp.NsScript.Syntax.Markup
 {
     internal sealed class MarkupParser(string sourceText) : TextScanner(sourceText)
     {
+        /// <summary>
+        /// Names of tags that were seen but are not understood. The caller decides how
+        /// to report them; the parser itself keeps the element content.
+        /// </summary>
+        public HashSet<string> UnsupportedTags { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         public MarkupContent Parse()
         {
             return ParseContent(rootElementName: null);
@@ -22,7 +29,10 @@ namespace NitroSharp.NsScript.Syntax.Markup
                 if (IsEndTag())
                 {
                     MarkupTag endTag = ParseTag();
-                    if (rootElementName == endTag.Name)
+                    // Tag names are matched case-insensitively: the scripts mix
+                    // <FONT> with </Font>.
+                    if (rootElementName is not null
+                        && endTag.Name.Equals(rootElementName, StringComparison.OrdinalIgnoreCase))
                     {
                         break;
                     }
@@ -62,42 +72,40 @@ namespace NitroSharp.NsScript.Syntax.Markup
         {
             MarkupTag startTag = ParseTag();
             MarkupNode? node;
-            switch (startTag.Name)
+            switch (startTag.Name.ToUpperInvariant())
             {
                 case "FONT":
                     node = ParseFontElement(startTag);
                     break;
-                case "span":
                 case "SPAN":
                     node = ParseSpan(startTag);
                     break;
                 case "RUBY":
                     node = ParseRubyElement(startTag);
                     break;
-                case "pre":
                 case "PRE":
                     node = ParsePreformattedText();
                     break;
-                case "voice":
+                case "VOICE":
                     node = ParseVoiceElement(startTag);
                     break;
-                case "k":
                 case "K":
                     return new HaltElement();
                 case "?":
                     return new NoLinebreaksElement();
-                case "br":
                 case "BR":
                     return new LinebreakElement();
-                case "i":
                 case "I":
                     MarkupContent content = ParseContent(startTag.Name);
                     return new ItalicElement(content);
-                case "u":
                 case "U":
                     return ParseContent(startTag.Name);
                 default:
-                    throw new NotImplementedException($"Markup tag '{startTag.Name}' is not yet supported.");
+                    // Tags the engine does not know (for example <VALUE name=$x>).
+                    // Keep the element content so the surrounding text still reads
+                    // correctly, and record the name for a single warning.
+                    UnsupportedTags.Add(startTag.Name);
+                    return ParseContent(startTag.Name);
             }
             return node;
         }
@@ -134,17 +142,17 @@ namespace NitroSharp.NsScript.Syntax.Markup
             NsColor? color = null, outlineColor = null;
 
             AttributeList attributes = startTag.Attributes;
-            if (attributes.Get("size") is { } strSize)
+            if (attributes.Get("size") is { } strSize && uint.TryParse(strSize, out uint parsedSize))
             {
-                size = uint.Parse(strSize);
+                size = parsedSize;
             }
             if (attributes.Get("incolor") is { } strColor)
             {
-                color = NsColor.FromString(strColor);
+                color = NsColor.TryFromString(strColor);
             }
             if (attributes.Get("outcolor") is { } strOutlineColor)
             {
-                outlineColor = NsColor.FromString(strOutlineColor);
+                outlineColor = NsColor.TryFromString(strOutlineColor);
             }
 
             MarkupContent content = ParseContent(startTag.Name);
