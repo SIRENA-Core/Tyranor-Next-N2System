@@ -7,9 +7,10 @@ namespace NitroSharp.Text;
 [Flags]
 internal enum TextRunFlags
 {
-    None,
-    RubyText,
-    Outline
+    None = 0,
+    RubyText = 1,
+    Outline = 2,
+    Vertical = 4
 }
 
 [StructLayout(LayoutKind.Auto)]
@@ -50,10 +51,18 @@ internal readonly struct TextRun
         );
     }
 
+    public TextRun WithText(ReadOnlyMemory<char> text)
+        => new(Font, FontSize, Color, DrawOutline ? OutlineColor : null, text, RubyText, Vertical);
+
+    public TextRun AsVertical()
+        => new(Font, FontSize, Color, DrawOutline ? OutlineColor : null, Text, RubyText, true);
+
+    public bool Vertical => (Flags & TextRunFlags.Vertical) != 0;
+
     private TextRun(
         FontFaceKey font, PtFontSize fontSize,
         RgbaFloat color, RgbaFloat? outlineColor,
-        ReadOnlyMemory<char> text, ReadOnlyMemory<char> rubyText)
+        ReadOnlyMemory<char> text, ReadOnlyMemory<char> rubyText, bool vertical = false)
     {
         Font = font;
         FontSize = fontSize;
@@ -69,6 +78,10 @@ internal readonly struct TextRun
         if (outlineColor is not null)
         {
             Flags |= TextRunFlags.Outline;
+        }
+        if (vertical)
+        {
+            Flags |= TextRunFlags.Vertical;
         }
     }
 }

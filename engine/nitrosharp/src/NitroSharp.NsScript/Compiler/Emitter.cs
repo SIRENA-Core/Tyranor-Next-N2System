@@ -1093,6 +1093,8 @@ internal ref struct Emitter
                 {
                     EmitStatement(statement);
                 }
+                // The block runs as its own call frame while the text is being shown.
+                EmitOpcode(Opcode.Return);
 
                 int newPosition = _code.Position;
                 _code.Position = lengthOffset;

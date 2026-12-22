@@ -59,23 +59,25 @@ public readonly record struct NsColor
         => TryFromString(colorString) ?? throw new NsxArgumentException($"'{colorString}' is not a color.");
 
     /// <summary>
-    /// Parses <c>#RRGGBB</c>, a bare hexadecimal triplet, or a colour constant name.
-    /// Returns null for anything else.
+    /// Lenient like the original engine: quotes, whitespace, a "#" or "0x" prefix and any
+    /// number of hex digits are accepted ("#00000" is black); extra high digits are dropped.
+    /// Colour constant names work too. Returns null for anything else.
     /// </summary>
     public static NsColor? TryFromString(string colorString)
     {
         if (string.IsNullOrWhiteSpace(colorString)) { return null; }
 
-        ReadOnlySpan<char> codeStr = colorString.StartsWith('#')
-            ? colorString.AsSpan(1)
-            : colorString;
+        ReadOnlySpan<char> code = colorString.AsSpan().Trim().Trim('"').Trim();
+        if (code.StartsWith("#")) { code = code[1..]; }
+        else if (code.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) { code = code[2..]; }
 
-        if (int.TryParse(codeStr, NumberStyles.HexNumber, null, out int colorCode))
+        if (code.Length > 0 && code.IndexOfAnyExcept("0123456789abcdefABCDEF") < 0)
         {
-            return FromRgb(colorCode);
+            ReadOnlySpan<char> low = code.Length > 6 ? code[^6..] : code;
+            return FromRgb(int.Parse(low, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
         }
 
-        return Enum.TryParse(colorString, true, out BuiltInConstant enumValue)
+        return Enum.TryParse(code, true, out BuiltInConstant enumValue)
             ? TryFromConstant(enumValue)
             : null;
     }

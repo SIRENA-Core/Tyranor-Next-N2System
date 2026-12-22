@@ -19,24 +19,9 @@ internal sealed class SolidColorRect : RenderItem
     public override void Render(GameContext ctx)
     {
         RenderContext renderContext = ctx.RenderContext;
-
-        DesignSize size = GetSize(renderContext);
-        var quad = QuadPrimitive.Create(
-            size,
-            renderContext.GetTransformMatrix(Transform, size, useScaling: true, aligned: false),
-            Vector2.Zero,
-            Vector2.One,
-            Color.ToVector4()
-        );
-
-        renderContext.MainBatch.PushQuad(
-            quad,
-            renderContext.WhiteTexture,
-            renderContext.WhiteTexture,
-            default,
-            BlendMode,
-            FilterMode,
-            null
-        );
+        DrawQuad(ctx, renderContext.WhiteTexture, GetSize(renderContext),
+            Vector2.Zero, Vector2.One, Color.ToVector4());
     }
+
+    public override void Dispose() => SetTransition(null);
 }

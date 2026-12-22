@@ -54,6 +54,13 @@ internal sealed class Process : Entity
             _renderList.Add(renderItem);
         }
 
+        // A system menu or the backlog covers the story, whatever the priorities are. Until it
+        // has drawn something of its own, the story stays visible so that it can capture it.
+        if (World.HasActiveSystemThread && _renderList.Exists(IsInSystemMenu))
+        {
+            _renderList.RemoveAll(item => !IsInSystemMenu(item));
+        }
+
         _renderList.Sort();
 
         foreach (RenderItem renderItem in _renderList)
@@ -77,6 +84,12 @@ internal sealed class Process : Entity
         foreach (Entity node in _updateList)
         {
             if (!IsNodeEffectivelyEnabled(node)) { continue; }
+            // A finished system script takes what it drew with it, such as its screen captures.
+            if (node is Thread { IsSystem: true } finished && finished.State.CallDepth == 0)
+            {
+                World.DestroyEntity(finished);
+                continue;
+            }
             if (inSystemMenu && node is Thread && !IsInSystemMenu(node)) { continue; }
             if (node is Thread thread)
             {

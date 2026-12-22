@@ -180,6 +180,39 @@ namespace NitroSharp.Graphics
         public DrawBatch MainBatch { get; }
 
         public RenderTarget OffscreenTarget { get; }
+
+        // Sampling the frame being drawn needs a target we own; swapchains are opaque.
+        public bool CanSampleBackdrop => _mainSwapchain is null;
+
+        private Texture? _backdrop;
+
+        public Texture Backdrop => _backdrop ??= CreateOffscreenCopy();
+
+        private Texture CreateOffscreenCopy()
+        {
+            var desc = TextureDescription.Texture2D(
+                _swapchainTarget.Size.Width, _swapchainTarget.Size.Height,
+                mipLevels: 1, arrayLayers: 1,
+                _swapchainTarget.ColorTarget.Format,
+                TextureUsage.Sampled
+            );
+            return ResourceFactory.CreateTexture(in desc);
+        }
+
+        /// <summary>Copies the last completed frame, the SCREEN source of scripts.</summary>
+        public Texture? CaptureScreen()
+        {
+            if (!CanSampleBackdrop) { return null; }
+            Texture copy = CreateOffscreenCopy();
+            CommandList cl = CommandListPool.Rent();
+            cl.Begin();
+            cl.CopyTexture(_swapchainTarget.ColorTarget, copy);
+            cl.End();
+            GraphicsDevice.SubmitCommands(cl);
+            GraphicsDevice.WaitForIdle();
+            CommandListPool.Return(cl);
+            return copy;
+        }
         public ResourcePool<Texture> OffscreenTexturePool { get; }
 
         public AnimatedIcons Icons { get; }
@@ -390,10 +423,11 @@ namespace NitroSharp.Graphics
         public Vector2 DesignToScreen(Vector2 design)
             => new(ViewportLeft + design.X * RenderScale, ViewportTop + design.Y * RenderScale);
 
-        public Matrix4x4 GetTransformMatrix(Transform transform, DesignSize size, bool useScaling, bool aligned)
+        public Matrix4x4 GetTransformMatrix(Transform transform, DesignSize size, bool useScaling, bool aligned,
+            Vector2? pivot = null)
         {
             var bounds = size.ToVector2();
-            var center = new Vector3(new Vector2(0.5f) * bounds, 0);
+            var center = new Vector3(pivot ?? new Vector2(0.5f) * bounds, 0);
             var scale = Matrix4x4.CreateScale(transform.Scale, center);
             Matrix4x4 rot = Matrix4x4.CreateRotationZ(rad(transform.Rotation.Z), center)
                 * Matrix4x4.CreateRotationY(rad(transform.Rotation.Y), center)
@@ -439,6 +473,7 @@ namespace NitroSharp.Graphics
             ResourceSetCache.Dispose();
             _swapchainTarget.Dispose();
             OffscreenTarget.Dispose();
+            _backdrop?.Dispose();
             OffscreenTexturePool.Dispose();
             _shaderLibrary.Dispose();
             _mainSwapchain?.Dispose();

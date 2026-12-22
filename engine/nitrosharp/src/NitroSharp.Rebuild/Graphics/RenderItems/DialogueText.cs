@@ -1,0 +1,272 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Text;
+using NitroSharp.Content;
+using NitroSharp.Input;
+using NitroSharp.NsScript;
+using NitroSharp.NsScript.VM;
+using NitroSharp.Text;
+using NitroSharp.Ui;
+using Veldrid;
+
+namespace NitroSharp.Graphics;
+
+internal enum PageStatus
+{
+    Waiting,
+    RunCode,
+    Done
+}
+
+/// <summary>LoadText: a dialogue block shown page by page while its thread is in WaitText.</summary>
+internal sealed class DialogueText : RenderItem
+{
+    private const float IconFrameTime = 80.0f;
+
+    private readonly TextRenderContext _textContext;
+    private readonly DialoguePager _pager;
+    private readonly TextLayout _layout;
+    private readonly Action<VoiceSegment> _playVoice;
+    private readonly Action<string> _log;
+    private readonly StringBuilder _unlogged = new();
+    private readonly List<AssetRef<Texture>> _icon = [];
+    private float _revealed;
+    private float _waited;
+    private float _iconTime;
+    private bool _waiting;
+    private bool _done;
+    private bool _iconRequested;
+    private readonly IconPathPattern _fallbackIcon;
+    private float _glyphInterval = 25.0f;
+
+    public DialogueText(
+        EntityName name,
+        Entity? parent,
+        int priority,
+        DialogueBlockRef block,
+        List<DialogueStep> steps,
+        TextRenderContext textContext,
+        FontSettings fontSettings,
+        uint maxWidth,
+        uint maxHeight,
+        int lineSpacing,
+        IconPathPattern fallbackIcon,
+        Action<VoiceSegment> playVoice,
+        Action<string> log) : base(name, parent, priority)
+    {
+        Block = block;
+        _pager = new DialoguePager(steps);
+        _textContext = textContext;
+        _layout = new TextLayout(maxWidth, maxHeight, lineSpacing > 0 ? lineSpacing : null,
+            fontSettings.RubyFontSizeMultiplier);
+        _fallbackIcon = fallbackIcon;
+        _playVoice = playVoice;
+        _log = log;
+        EnabledOnSpawn = false;
+    }
+
+    public DialogueBlockRef Block { get; }
+    public bool NoLog { get; private set; }
+    public bool NoIcon { get; private set; }
+    public bool Instant { get; private set; }
+
+    public bool WaitingForInput => _waiting && FullyRevealed;
+    public bool FullyRevealed => _revealed >= _layout.Glyphs.Length;
+    public override bool IsBusy => !_done || base.IsBusy;
+
+    public override bool Request(NsEntityAction action)
+    {
+        switch (action)
+        {
+            case NsEntityAction.NoLog: NoLog = true; return true;
+            case NsEntityAction.NoIcon: NoIcon = true; return true;
+            case NsEntityAction.NoTextAnimation: Instant = true; return true;
+            default: return base.Request(action);
+        }
+    }
+
+    /// <summary>Called once per frame by the waiting thread.</summary>
+    public PageStatus Step(GameContext ctx, out CompiledDialogueBlockPart.CodeBlock? code)
+    {
+        code = null;
+        if (_done) { return PageStatus.Done; }
+        Enable();
+        InputContext input = ctx.InputContext;
+        bool skip = input.SkipHeld || ctx.VM.GetGlobal("SYSTEM_skip").AsBool() == true;
+        LoadIcon(ctx);
+        _glyphInterval = GlyphInterval(ctx.VM);
+
+        if (_waiting)
+        {
+            bool advance = input.Consume(InputAction.Advance);
+            if (advance) { input.DiscardPending(); }
+            if (skip) { RevealAll(); }
+            else if (!FullyRevealed)
+            {
+                if (advance) { RevealAll(); }
+                return PageStatus.Waiting;
+            }
+            else if (!advance && !AutoAdvance(ctx)) { return PageStatus.Waiting; }
+            _waiting = false;
+        }
+
+        while (true)
+        {
+            PagerEvent next = _pager.Next();
+            switch (next.Kind)
+            {
+                case PagerEventKind.Clear:
+                    _layout.Clear();
+                    _revealed = 0;
+                    break;
+                case PagerEventKind.Text:
+                    Append(ctx.GlyphRasterizer, next.Step);
+                    break;
+                case PagerEventKind.Voice:
+                    if (!skip) { _playVoice(next.Step.Voice!); }
+                    break;
+                case PagerEventKind.Code:
+                    code = next.Step.Code;
+                    return PageStatus.RunCode;
+                case PagerEventKind.Wait:
+                    _waiting = true;
+                    _waited = 0;
+                    FlushLog();
+                    if (Instant) { RevealAll(); }
+                    return PageStatus.Waiting;
+                default:
+                    _done = true;
+                    return PageStatus.Done;
+            }
+        }
+    }
+
+    private void Append(GlyphRasterizer glyphRasterizer, in DialogueStep step)
+    {
+        int start = _layout.Glyphs.Length;
+        _layout.Append(glyphRasterizer, step.Runs.AsSpan());
+        _layout.GetOpacityValuesMut(start..).Fill(0);
+        foreach (TextRun run in step.Runs) { _unlogged.Append(run.Text.Span); }
+    }
+
+    private void FlushLog()
+    {
+        string text = _unlogged.ToString().Trim('\n');
+        _unlogged.Clear();
+        if (text.Length > 0 && !NoLog) { _log(text); }
+    }
+
+    private void RevealAll()
+    {
+        _revealed = _layout.Glyphs.Length;
+        _layout.GetOpacityValuesMut(..).Fill(1);
+    }
+
+    // Milliseconds per character: #SYSTEM_text_speed runs from 0 (fastest) to 1000 (slowest).
+    private static float GlyphInterval(NsScriptVM vm)
+        => 15.0f + (vm.GetGlobal("SYSTEM_text_speed").AsNumber() ?? 0) * 0.1f;
+
+    private bool AutoAdvance(GameContext ctx)
+    {
+        if (ctx.VM.GetGlobal("SYSTEM_text_auto").AsBool() != true) { return false; }
+        _waited += ctx.DeltaTime;
+        float perCharacter = ctx.VM.GetGlobal("SYSTEM_auto_wait_per_character").AsNumber() ?? 60;
+        return _waited >= 1000 + perCharacter * _layout.Glyphs.Length;
+    }
+
+    public override void Update(GameContext ctx)
+    {
+        base.Update(ctx);
+        _iconTime += ctx.DeltaTime;
+        if (!FullyRevealed)
+        {
+            int from = (int)_revealed;
+            _revealed = Instant ? _layout.Glyphs.Length
+                : Math.Min(_revealed + ctx.DeltaTime / _glyphInterval, _layout.Glyphs.Length);
+            Span<float> opacity = _layout.GetOpacityValuesMut(from..);
+            for (int i = 0; i < opacity.Length; i++)
+            {
+                opacity[i] = Math.Clamp(_revealed - (from + i), 0, 1);
+            }
+        }
+        _textContext.RequestGlyphs(_layout);
+    }
+
+    // "cg/…/name%04d.png#12": printf-style frame number starting at 1, then the frame count.
+    // The script variable wins; the profile's icon covers flows that never set it.
+    private void LoadIcon(GameContext ctx)
+    {
+        if (_iconRequested || NoIcon) { return; }
+        _iconRequested = true;
+        ConstantValue value = ctx.VM.GetGlobal("SYSTEM_text_icon_page");
+        string pattern = value.IsString && value.AsString()!.Contains('#')
+            ? value.AsString()!
+            : $"{_fallbackIcon.FormatString}#{_fallbackIcon.IconCount}";
+        foreach (string path in IconFrames(pattern))
+        {
+            if (ctx.Content.RequestTexture(path) is { } frame) { _icon.Add(frame); }
+        }
+    }
+
+    internal static IEnumerable<string> IconFrames(string pattern)
+    {
+        int hash = pattern.LastIndexOf('#');
+        int start = pattern.IndexOf('%');
+        int end = start < 0 ? -1 : pattern.IndexOf('d', start);
+        if (end < 0 || hash < end || !int.TryParse(pattern.AsSpan(hash + 1), out int count)) { yield break; }
+        _ = int.TryParse(pattern.AsSpan(start + 1, end - start - 1), out int width);
+        // The pattern can come from a script variable; keep a bad width from throwing.
+        if ((uint)width > 32) { yield break; }
+        for (int i = 1; i <= Math.Min(count, 100); i++)
+        {
+            yield return pattern[..start] + i.ToString("D" + width) + pattern[(end + 1)..hash];
+        }
+    }
+
+    public override DesignSize GetSize(RenderContext ctx)
+    {
+        Rectangle<DesignPixel> bounds = _layout.BoundingBox;
+        return _layout.Glyphs.Length == 0
+            ? DesignSize.Zero
+            : new DesignSize(MathF.Max(0, bounds.Right), MathF.Max(0, bounds.Bottom));
+    }
+
+    public override void Render(GameContext ctx)
+    {
+        RenderContext rc = ctx.RenderContext;
+        if (_layout.GlyphRuns.Length > 0)
+        {
+            Matrix4x4 transform = rc.GetTransformMatrix(
+                RenderTransform, GetSize(rc), useScaling: true, aligned: false, Pivot);
+            var screen = new ScreenRectU(PointU<ScreenPixel>.Zero, rc.RenderResolution);
+            _textContext.Render(rc, rc.MainBatch, _layout, transform, Vector2.Zero, screen, Color.A);
+        }
+        if (WaitingForInput && !NoIcon && _icon.Count > 0) { RenderIcon(ctx); }
+    }
+
+    private void RenderIcon(GameContext ctx)
+    {
+        RenderContext rc = ctx.RenderContext;
+        AssetRef<Texture> frame = _icon[(int)(_iconTime / IconFrameTime) % _icon.Count];
+        Texture texture = rc.Content.Get(frame);
+        var position = new Vector3(
+            ctx.VM.GetGlobal("SYSTEM_position_x_text_icon").AsNumber() ?? 0,
+            ctx.VM.GetGlobal("SYSTEM_position_y_text_icon").AsNumber() ?? 0,
+            0);
+        var size = new DesignSize(texture.Width, texture.Height);
+        Transform placed = Transform.Default;
+        placed.Position = position;
+        var quad = QuadPrimitive.Create(
+            size,
+            rc.GetTransformMatrix(placed, size, useScaling: true, aligned: false),
+            Vector2.Zero, Vector2.One, Vector4.One);
+        rc.MainBatch.PushQuad(quad, texture, rc.WhiteTexture, default, BlendMode.Alpha, FilterMode.Linear, null);
+    }
+
+    public override void Dispose()
+    {
+        foreach (AssetRef<Texture> frame in _icon) { frame.Dispose(); }
+        _icon.Clear();
+    }
+}

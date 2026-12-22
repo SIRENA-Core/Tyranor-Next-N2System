@@ -24,6 +24,38 @@ internal sealed class ShaderResources : IDisposable
         ]
     };
 
+    /// <summary>
+    /// Blend states for premultiplied sources. The frame's alpha is left opaque by every
+    /// effect mode, so captured screens do not turn translucent.
+    /// </summary>
+    public static BlendStateDescription Blend(BlendMode mode)
+    {
+        if (mode == BlendMode.Alpha) { return PremultipliedAlpha; }
+        (BlendFactor source, BlendFactor destination, BlendFunction function) = mode switch
+        {
+            BlendMode.ReverseSubtractive => (BlendFactor.One, BlendFactor.One, BlendFunction.ReverseSubtract),
+            BlendMode.Multiplicative => (BlendFactor.DestinationColor, BlendFactor.InverseSourceAlpha, BlendFunction.Add),
+            BlendMode.Screen => (BlendFactor.One, BlendFactor.InverseSourceColor, BlendFunction.Add),
+            _ => (BlendFactor.One, BlendFactor.One, BlendFunction.Add)
+        };
+        return new BlendStateDescription
+        {
+            AttachmentStates =
+            [
+                new BlendAttachmentDescription
+                {
+                    BlendEnabled = true,
+                    SourceColorFactor = source,
+                    DestinationColorFactor = destination,
+                    ColorFunction = function,
+                    SourceAlphaFactor = BlendFactor.Zero,
+                    DestinationAlphaFactor = BlendFactor.One,
+                    AlphaFunction = BlendFunction.Add
+                }
+            ]
+        };
+    }
+
     public ShaderResources(
         GraphicsDevice graphicsDevice,
         ShaderLibrary shaderLibrary,
@@ -31,6 +63,7 @@ internal sealed class ShaderResources : IDisposable
         ResourceLayout viewProjectionLayout)
     {
         Quad = new QuadShaderResources(graphicsDevice, shaderLibrary, outputDescription, viewProjectionLayout);
+        Fx = new FxShaderResources(graphicsDevice, shaderLibrary, outputDescription, viewProjectionLayout);
         Icon = new IconShaderResources(graphicsDevice, shaderLibrary, outputDescription, viewProjectionLayout);
         Transition = new TransitionShaderResources(graphicsDevice, shaderLibrary, outputDescription, viewProjectionLayout);
         Text = new TextShaderResources(graphicsDevice, shaderLibrary, outputDescription);
@@ -41,6 +74,7 @@ internal sealed class ShaderResources : IDisposable
     }
 
     public QuadShaderResources Quad { get; }
+    public FxShaderResources Fx { get; }
     public IconShaderResources Icon { get; }
     public TransitionShaderResources Transition { get; }
     public TextShaderResources Text { get; }
@@ -52,6 +86,7 @@ internal sealed class ShaderResources : IDisposable
     public void Dispose()
     {
         Quad.Dispose();
+        Fx.Dispose();
         Icon.Dispose();
         Transition.Dispose();
         Text.Dispose();
@@ -68,6 +103,7 @@ internal sealed class QuadShaderResources : IDisposable
     private readonly Pipeline _additiveBlend;
     private readonly Pipeline _reverseSubtractiveBlend;
     private readonly Pipeline _multiplicativeBlend;
+    private readonly Pipeline _screenBlend;
 
     public QuadShaderResources(
         GraphicsDevice graphicsDevice,
@@ -116,59 +152,14 @@ internal sealed class QuadShaderResources : IDisposable
         );
         _alphaBlend = factory.CreateGraphicsPipeline(in pipelineDesc);
 
-        pipelineDesc.BlendState = new BlendStateDescription
-        {
-            AttachmentStates =
-            [
-                new BlendAttachmentDescription
-                {
-                    BlendEnabled = true,
-                    SourceColorFactor = BlendFactor.One,
-                    DestinationColorFactor = BlendFactor.One,
-                    ColorFunction = BlendFunction.Add,
-                    SourceAlphaFactor = BlendFactor.SourceAlpha,
-                    DestinationAlphaFactor = BlendFactor.DestinationAlpha,
-                    AlphaFunction = BlendFunction.Add
-                }
-            ]
-        };
+        pipelineDesc.BlendState = ShaderResources.Blend(BlendMode.Additive);
         _additiveBlend = factory.CreateGraphicsPipeline(in pipelineDesc);
-
-        pipelineDesc.BlendState = new BlendStateDescription
-        {
-            AttachmentStates =
-            [
-                new BlendAttachmentDescription
-                {
-                    BlendEnabled = true,
-                    SourceColorFactor = BlendFactor.One,
-                    DestinationColorFactor = BlendFactor.One,
-                    ColorFunction = BlendFunction.ReverseSubtract,
-                    SourceAlphaFactor = BlendFactor.One,
-                    DestinationAlphaFactor = BlendFactor.One,
-                    AlphaFunction = BlendFunction.Subtract
-                }
-            ]
-        };
+        pipelineDesc.BlendState = ShaderResources.Blend(BlendMode.ReverseSubtractive);
         _reverseSubtractiveBlend = factory.CreateGraphicsPipeline(in pipelineDesc);
-
-        pipelineDesc.BlendState = new BlendStateDescription
-        {
-            AttachmentStates =
-            [
-                new BlendAttachmentDescription
-                {
-                    BlendEnabled = true,
-                    SourceColorFactor = BlendFactor.DestinationColor,
-                    DestinationColorFactor = BlendFactor.InverseSourceAlpha,
-                    ColorFunction = BlendFunction.Add,
-                    SourceAlphaFactor = BlendFactor.SourceAlpha,
-                    DestinationAlphaFactor = BlendFactor.DestinationAlpha,
-                    AlphaFunction = BlendFunction.Add
-                }
-            ]
-        };
+        pipelineDesc.BlendState = ShaderResources.Blend(BlendMode.Multiplicative);
         _multiplicativeBlend = factory.CreateGraphicsPipeline(in pipelineDesc);
+        pipelineDesc.BlendState = ShaderResources.Blend(BlendMode.Screen);
+        _screenBlend = factory.CreateGraphicsPipeline(in pipelineDesc);
 
         AlphaMaskPositionBuffer = new GpuBuffer<Vector4>(
             graphicsDevice,
@@ -188,7 +179,8 @@ internal sealed class QuadShaderResources : IDisposable
             BlendMode.Additive => _additiveBlend,
             BlendMode.ReverseSubtractive => _reverseSubtractiveBlend,
             BlendMode.Multiplicative => _multiplicativeBlend,
-            BlendMode.Overlay or BlendMode.Screen => _additiveBlend,
+            // Overlay needs the backdrop and is drawn with fx.frag; this is the fallback.
+            BlendMode.Overlay or BlendMode.Screen => _screenBlend,
             _ => throw ThrowHelper.UnexpectedValueOf<BlendMode>()
         };
     }
@@ -199,6 +191,7 @@ internal sealed class QuadShaderResources : IDisposable
         _additiveBlend.Dispose();
         _reverseSubtractiveBlend.Dispose();
         _multiplicativeBlend.Dispose();
+        _screenBlend.Dispose();
         ResourceLayout.Dispose();
         AlphaMaskPositionBuffer.Dispose();
     }

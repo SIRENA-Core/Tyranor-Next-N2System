@@ -55,14 +55,14 @@ public abstract class InputSnapshot
             else
             {
                 _keyboardState.Remove(evt.Physical);
-                _newKeys.Remove(evt.Physical);
             }
         }
 
         foreach (MouseButtonEvent evt in MouseEvents)
         {
             int index = (int)evt.MouseButton;
-            _newMouseButtons[index] = !_mouseState[index] & evt.Down;
+            // A quick tap delivers down and up between two frames; the press must survive.
+            _newMouseButtons[index] |= !_mouseState[index] & evt.Down;
             _mouseState[index] = evt.Down;
         }
 

@@ -240,6 +240,15 @@ internal sealed class BuiltInFunctionDispatcher
                 DateTime(ref args);
                 break;
 
+            case BuiltInFunction.SetVertex:
+                _impl.SetVertex(
+                    args.TakeEntityQuery(),
+                    args.TakeCoordinate(ConstantValue.BuiltInConstant(BuiltInConstant.Center)),
+                    args.TakeCoordinate(ConstantValue.BuiltInConstant(BuiltInConstant.Center)));
+                break;
+            case BuiltInFunction.SetScrollSpeed:
+                _impl.SetScrollSpeed(args.TakeEntityQuery(), args.TakeInt());
+                break;
             case BuiltInFunction.CreateScrollbar:
                 CreateScrollbar(ref args);
                 break;
@@ -682,10 +691,7 @@ internal sealed class BuiltInFunctionDispatcher
 
     private void SetBacklog(ref ArgConsumer args)
     {
-        string text = args.TakeString();
-        args.Take();
-        args.Take();
-        _impl.SetBacklog(text);
+        _impl.SetBacklog(args.TakeString());
     }
 
     private void ClearBacklog()
@@ -873,27 +879,18 @@ internal sealed class BuiltInFunctionDispatcher
 
     private void LoadText(ref ArgConsumer args)
     {
-        // string subroutineName = args.TakeString();
-        // string boxName = args.TakeString();
-        // string blockName = args.TakeString();
-        // uint maxWidth = args.TakeUInt();
-        // uint maxHeight = args.TakeUInt();
-        // int letterSpacing = args.TakeInt();
-        // int lineSpacing = args.TakeInt();
-        //
-        // if (blockName.StartsWith('@'))
-        // {
-        //     blockName = blockName[1..];
-        // }
-        //
-        // NsxModule module = _impl.CurrentThread.CallFrameStack.Peek(1).Module;
-        // int sub = module.LookupSubroutineIndex(subroutineName);
-        // ref readonly SubroutineRuntimeInfo srti = ref module.GetSubroutineRuntimeInfo(sub);
-        // int blockIndex = srti.LookupDialogueBlockIndex(blockName);
-        // int codeOffset = module.GetSubroutine(sub).DialogueBlockOffsets[blockIndex];
-        //
-        // var token = new DialogueBlockToken(boxName, blockName, module, sub, codeOffset);
-        // _impl.LoadDialogueBlock(token, maxWidth, maxHeight, letterSpacing, lineSpacing);
+        string subroutineName = args.TakeString();
+        string boxName = args.TakeString();
+        string blockName = args.TakeString().TrimStart('@');
+        _impl.LoadText(
+            subroutineName,
+            EntityPath.Parse(boxName + "/" + blockName),
+            blockName,
+            maxWidth: args.TakeUInt(),
+            maxHeight: args.TakeUInt(),
+            letterSpacing: args.TakeInt(),
+            lineSpacing: args.TakeInt()
+        );
     }
 
     private void WaitText(ref ArgConsumer args)
@@ -1482,11 +1479,19 @@ internal sealed class BuiltInFunctionDispatcher
                 : value;
         }
 
-        public NsCoordinate TakeCoordinate()
+        public NsCoordinate TakeCoordinate() => TakeCoordinate(ConstantValue.Number(0));
+
+        // Scripts contain typos such as "Cnter"; the original engine tolerates them.
+        public NsCoordinate TakeCoordinate(in ConstantValue unrecognized)
         {
             ConstantValue val = ResolveConstantName(TakeOpt(ConstantValue.Number(0)));
-            NsCoordinate? ret = NsCoordinate.FromValue(val);
-            return ret ?? UnexpectedType<NsCoordinate>(val.Type);
+            if (val.Type is BuiltInType.String or BuiltInType.Null)
+            {
+                val = val.IsString && float.TryParse(val.AsString(), CultureInfo.InvariantCulture, out float number)
+                    ? ConstantValue.Number(number)
+                    : unrecognized;
+            }
+            return NsCoordinate.FromValue(val);
         }
 
         public NsTextDimension TakeDimension()

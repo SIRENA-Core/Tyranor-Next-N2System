@@ -157,6 +157,15 @@ internal sealed class GlyphRasterizer : IDisposable
         _defaultFontFamily = family;
     }
 
+    private FontFaceKey ResolveFace(FontFaceKey key)
+    {
+        GetFontData(key);
+        lock (_fontFallbackLock)
+        {
+            return _fontDatas.ContainsKey(key) ? key : _fontFallbacks[key];
+        }
+    }
+
     public FontData GetFontData(FontFaceKey fontFaceKey)
     {
         if (_fontDatas.TryGetValue(fontFaceKey, out FontData? data))
@@ -306,6 +315,8 @@ internal sealed class GlyphRasterizer : IDisposable
         if (newGlyphIndices is not null)
         {
             Interlocked.Increment(ref _pendingBatches);
+            // A requested family that is not installed rasterizes with its fallback face.
+            font = ResolveFace(font);
             _ = Task.Run(async () =>
             {
                 try

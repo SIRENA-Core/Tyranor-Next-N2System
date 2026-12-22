@@ -629,16 +629,26 @@ namespace NitroSharp.NsScript.Syntax
             int start = Position;
             EatChar('#');
 
-            // We need exactly six digits.
-            for (int i = 0; i < 6; i++)
+            // Six digits is the normal form. Shipped scripts also contain other lengths
+            // (e.g. "#00000"); those are accepted only when they cannot be mistaken for a
+            // flag name: five to eight characters starting with a digit, or only '0' / 'F'.
+            int count = 0;
+            char first = PeekChar();
+            bool allF = true, allZero = true;
+            while (count < 9 && SyntaxFacts.IsHexDigit(PeekChar()))
             {
-                if (!SyntaxFacts.IsHexDigit(PeekChar()))
-                {
-                    SetPosition(start);
-                    return false;
-                }
-
+                allF &= PeekChar() is 'f' or 'F';
+                allZero &= PeekChar() == '0';
                 AdvanceChar();
+                count++;
+            }
+            bool color = count == 6
+                || (count is >= 5 and <= 8 && char.IsAsciiDigit(first))
+                || (count is >= 3 and <= 8 && (allF || allZero));
+            if (!color)
+            {
+                SetPosition(start);
+                return false;
             }
 
             // If the next character can be part of an identifier, then what we're dealing with is not a hex triplet,

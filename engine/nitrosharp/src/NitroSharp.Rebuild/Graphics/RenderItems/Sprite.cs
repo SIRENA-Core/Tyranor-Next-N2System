@@ -23,38 +23,27 @@ internal class Sprite : RenderItem
 
     public override void Render(GameContext ctx)
     {
-        RenderCore(ctx.RenderContext, ctx.RenderContext.MainBatch);
+        RenderCore(ctx);
     }
 
-    private void RenderCore(RenderContext ctx, DrawBatch drawBatch)
+    private void RenderCore(GameContext ctx)
     {
-        Texture alphaMaskTex = ctx.WhiteTexture;
-        Vector2 alphaMaskPos = Vector2.Zero;
-        // if (TryGetAlphaMaskAscendant() is { } alphaMask)
-        // {
-        //     alphaMaskTex = ctx.Content.Get(alphaMask.Texture);
-        //     alphaMaskPos = alphaMask.Transform.Position.XY();
-        // }
+        RenderContext rc = ctx.RenderContext;
+        (Vector2 uvTopLeft, Vector2 uvBottomRight) = _texture.GetTexCoords(rc);
+        Vector4 color = Color.ToVector4();
+        if (_texture.Kind == SpriteTextureKind.SolidColor)
+        {
+            // LoadColor images carry their color in the texture.
+            color *= _texture.Color.ToVector4();
+        }
+        DrawQuad(ctx, _texture.Resolve(rc), GetSize(rc), uvTopLeft, uvBottomRight, color,
+            opaqueSource: _texture.Kind == SpriteTextureKind.Capture);
+    }
 
-        DesignSize size = GetSize(ctx);
-        (Vector2 uvTopLeft, Vector2 uvBottomRight) = _texture.GetTexCoords(ctx);
-        var quad = QuadPrimitive.Create(
-            size,
-            ctx.GetTransformMatrix(Transform, size, useScaling: true, aligned: false),
-            uvTopLeft,
-            uvBottomRight,
-            Color.ToVector4()
-        );
-
-        drawBatch.PushQuad(
-            quad,
-            _texture.Resolve(ctx),
-            alphaMaskTex,
-            alphaMaskPos,
-            BlendMode,
-            FilterMode,
-            null
-        );
+    public override void Dispose()
+    {
+        SetTransition(null);
+        _texture.ReleaseCapture();
     }
 }
 
@@ -64,7 +53,8 @@ internal enum SpriteTextureKind
     Asset,
     Owned,
     Borrowed,
-    Pooled
+    Pooled,
+    Capture
 }
 
 internal readonly partial struct SpriteTexture : IDisposable
@@ -72,6 +62,7 @@ internal readonly partial struct SpriteTexture : IDisposable
     private readonly AssetRef<Texture>? _assetRef;
     private readonly Texture? _texture;
     private readonly PooledTexture? _pooledTexture;
+    private readonly SharedTexture? _capture;
 
     public readonly SpriteTextureKind Kind;
     public readonly RgbaFloat Color;
@@ -136,6 +127,7 @@ internal readonly partial struct SpriteTexture : IDisposable
         {
             { Kind: SpriteTextureKind.Asset, _assetRef: { } assetRef } => ctx.Content.Get(assetRef),
             { Kind: SpriteTextureKind.SolidColor } => ctx.WhiteTexture,
+            { Kind: SpriteTextureKind.Capture } => _capture!.Texture,
             { Kind: SpriteTextureKind.Owned or SpriteTextureKind.Borrowed, _texture: not null } => _texture,
             { Kind: SpriteTextureKind.Pooled, _pooledTexture: { } pooledTexture } => pooledTexture.Get(),
             _ => throw ThrowHelper.Unreachable()
@@ -160,15 +152,24 @@ internal readonly partial struct SpriteTexture : IDisposable
             return (topLeft, bottomRight);
         }
 
+        if (Kind == SpriteTextureKind.Capture)
+        {
+            return CaptureTexCoords(ctx);
+        }
+
         return (Vector2.Zero, Vector2.One);
     }
 
     public SpriteTexture WithSourceRectangle(DesignRectU? sourceRect)
-        => Clone() with { SourceRectangle = sourceRect ?? Clone().SourceRectangle };
+    {
+        SpriteTexture clone = Clone();
+        return clone with { SourceRectangle = sourceRect ?? clone.SourceRectangle };
+    }
 
     private SpriteTexture Clone()
         => this switch
         {
+            { Kind: SpriteTextureKind.Capture } => CloneCapture(),
             { _assetRef: { } assetRef } => FromAsset(assetRef.Clone(), SourceRectangle),
             { _pooledTexture: { } pooledTexture } => FromBorrowedTexture(pooledTexture.Get()),
             _ => this
@@ -188,6 +189,9 @@ internal readonly partial struct SpriteTexture : IDisposable
                 standaloneTexture.Dispose();
                 break;
             case { Kind: SpriteTextureKind.Borrowed }:
+                break;
+            case { Kind: SpriteTextureKind.Capture }:
+                ReleaseCapture();
                 break;
         }
     }

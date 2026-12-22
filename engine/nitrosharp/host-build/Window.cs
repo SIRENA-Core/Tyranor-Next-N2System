@@ -27,7 +27,8 @@ internal sealed class Window(GameProfile profile) : InputSnapshot, GameWindow
         else
         {
             MousePosition = new(x, y);
-            if (kind is 4 or 5) buttons = [new(0, 0, MouseButton.Left, kind == 4, 1)];
+            // A tap can deliver down and up before the next frame; keep both.
+            if (kind is 4 or 5) buttons = [..buttons, new(0, 0, MouseButton.Left, kind == 4, 1)];
         }
     }
 

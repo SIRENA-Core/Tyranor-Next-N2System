@@ -214,7 +214,7 @@ internal sealed class Dialogue
                     color, outlineColor
                 );
             }
-            _textRuns.Add(textRun);
+            _textRuns.Add(_fontConfig.Vertical ? textRun.AsVertical() : textRun);
             _textRunData.RubyText = null;
             _textRunData.Text = null;
         }

@@ -41,11 +41,15 @@ void main()
     int transformTexSize = textureSize(Transforms, 0).x;
     int glyphRectTexSize = textureSize(GlyphRects, 0).x;
 
-    ivec2 glyphRunUV = getCacheEntryUV(vs_GlyphRunID, 2, glyphRunTexSize);
+    // Bit 30 marks a glyph that stays upright in a vertically written block.
+    int runId = vs_GlyphRunID & 0x3fffffff;
+    bool upright = (vs_GlyphRunID & 0x40000000) != 0;
+
+    ivec2 glyphRunUV = getCacheEntryUV(runId, 2, glyphRunTexSize);
     vec4 textColor = texelFetch(GlyphRuns, glyphRunUV, 0);
     vec4 outlineColor = texelFetch(GlyphRuns, glyphRunUV + ivec2(1, 0), 0);
 
-    ivec2 transformUV = getCacheEntryUV(vs_GlyphRunID, 4, transformTexSize);
+    ivec2 transformUV = getCacheEntryUV(runId, 4, transformTexSize);
     vec4 col1 = texelFetch(Transforms, transformUV, 0);
     vec4 col2 = texelFetch(Transforms, transformUV + ivec2(1, 0), 0);
     vec4 col3 = texelFetch(Transforms, transformUV + ivec2(2, 0), 0);
@@ -80,6 +84,12 @@ void main()
 
     uint index = indices[gl_VertexIndex];
     vec2 vert = quad[index];
+    if (upright) {
+        // The whole block is turned clockwise by the script; turn the glyph back.
+        vec2 center = (quad[0] + quad[3]) * 0.5;
+        vec2 d = vert - center;
+        vert = center + vec2(d.y, -d.x);
+    }
     gl_Position = _ViewProjection * transform * vec4(vert.x, vert.y, 0, 1);
     fs_TexCoord = vec3(uv[index] / CACHE_TEX_SIZE, layer);
     fs_Color = outlineColor * vs_Opacity;

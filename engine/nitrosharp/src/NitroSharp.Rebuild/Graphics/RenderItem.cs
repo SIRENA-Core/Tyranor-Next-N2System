@@ -85,6 +85,7 @@ internal abstract partial class RenderItem : Entity, IComparable<RenderItem>
         AdvanceAnimation(ref _moveAnimation, ctx.DeltaTime);
         AdvanceAnimation(ref _scaleAnimation, ctx.DeltaTime);
         AdvanceAnimation(ref _rotateAnimation, ctx.DeltaTime);
+        UpdateEffects(ctx.DeltaTime);
 
         PerformLayout(ctx, null);
     }
@@ -116,7 +117,9 @@ internal abstract partial class RenderItem : Entity, IComparable<RenderItem>
         return animationKind switch
         {
             AnimationKind.Fade => _fadeAnimation is not null,
-            AnimationKind.Move => _moveAnimation is not null,
+            AnimationKind.Move => _moveAnimation is not null || _bezierAnimation is not null,
+            AnimationKind.BezierMove => _bezierAnimation is not null,
+            AnimationKind.Transition => Transition is { Completed: false },
             AnimationKind.Zoom => _scaleAnimation is not null,
             AnimationKind.Rotate => _rotateAnimation is not null,
             _ => false
@@ -125,6 +128,7 @@ internal abstract partial class RenderItem : Entity, IComparable<RenderItem>
 
     public override void Move(RenderContext ctx, in NsCoordinate x, in NsCoordinate y, TimeSpan duration, NsEaseFunction easeFunction)
     {
+        _bezierAnimation = null;
         if (duration > TimeSpan.Zero)
         {
             _moveAnimation = new MoveAnimation(this, Transform.Position, Point(ctx, x, y), duration, easeFunction);

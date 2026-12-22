@@ -46,8 +46,8 @@ internal sealed class InputMap(FrozenDictionary<InputAction, List<Binding>> bind
         foreach (Binding binding in value)
         {
             float val = 0;
-            if (binding.Key is { } key && snapshot.KeyState(key)
-                || binding.MouseButton is { } button && snapshot.MouseState(button)
+            if (binding.Key is { } key && (snapshot.KeyState(key) || snapshot.IsKeyDown(key))
+                || binding.MouseButton is { } button && (snapshot.MouseState(button) || snapshot.IsMouseDown(button))
                 || binding.GamepadButton is { } gamepadButton && gamepad.ButtonState(gamepadButton)
                 || binding.WheelUp && snapshot.WheelDelta.Y > 0
                 || binding.WheelDown && snapshot.WheelDelta.Y < 0

@@ -97,7 +97,9 @@ internal sealed partial class GameContext
         if (InputContext.TryConsumeShortcut(out string shortcut)) { Builtins.LaunchShortcut(shortcut); }
         RenderContext.BeginFrame(FrameStamp);
         World.BeginFrame();
+        Builtins.UpdatePointerControls();
         World.Update(this);
+        Builtins.DestroyIdleEntities();
         if (Content.ResolveAssets())
         {
             RenderContext.ResolveGlyphs();

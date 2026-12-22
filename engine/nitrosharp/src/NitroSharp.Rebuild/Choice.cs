@@ -182,6 +182,15 @@ internal sealed partial class ChoiceController
     private long _lastFrameId = -1;
     private bool _processedFrameInput;
     private bool _pointerConsumed;
+    private bool _clickUsed;
+
+    /// <summary>Whether the last poll spent the click on a button.</summary>
+    public bool TakeClickUsed()
+    {
+        bool used = _clickUsed;
+        _clickUsed = false;
+        return used;
+    }
 
     public ChoiceController(World world, RenderContext? renderContext = null)
     {
@@ -210,13 +219,15 @@ internal sealed partial class ChoiceController
             _lastFrameId = frameId;
             _processedFrameInput = false;
             _activated = null;
+            // A pending click is only reported until it is used, so a new one is never stale.
+            _pointerConsumed = false;
+            // Keep the MouseClick image up while the button is still held.
             if (!input.PointerDown)
             {
-                _pointerConsumed = false;
-            }
-            foreach (Choice choice in EnumerateChoices(GetCurrentThread()))
-            {
-                choice.SetPressed(false);
+                foreach (Choice choice in EnumerateChoices(GetCurrentThread()))
+                {
+                    choice.SetPressed(false);
+                }
             }
         }
 
@@ -313,6 +324,7 @@ internal sealed partial class ChoiceController
         if (input.PointerPressed && hovered is not null && !_pointerConsumed)
         {
             _pointerConsumed = true;
+            _clickUsed = true;
             _activated = hovered;
             hovered.SetPressed(true);
         }

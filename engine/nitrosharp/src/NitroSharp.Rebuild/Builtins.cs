@@ -26,9 +26,10 @@ internal sealed partial class Builtins : BuiltInFunctions
     private readonly HashSet<string> _warnedUnsupported = new(StringComparer.Ordinal);
     private readonly HashSet<string> _warnedRequests = new(StringComparer.Ordinal);
     private readonly HashSet<string> _warnedMissingTextures = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _warnedBlendFallbacks = new(StringComparer.Ordinal);
     private ChoiceController? _choiceController;
     private long _choiceInputFrameId = long.MinValue;
+    private long _selectIteration;
+    private Vector2 _lastSelectPointer;
     private ChoiceInputState _choiceInput;
 
     public Builtins(GameContext gameContext)
@@ -365,6 +366,15 @@ internal sealed partial class Builtins : BuiltInFunctions
 
     private SpriteTexture GetSpriteTexture(string source, DesignRectU? sourceRect = null)
     {
+        // SCREEN and VIDEO mean "what is on screen now"; video frames are part of it.
+        if (source.Equals("SCREEN", StringComparison.OrdinalIgnoreCase)
+            || source.Equals("VIDEO", StringComparison.OrdinalIgnoreCase))
+        {
+            return _ctx.RenderContext.CaptureScreen() is { } frame
+                ? SpriteTexture.FromCapture(frame, _ctx.RenderContext.DesignResolution)
+                    .WithSourceRectangle(sourceRect)
+                : SpriteTexture.SolidColor(RgbaFloat.Black, _ctx.RenderContext.DesignResolution);
+        }
         return ResolveSpriteTexture(
             _world,
             source,
@@ -502,11 +512,13 @@ internal sealed partial class Builtins : BuiltInFunctions
         Vector4 textColor = color.IsUnspecified
             ? _ctx.FontSettings.DefaultTextColor
             : color.ToRgbaFloat().ToVector4();
-        Vector4? outlineColorValue = outlineColor.IsUnspecified
+        // Without an offset ("null"/NONE) the text has no outline.
+        Vector4? outlineColorValue = outlineColor.IsUnspecified || outlineOffset == NsOutlineOffset.Unspecified
             ? null
             : outlineColor.ToRgbaFloat().ToVector4();
         _ctx.FontSettings = _ctx.FontSettings with
         {
+            Vertical = family.StartsWith('@'),
             DefaultFont = fontKey,
             DefaultFontSize = new PtFontSize(size),
             DefaultTextColor = textColor,
@@ -515,25 +527,10 @@ internal sealed partial class Builtins : BuiltInFunctions
     }
 
     /// <summary>
-    /// Original name: SetTone. Only Monochrome has a renderer today; the remaining
-    /// tones are reported once and otherwise ignored.
+    /// Original name: SetTone. A null tone removes the filter.
     /// </summary>
     public override void SetTone(in EntityQuery query, NsTone? tone)
-    {
-        if (tone is NsTone.Monochrome)
-        {
-            Grayscale(query);
-            return;
-        }
-
-        if (tone is null)
-        {
-            WarnUnsupported("SetTone(null)");
-            return;
-        }
-
-        WarnUnsupported($"SetTone({tone.Value})");
-    }
+        => ForEachItem(query, item => item.Tone = tone);
 
     /// <summary>
     /// Original name: SetBlur. Routed to the same box-blur pipeline as SetShade;
@@ -564,10 +561,6 @@ internal sealed partial class Builtins : BuiltInFunctions
         // The glyph list is a preload hint; glyphs are rasterised on demand.
     }
 
-    public override void WaitText(in EntityQuery query, TimeSpan timeout)
-    {
-    }
-
     public override void CreateChoice(in EntityPath entityPath)
     {
         if (ResolveEntityPath(entityPath, out EntityName name, out Entity? parent))
@@ -584,14 +577,18 @@ internal sealed partial class Builtins : BuiltInFunctions
         controller.SetNextFocus(first, second, focusDirection);
     }
 
+    public override void BeginSelect() => _selectIteration++;
+
     public override bool HandleInputEvents(in EntityQuery uiElementPath)
     {
         ChoiceController controller = GetChoiceController();
-        return controller.HandleInputEvents(
+        bool activated = controller.HandleInputEvents(
             uiElementPath,
             GetChoiceInputState(),
-            _ctx.FrameStamp.FrameId
+            _selectIteration
         );
+        if (controller.TakeClickUsed()) { _ctx.InputContext.DiscardPending(); }
+        return activated;
     }
 
     public override void SelectEnd()
@@ -631,24 +628,29 @@ internal sealed partial class Builtins : BuiltInFunctions
     private ChoiceController GetChoiceController()
         => _choiceController ??= new ChoiceController(_world, _ctx.RenderContext);
 
+    // Sampled once per select iteration, so every case of the iteration sees the same input.
     private ChoiceInputState GetChoiceInputState()
     {
-        long frameId = _ctx.FrameStamp.FrameId;
-        if (frameId != _choiceInputFrameId)
+        if (_selectIteration != _choiceInputFrameId)
         {
-            _choiceInputFrameId = frameId;
+            _choiceInputFrameId = _selectIteration;
             InputContext input = _ctx.InputContext;
+            Vector2? click = input.PendingClick;
+            Vector2 pointer = click ?? input.PointerPosition;
+            bool moved = input.PointerMoved || pointer != _lastSelectPointer;
+            _lastSelectPointer = pointer;
+            var keys = input.TakeSelectKeys();
             _choiceInput = new ChoiceInputState(
-                input.PointerPosition,
-                input.HasPointer,
-                input.PointerPressed,
+                pointer,
+                input.HasPointer || click is not null,
+                click is not null,
                 input.PointerDown,
-                input.ConsumeConfirm(),
-                input.Consume(InputAction.Left),
-                input.Consume(InputAction.Right),
-                input.Consume(InputAction.Up),
-                input.Consume(InputAction.Down),
-                input.PointerMoved
+                keys.Confirm,
+                keys.Left,
+                keys.Right,
+                keys.Up,
+                keys.Down,
+                moved
             );
         }
         return _choiceInput;
@@ -707,6 +709,7 @@ internal sealed partial class Builtins : BuiltInFunctions
             }
         }
 
+        _animated = true;
         WaitOpt(Thread.WaitCondition.MoveCompleted, query, waitTimeout);
     }
 
@@ -714,14 +717,17 @@ internal sealed partial class Builtins : BuiltInFunctions
     {
         duration = AdjustDuration(duration);
         waitTimeout = AdjustDuration(waitTimeout);
+        int mark = IsWildcard(query) ? CurrentThread.State.ChapterMark : 0;
         foreach (Entity entity in Query(query))
         {
             foreach (Entity node in entity.DescendantsAndSelf(selfFirst: false))
             {
+                if (mark > 0 && node is RenderItem item && item.CreationId < mark) { continue; }
                 node.Fade(dstOpacity, duration, easeFunction);
             }
         }
 
+        _animated = true;
         WaitOpt(Thread.WaitCondition.FadeCompleted, query, waitTimeout);
     }
 
@@ -737,6 +743,7 @@ internal sealed partial class Builtins : BuiltInFunctions
             }
         }
 
+        _animated = true;
         WaitOpt(Thread.WaitCondition.RotateCompleted, query, waitTimeout);
     }
 
@@ -758,6 +765,7 @@ internal sealed partial class Builtins : BuiltInFunctions
             entity.Scale(new Vector3(scaleX, scaleY, 1.0f), duration, easeFunction);
         }
 
+        _animated = true;
         WaitOpt(Thread.WaitCondition.ZoomCompleted, query, waitTimeout);
     }
 
@@ -790,14 +798,13 @@ internal sealed partial class Builtins : BuiltInFunctions
 
     public override void Request(in EntityQuery query, NsEntityAction action)
     {
-        if (action is NsEntityAction.SetOverlayBlend or NsEntityAction.SetScreenBlend
-            && _warnedBlendFallbacks.Add(action.ToString()))
-        {
-            _log.Warn($"Action '{action}' has no dedicated blend pipeline yet; using additive blending.");
-        }
         foreach (Entity entity in Query(query))
         {
-            if (!entity.Request(action))
+            if (entity.Request(action))
+            {
+                if (action == NsEntityAction.DestroyWhenIdle) { _disused.Add(entity); }
+            }
+            else
             {
                 string key = $"{action}|{entity.GetAbsolutePath()}";
                 if (_warnedRequests.Add(key))
@@ -822,6 +829,7 @@ internal sealed partial class Builtins : BuiltInFunctions
 
     public override void WaitForInput()
     {
+        _ctx.InputContext.DiscardPending();
         CurrentThread.Wait(Thread.WaitOperation.UserInput(deadline: null));
     }
 
