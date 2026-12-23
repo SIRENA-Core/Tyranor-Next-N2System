@@ -53,23 +53,23 @@ vec2 scatter(vec2 cell)
     return vec2(a, b) * 2.0 - 1.0;
 }
 
-vec4 source(vec2 uv)
+vec4 backdrop(vec2 uv, int kind)
 {
-    int kind = int(_Distortion.x + 0.5);
-    if (_Transition.w > 0.5) {
-        vec2 offset = vec2(0.0);
-        if (kind == 9) {
-            // A lens draws the frame below it towards its middle.
-            vec2 p = uv * 2.0 - 1.0;
-            float r2 = dot(p, p);
-            if (r2 >= 1.0) { return vec4(0.0); }
-            offset = -p * (1.0 - r2) * _Distortion.y * _Distortion.w;
-            if (_Frame.x > 0.5) { offset.y = -offset.y; }
-        }
-        vec2 screen = (gl_FragCoord.xy + offset) / vec2(textureSize(Backdrop, 0));
-        return texture(sampler2D(Backdrop, Sampler), screen);
+    vec2 offset = vec2(0.0);
+    if (kind == 9) {
+        // A lens draws the frame below it towards its middle.
+        vec2 p = uv * 2.0 - 1.0;
+        float r2 = dot(p, p);
+        if (r2 >= 1.0) { return vec4(0.0); }
+        offset = -p * (1.0 - r2) * _Distortion.y * _Distortion.w;
+        if (_Frame.x > 0.5) { offset.y = -offset.y; }
     }
+    vec2 screen = (gl_FragCoord.xy + offset) / vec2(textureSize(Backdrop, 0));
+    return texture(sampler2D(Backdrop, Sampler), screen);
+}
 
+vec2 distort(vec2 uv, int kind)
+{
     float amount = _Distortion.y * 0.1;
     if (kind >= 1 && kind <= 4) {
         vec2 wave = waves(kind);
@@ -82,25 +82,35 @@ vec4 source(vec2 uv)
     } else if (kind >= 6 && kind <= 8) {
         float cells = kind == 6 ? 6.0 : (kind == 7 ? 12.0 : 32.0);
         uv += scatter(floor(uv * cells)) * amount * 2.0;
-        if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) { return vec4(0.0); }
     }
-    return texture(sampler2D(Texture, Sampler), uv);
+    return uv;
 }
 
 void main()
 {
-    vec4 texel = source(fs_TexCoord);
-    if (_Mode.y > 0.0) {
-        vec2 step = vec2(_Mode.y / 3.0) / vec2(textureSize(Texture, 0));
-        vec4 sum = vec4(0.0);
-        for (int y = -3; y <= 3; y++) {
-            for (int x = -3; x <= 3; x++) {
-                sum += source(fs_TexCoord + vec2(float(x), float(y)) * step);
+    int kind = int(_Distortion.x + 0.5);
+    vec4 texel;
+    if (_Transition.w > 0.5) {
+        texel = backdrop(fs_TexCoord, kind);
+    } else {
+        vec2 uv = kind == 0 ? fs_TexCoord : distort(fs_TexCoord, kind);
+        if (_Mode.y > 0.0) {
+            vec2 step = vec2(_Mode.y / 3.0) / vec2(textureSize(Texture, 0));
+            vec4 sum = vec4(0.0);
+            for (int y = -3; y <= 3; y++) {
+                for (int x = -3; x <= 3; x++) {
+                    sum += texture(sampler2D(Texture, Sampler), uv + vec2(float(x), float(y)) * step);
+                }
             }
+            texel = sum / 49.0;
+        } else {
+            texel = texture(sampler2D(Texture, Sampler), uv);
         }
-        texel = sum / 49.0;
+        // Fragments of a split picture that come from outside it are gaps.
+        if (kind >= 6 && kind <= 8
+            && (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))) { texel = vec4(0.0); }
     }
-    bool lens = int(_Distortion.x + 0.5) == 9;
+    bool lens = kind == 9;
     if (_Mode.w > 0.5 && !(lens && distance(fs_TexCoord, vec2(0.5)) >= 0.5)) { texel.a = 1.0; }
 
     vec3 rgb = texel.rgb * fs_Color.rgb;
