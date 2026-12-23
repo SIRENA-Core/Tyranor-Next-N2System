@@ -44,6 +44,8 @@
 | `ch-noah` | Chaos;Head Noah | NPA + AFS | **未验证**：仅合成目录测试，未测真实发行版 |
 | `muramasa` | 装甲恶鬼村正 / Full Metal Daemon: Muramasa / 装甲悪鬼村正 | NPA（GBK 中文版） | **部分验证**：MuMu 手机与平板布局走通选项、片头影片和一个坏结局，未完整通关、未经 TYN 扫描 |
 | `muramasa-jyanen` | 装甲恶鬼村正 邪念篇 / Full Metal Daemon: Muramasa Jyanen-hen / 装甲悪鬼村正 邪念編 | NPA（GBK 中文版） | **部分验证**：MuMu 上走通选项、剧情影片和两个结局，未经 TYN 扫描 |
+| `kikokugai-2002` | 鬼哭街 / Kikokugai: The Cyber Slayer / 鬼哭街（2002 原版，日文） | PK2（NPS 脚本） | **未在设备上验证**：无头环境从开头跑到第六章，没有报错 |
+| `kikokugai-2002-chs` | 同上，妹乃萌汉化组 `script.chs` | PK2（NPS 脚本，GBK） | **部分验证**：MuMu 上从新游戏快进到片尾并回到标题，存读档与平板布局正常，未经 TYN 扫描 |
 | — | CHAOS;HEAD（初版） | — | 仅待适配，尚未建 profile |
 
 `muramasa` 在 MuMu 实例 1（Android 15，非真机）上的情况：

@@ -84,6 +84,8 @@ internal sealed partial class GameContext : ISaveHost
 
     void ISaveHost.ClearInput() => InputContext.ClearTriggers();
 
+    bool ISaveHost.LoadStopsSkipping => Profile.Nps is not null;
+
     RgbaImage? ISaveHost.CaptureScreen()
     {
         try

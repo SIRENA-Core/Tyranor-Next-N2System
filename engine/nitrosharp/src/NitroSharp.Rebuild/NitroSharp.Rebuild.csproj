@@ -53,6 +53,10 @@
     <Compile Remove="Runner.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Nps/Scripts/*.nss" LogicalName="NitroSharp.Nps.%(FileName)%(Extension)" />
+  </ItemGroup>
+
   <Target Name="EmbedGeneratedShaderContent" AfterTargets="AssignTargetPaths">
     <ItemGroup>
       <GeneratedShaders Include="$(BaseIntermediateOutputPath)\Shaders.Generated\**" />

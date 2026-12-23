@@ -7,7 +7,7 @@
 - 在 D 盘 WSL2 Ubuntu 24.04 用 .NET SDK 10.0.405、NDK 28.0.13004108 编译 linux-bionic-arm64 NativeAOT 与 JNI。复用本机此前由 media.sh 生成的 FreeType、OpenAL Soft 和 FFmpeg 共享库；不是从空缓存全量重建。
 - Windows Gradle 串行生成 debug 和未签名 release。LaunchRequest 测试与 `testDebugUnitTest`（启动设置 6 项、屏幕按键 7 项、调试开关 2 项）通过。两包的 arm64-v8a、5 个共享库、16 KiB LOAD 对齐、许可和 tyn/profiles.json 资产检查通过。
 - `python tools/nitrosharp/test-profiles.py`：11 项通过，含来源、快照、必需/排除文件和两条规则合并后同时命中的反例。
-- Linux 单测当前基线：`test-upstream.py` 返回 0，NitroSharp.Tests 203/204，NitroSharp.NsScript.Tests 5910/5911；带 `-p:N2RealMedia=true`（x86-64 FFmpeg 4.4.6 与 OpenAL Soft，`ALSOFT_DRIVERS=null`）的 NitroSharp.Tests 217/218，唯一失败是下面的 `EntityQueryTests`。两个失败从上游 e3869842 原样导入时就有（当时 NitroSharp.Tests 68/69，NitroSharp.NsScript.Tests 5589/5590）：
+- Linux 单测当前基线：`test-upstream.py` 返回 0，NitroSharp.Tests 216/217，NitroSharp.NsScript.Tests 5910/5911；带 `-p:N2RealMedia=true`（x86-64 FFmpeg 4.4.6 与 OpenAL Soft，`ALSOFT_DRIVERS=null`）的 NitroSharp.Tests 230/231，唯一失败是下面的 `EntityQueryTests`。两个失败从上游 e3869842 原样导入时就有（当时 NitroSharp.Tests 68/69，NitroSharp.NsScript.Tests 5589/5590）：
   - `EntityQueryTests.InvalidQueriesDoNotParse(query: "foo/")`
   - `LexerTests.ValidIdentifier(text: "bg165_03_3_O-FRONT見上げ_a")`
 - 在 Linux SDK 环境执行 `python3 tools/nitrosharp/test-upstream.py`。CI 按完整用例名比对这两个已知失败，不跳过执行；若上游修复，删除对应例外。
@@ -55,6 +55,18 @@
 - 单测以本页开头的当前基线为准。
 - 未验证：声音实际听感、真机（真机不受冻屏修复影响，仍照常发信号）。
 - 原引擎没有公开的部分按脚本用法推定：波形、碎裂、透镜的具体曲线，雨和花瓣的密度观感，可能与 PC 版有细微差别。
+
+### 鬼哭街（2002）· MuMu 0（Android 15，ARM 指令转译，非真机）
+
+妹乃萌汉化组版（`kikokugai-2002-chs`），经协议 v1 启动 debug APK，未经 TYN 扫描。触摸输入，1280×720，调试模式开启。
+
+- 走通：新游戏后用菜单的 SKIP 快进，经全部 9 个脚本到片尾，片尾图随歌曲滚完，停在通关图，点击后回到标题。
+- 存读档：正文里用菜单存到第 6 格，冷启动后从标题读回，画面与正文页一致，能继续翻页。平板布局 1920×1200：游戏中切换尺寸不重启，标题、读取界面和触摸映射正常。
+- 作品本身没有选项，也没有剧情影片：两份脚本都没有选项标签和 `<movie>`，原 exe 对 `<movie>` 的处理是空函数；`movie/` 里的宣传片不会被游戏播放。结局只有一个。
+- 实测中修复：菜单文字的触摸范围太小、快进中按返回键没反应（现在会先停下快进）、快进中存的档读回后继续快进。
+- 日文版（`kikokugai-2002`）只在 x86-64 无头环境从开头跑到第六章，没有在设备上测。两版转换后的正文与源脚本逐字核对过，差异只有注释（收尾写法已修）。
+- 未验证：声音实际听感、手柄、真机、只读目录下的存档回退。没有做 CG 鉴赏、音乐鉴赏和开场商标动画。
+- 按反汇编取得的数值：转场与等待时间、立绘位置、标题按钮坐标、片尾速度。字号与文字描边按观感设定。
 
 以下各节是村正适配之前的记录，其中 `resume.bin` 进度重放和空音频设备已被上面的实现取代。
 

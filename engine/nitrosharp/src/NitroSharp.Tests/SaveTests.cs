@@ -548,6 +548,7 @@ public sealed partial class SaveTests : IDisposable
         }
 
         public void ClearInput() => InputCleared++;
+        public bool LoadStopsSkipping { get; set; }
     }
 
     private sealed class Harness : IDisposable

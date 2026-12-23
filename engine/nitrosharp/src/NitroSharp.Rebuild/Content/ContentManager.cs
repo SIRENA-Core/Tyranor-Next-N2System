@@ -101,7 +101,8 @@ internal sealed class ContentManager : IDisposable
         _archiveLoadFuncs =
         [
             (mm, enc) => NpaFile.TryLoad(mm, enc, npaEncryption),
-            AfsFile.TryLoad
+            AfsFile.TryLoad,
+            Pk2File.TryLoad
         ];
         if (mountPoints is not null)
         {

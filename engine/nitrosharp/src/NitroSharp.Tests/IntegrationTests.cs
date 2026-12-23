@@ -32,6 +32,22 @@ public sealed partial class SaveTests
         }
         """;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LoadStopsSkippingWhenTheGameAsksForIt(bool stops)
+    {
+        using var game = new Harness(_root, "chapter main { $SYSTEM_skip = false; $SYSTEM_text_auto = false; WaitKey(); }");
+        game.Host.LoadStopsSkipping = stops;
+        Assert.True(game.Vm.SystemVariables.TrySet("SYSTEM_skip", true));
+        Assert.True(game.Vm.SystemVariables.TrySet("SYSTEM_text_auto", true));
+        Assert.True(game.Saves.Save(1));
+        Assert.True(game.Saves.Load(1));
+
+        Assert.Equal(!stops, game.Vm.GetGlobal("SYSTEM_skip").AsBool());
+        Assert.Equal(!stops, game.Vm.GetGlobal("SYSTEM_text_auto").AsBool());
+    }
+
     [Fact]
     public void LoadBringsBackTheBacklog()
     {

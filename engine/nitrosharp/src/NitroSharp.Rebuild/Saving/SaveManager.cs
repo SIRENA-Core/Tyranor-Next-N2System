@@ -26,6 +26,12 @@ internal interface ISaveHost
     DialogueText RestoreDialogueText(EntityName name, Entity parent, int priority, DialogueTextState state);
     RgbaImage? CaptureScreen();
     void ClearInput();
+
+    /// <summary>
+    /// Whether a load ends skipping and automatic reading. Otherwise that is up to the game's scripts:
+    /// a slot keeps what was on when its menu opened.
+    /// </summary>
+    bool LoadStopsSkipping => false;
 }
 
 /// <summary>
@@ -203,6 +209,11 @@ internal sealed class SaveManager
         Dictionary<string, byte[]> blobs = ReadParticipants(reader);
 
         variables.Apply();
+        if (_host.LoadStopsSkipping)
+        {
+            _host.VM.SystemVariables.TrySet("SYSTEM_skip", false);
+            _host.VM.SystemVariables.TrySet("SYSTEM_text_auto", false);
+        }
         _host.World.Reset(world.Process);
         _host.FontSettings = world.Font;
         ChoiceController choices = _host.ResetChoices();
