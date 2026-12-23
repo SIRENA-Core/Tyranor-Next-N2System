@@ -107,6 +107,28 @@ public sealed class UiScriptTests : IDisposable
         Assert.Equal([7, 8, 9], builtins.Waits);
     }
 
+    [Fact]
+    public void CaseLabelsNamedByVariablesMatchTheirValue()
+    {
+        // `case $name` waits on the choice the variable names, not on an entity called "$name".
+        var builtins = Run("""
+            chapter main
+            {
+                Array($choices,"first","other");
+                $name="second";
+                select
+                {
+                    case $choices[0] { Wait(1); }
+                    case $name { Wait(2); }
+                }
+                Wait(3);
+            }
+            """);
+
+        Assert.Equal(["first", "second"], builtins.Queries.Take(2));
+        Assert.Equal([2, 3], builtins.Waits);
+    }
+
     private Recorder Run(string script, bool runCodeBlocks = false)
     {
         File.WriteAllText(Path.Combine(_root, "script.nss"), script, Encoding.UTF8);
@@ -136,6 +158,16 @@ public sealed class UiScriptTests : IDisposable
         public List<(int, int)> FontColors { get; } = [];
         public List<string> Parts { get; } = [];
         public List<int> Waits { get; } = [];
+        public List<string> Queries { get; } = [];
+
+        public override void BeginSelect() { }
+        public override void SelectEnd() { }
+
+        public override bool HandleInputEvents(in EntityQuery uiElementPath)
+        {
+            Queries.Add(uiElementPath.Parts[0].Pattern.ToString()!);
+            return Queries.Count == 2;
+        }
         private DialogueBlockRef? _block;
 
         public override void SetFont(string family, uint size, NsColor color, NsColor outlineColor,

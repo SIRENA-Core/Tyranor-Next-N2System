@@ -47,6 +47,7 @@ public enum Opcode : byte
     BezierStart = 0x44,     // <>
     BezierEndSeg = 0x45,    // <>
     BezierEnd = 0x46,       // <>
+    IsPressedIndirect = 0x47, // <>, choice name on the stack
 
     ActivateBlock = 0x50,   // <>
 

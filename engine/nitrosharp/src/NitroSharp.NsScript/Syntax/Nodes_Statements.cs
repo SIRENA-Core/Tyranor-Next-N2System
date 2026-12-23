@@ -175,14 +175,21 @@ public sealed class SelectStatement : Statement
 
 public sealed class SelectSection : Statement
 {
-    internal SelectSection(Spanned<string> label, Block body, TextSpan span)
+    internal SelectSection(
+        Spanned<string> label,
+        Expression? labelExpression,
+        Block body,
+        TextSpan span)
         : base(span)
     {
         Label = label;
+        LabelExpression = labelExpression;
         Body = body;
     }
 
     public Spanned<string> Label { get; }
+    /// <summary>Set for `case $name`: the choice is named by the variable's value.</summary>
+    public Expression? LabelExpression { get; }
     public Block Body { get; }
 
     public override SyntaxNodeKind Kind => SyntaxNodeKind.SelectSection;

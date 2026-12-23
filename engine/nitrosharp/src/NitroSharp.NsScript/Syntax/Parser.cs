@@ -921,16 +921,29 @@ namespace NitroSharp.NsScript.Syntax
         private SelectSection ParseSelectSection()
         {
             SyntaxToken keyword = EatToken(SyntaxTokenKind.CaseKeyword);
-            Spanned<string> labelName = ConsumeTextUntil(
-                tk => tk is SyntaxTokenKind.OpenBrace or SyntaxTokenKind.Colon
-            );
+            int labelStart = LexerPosition;
+            Expression? labelExpression = null;
+            Spanned<string> labelName;
+            string first = SourceText.GetText(_currentToken.TextSpan);
+            if (first.StartsWith('$') || first.StartsWith('#'))
+            {
+                labelExpression = ParseExpression();
+                var span = TextSpan.FromBounds(labelStart, labelExpression.Span.End);
+                labelName = new Spanned<string>(SourceText.GetText(span), span);
+            }
+            else
+            {
+                labelName = ConsumeTextUntil(
+                    tk => tk is SyntaxTokenKind.OpenBrace or SyntaxTokenKind.Colon
+                );
+            }
             if (_currentToken.Kind == SyntaxTokenKind.Colon)
             {
                 EatToken();
             }
 
             Block body = ParseBlock();
-            return new SelectSection(labelName, body, SpanFrom(keyword));
+            return new SelectSection(labelName, labelExpression, body, SpanFrom(keyword));
         }
 
         private CallChapterStatement ParseCallChapterStatement()

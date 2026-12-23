@@ -403,6 +403,14 @@ public sealed partial class NsScriptVM
                     evalStack.Push(ConstantValue.Boolean(pressed));
                     thread.SelectResult |= pressed;
                     break;
+                case Opcode.IsPressedIndirect:
+                    ConstantValue label = evalStack.Pop();
+                    string name = label.Type == BuiltInType.Null ? "" : label.ConvertToString();
+                    bool hit = EntityQuery.TryParse(name) is { } query
+                        && builtins.HandleInputEvents(query);
+                    evalStack.Push(ConstantValue.Boolean(hit));
+                    thread.SelectResult |= hit;
+                    break;
                 case Opcode.SelectLoopEnd:
                     evalStack.Push(ConstantValue.Boolean(thread.SelectResult));
                     frame.ProgramCounter = program.Position;
