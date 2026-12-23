@@ -20,6 +20,7 @@
 ## 构建与测试
 
 - Android 整包：`pwsh -File tools/nitrosharp/build-android.ps1`。它在 WSL2 里跑 `build-native.sh`（着色器、`linux-bionic-arm64` NativeAOT、媒体库、JNI），再在 Windows 上用 Gradle 打 debug 与未签名 release，并跑 `check-apk.py`。
+- `host-build/suspend.c` 用 `--wrap=pthread_kill` 链进 `libn2system.so`：设备是 x86（ARM 转译）时丢弃 NativeAOT 的 GC 抢占信号 `SIGRTMIN`，线程改在下一次 P/Invoke 或分配时停下。升级 .NET 后要确认运行时仍用这个信号，否则模拟器上会重新出现随机冻屏和内存损坏。
 - 媒体库由 `tools/nitrosharp/media.sh` 构建：FFmpeg 4.4.6（含 `mpegvideo` 解复用器）、FreeType、OpenAL Soft。FFmpeg 版本必须跟 `third_party/FFmpeg.AutoGen` 的 4.4 结构布局一致，换大版本会在运行时出错，单测发现不了。改过 `media.sh` 后必须重编，不能沿用旧库；没改时可设环境变量 `N2_REUSE_MEDIA=1`（经 `WSLENV` 传进 WSL）复用。
 - 仅改 Java 且复用本次原生库时加 `-ApkOnly`。
 - 单测：在 Linux SDK 环境跑 `python3 tools/nitrosharp/test-upstream.py`。
