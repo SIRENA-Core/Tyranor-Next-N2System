@@ -208,6 +208,22 @@ public sealed class ScriptToleranceTests
         Assert.Equal("喂!!", Flatten(content));
     }
 
+    [Fact]
+    public void QuotedAttributeValuesKeepTheirSpaces()
+    {
+        MarkupContent content = MarkupContent.Parse("<RUBY text=\"law and justice\">法与正义</RUBY>。", out _);
+        var ruby = Assert.IsType<RubyElement>(content.Children[0]);
+        Assert.Equal("law and justice", ruby.RubyText);
+        Assert.Equal("法与正义。", Flatten(content));
+    }
+
+    [Fact]
+    public void StrayWordsInsideATagDoNotBreakTheLine()
+    {
+        MarkupContent content = MarkupContent.Parse("<RUBY TEXT=\"a\"DVD\"\">影碟</RUBY>。", out _);
+        Assert.Equal("影碟。", Flatten(content));
+    }
+
     private static string Flatten(MarkupNode node)
     {
         var sb = new StringBuilder();
