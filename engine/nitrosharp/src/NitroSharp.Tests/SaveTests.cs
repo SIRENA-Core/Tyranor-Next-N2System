@@ -529,6 +529,7 @@ public sealed partial class SaveTests : IDisposable
             FontSettings font, uint? maxWidth, uint? maxHeight) => new BlankEntity(name, parent);
 
         private static readonly Lazy<FontContext> s_fonts = new();
+        public static GlyphRasterizer Rasterizer => s_fonts.Value.Rasterizer;
 
         public DialogueText RestoreDialogueText(EntityName name, Entity parent, int priority, DialogueTextState state)
         {

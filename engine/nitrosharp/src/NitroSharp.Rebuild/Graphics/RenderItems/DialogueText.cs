@@ -118,7 +118,7 @@ internal sealed class DialogueText : RenderItem
         if (_done) { return PageStatus.Done; }
         Enable();
         InputContext input = ctx.InputContext;
-        bool skip = input.SkipHeld || ctx.VM.GetGlobal("SYSTEM_skip").AsBool() == true;
+        bool skip = IsSkipping(ctx);
         LoadIcon(ctx);
         _glyphInterval = GlyphInterval(ctx.VM);
 
@@ -159,7 +159,7 @@ internal sealed class DialogueText : RenderItem
                     _waiting = true;
                     _waited = 0;
                     FlushLog();
-                    if (Instant) { RevealAll(); }
+                    if (Instant || skip) { RevealAll(); }
                     return PageStatus.Waiting;
                 default:
                     _done = true;
@@ -245,18 +245,31 @@ internal sealed class DialogueText : RenderItem
     {
         base.Update(ctx);
         _iconTime += ctx.DeltaTime;
-        if (!FullyRevealed)
-        {
-            int from = (int)_revealed;
-            _revealed = Instant ? _layout.Glyphs.Length
-                : Math.Min(_revealed + ctx.DeltaTime / _glyphInterval, _layout.Glyphs.Length);
-            Span<float> opacity = _layout.GetOpacityValuesMut(from..);
-            for (int i = 0; i < opacity.Length; i++)
-            {
-                opacity[i] = Math.Clamp(_revealed - (from + i), 0, 1);
-            }
-        }
+        if (!FullyRevealed) { Reveal(ctx.DeltaTime, IsSkipping(ctx)); }
         _textContext.RequestGlyphs(_layout);
+    }
+
+    private static bool IsSkipping(GameContext ctx)
+        => ctx.InputContext.SkipHeld || ctx.VM.GetGlobal("SYSTEM_skip").AsBool() == true;
+
+    /// <summary>
+    /// Types on. While skipping, whatever is there shows at once: a page is up for a single
+    /// frame, and text before a code block for as long as the block runs, both too short to type.
+    /// </summary>
+    internal void Reveal(float milliseconds, bool skipping)
+    {
+        if (Instant || skipping)
+        {
+            RevealAll();
+            return;
+        }
+        int from = (int)_revealed;
+        _revealed = Math.Min(_revealed + milliseconds / _glyphInterval, _layout.Glyphs.Length);
+        Span<float> opacity = _layout.GetOpacityValuesMut(from..);
+        for (int i = 0; i < opacity.Length; i++)
+        {
+            opacity[i] = Math.Clamp(_revealed - (from + i), 0, 1);
+        }
     }
 
     // "cg/…/name%04d.png#12": printf-style frame number starting at 1, then the frame count.

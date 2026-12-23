@@ -112,6 +112,83 @@ public sealed partial class SaveTests
     }
 
     [Fact]
+    public void SkippingShowsEachPageWholeWhileReadingTypesIt()
+    {
+        using var game = new Harness(_root, StoryScript + "\nchapter flags { $SYSTEM_skip = false; $SYSTEM_text_auto = false; }");
+        World world = game.Host.World;
+        NsScriptThreadState scene = game.Vm.CreateThread("game", "talk")!.Value;
+        DialogueBlockRef block = game.Vm.FindDialogueBlock(ref scene, "talk", "text001")!.Value;
+        var font = new FontSettings
+        {
+            DefaultFont = new FontFaceKey("VL Gothic", FontStyle.Regular),
+            DefaultFontSize = new PtFontSize(18)
+        };
+        var start = new DialogueTextState(
+            block, font, 800, 200, 30, Events: 0, Revealed: 0, Waiting: false, Done: false,
+            NoLog: false, NoIcon: true, Instant: false);
+        DialogueText NewText() => game.Host.RestoreDialogueText(
+            EntityName.Parse("page"), world.MainProcess.MainThread, 7, start);
+        using var input = new InputContext(new KeyWindow());
+        var context = (GameContext)RuntimeHelpers.GetUninitializedObject(typeof(GameContext));
+        Set(nameof(GameContext.InputContext), input);
+        Set(nameof(GameContext.VM), game.Vm);
+        Set(nameof(GameContext.GlyphRasterizer), Host.Rasterizer);
+
+        // Reading: typed over time, and the page stays until the reader turns it.
+        DialogueText read = NewText();
+        Assert.Equal(PageStatus.Waiting, read.Step(context, out _));
+        Assert.Equal(0, read.State.Revealed);
+        read.Reveal(40, skipping: false);
+        Assert.False(read.FullyRevealed);
+        read.Reveal(10_000, skipping: false);
+        Assert.True(read.WaitingForInput);
+        int page = read.State.Events;
+        Assert.Equal(PageStatus.Waiting, read.Step(context, out _));
+        Assert.Equal(page, read.State.Events);
+
+        // Skip switched on in the middle of a page.
+        DialogueText interrupted = NewText();
+        interrupted.Step(context, out _);
+        interrupted.Reveal(1, skipping: true);
+        Assert.True(interrupted.FullyRevealed);
+
+        // Skipping: every frame has a whole page.
+        Assert.True(game.Vm.SystemVariables.TrySet("SYSTEM_skip", true));
+        DialogueText skipped = NewText();
+        int pages = 0;
+        while (skipped.Step(context, out _) == PageStatus.Waiting)
+        {
+            pages++;
+            Assert.True(skipped.State.Revealed > 0);
+            Assert.True(skipped.FullyRevealed);
+        }
+        Assert.Equal(2, pages);
+
+        void Set(string property, object value)
+            => typeof(GameContext)
+                .GetField($"<{property}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(context, value);
+    }
+
+    [Fact]
+    public void SetColorTintsWithoutTouchingTheFade()
+    {
+        using var game = new Harness(_root);
+        World world = game.Host.World;
+        var rect = new SolidColorRect(EntityName.Parse("st"), world.MainProcess.MainThread, 1, RgbaFloat.White, default);
+        rect.Color.SetAlpha(0.5f);
+        world.AddEntity(rect);
+        world.BeginFrame();
+        var context = (GameContext)RuntimeHelpers.GetUninitializedObject(typeof(GameContext));
+        typeof(GameContext).GetField("<World>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(context, world);
+
+        new Builtins(context).SetColor(EntityQuery.Parse("st"), NsColor.FromRgb(0xff8000));
+
+        Assert.Equal(new Vector4(1, 128 / 255.0f, 0, 0.5f), rect.Color.ToVector4());
+    }
+
+    [Fact]
     public void EngineSuppliedDefaultsReachTheScript()
     {
         using var game = new Harness(_root, """
