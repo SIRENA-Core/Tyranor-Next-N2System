@@ -1,15 +1,41 @@
 #include <jni.h>
 #include <android/native_window_jni.h>
 #include <android/log.h>
+#include <pthread.h>
+#include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include "n2system.h"
 
 #define JNI(name) Java_com_tyranor_next_n2system_N2SystemActivity_##name
 #define HANDLE ((void *)(intptr_t)id)
 
+// The .NET runtime states why it aborts on stderr only, which Android discards.
+static int stderr_read = -1;
+
+static void *forward_stderr(void *unused) {
+    FILE *in = fdopen(stderr_read, "r");
+    char line[1024];
+    while (in && fgets(line, sizeof line, in))
+        __android_log_print(ANDROID_LOG_ERROR, "TYN-N2", "stderr: %s", line);
+    return NULL;
+}
+
+static void capture_stderr(void) {
+    int ends[2];
+    pthread_t thread;
+    if (stderr_read >= 0 || pipe(ends)) return;
+    stderr_read = ends[0];
+    if (pthread_create(&thread, NULL, forward_stderr, NULL)) return;
+    pthread_detach(thread);
+    dup2(ends[1], STDERR_FILENO);
+    close(ends[1]);
+}
+
 // Only the engine thread calls this bridge. Android paths arrive as UTF-8,
 // not JNI modified UTF-8 (which splits supplementary characters).
 JNIEXPORT jlong JNICALL JNI(create)(JNIEnv *env, jclass cls, jbyteArray dir, jbyteArray data, jboolean prefer_gles) {
+    capture_stderr();
     if (n2system_abi_version() != 1) return 0;
     jbyte *root = (*env)->GetByteArrayElements(env, dir, NULL);
     if (!root) return 0;
