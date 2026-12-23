@@ -12,6 +12,6 @@
         </activity>
         <activity android:name=".N2SystemActivity" android:exported="false" android:process=":game"
             android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|density|uiMode" />
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|fontScale|colorMode|locale|layoutDirection|keyboardHidden|keyboard|navigation|density|uiMode" />
     </application>
 </manifest>
