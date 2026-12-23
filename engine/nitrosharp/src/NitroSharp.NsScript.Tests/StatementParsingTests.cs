@@ -129,6 +129,18 @@ public class StatementParsingTests
         Assert.Equal(SyntaxNodeKind.ExpressionStatement, stmts[1].Kind);
     }
 
+    [Fact]
+    public void ABareWordInBracesDoesNotSwallowTheRestOfADialogueBlock()
+    {
+        const string text = "function foo() { <PRE box01>[text001]（{{{Д}}}）</PRE>\r\nfoo(); }";
+        var func = (FunctionDeclaration)SyntaxTree.ParseSubroutineDeclaration(text).Root;
+        var stmts = func.Body.Statements;
+        Assert.Equal(2, stmts.Length);
+        var parts = Assert.IsType<DialogueBlock>(stmts[0]).Parts;
+        Assert.Equal("）", Assert.IsType<DialogueBlockPart.Markup>(parts[^1]).Text);
+        Assert.Equal(SyntaxNodeKind.ExpressionStatement, stmts[1].Kind);
+    }
+
     public static IEnumerable<object[]> GetDialogueBlockTestData()
     {
         yield return
