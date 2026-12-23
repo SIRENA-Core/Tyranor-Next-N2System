@@ -149,6 +149,11 @@ public abstract class SyntaxVisitor
         DefaultVisitNode(bezierExpression);
     }
 
+    public virtual void VisitEmptyArrayExpression(EmptyArrayExpression emptyArray)
+    {
+        DefaultVisitNode(emptyArray);
+    }
+
     public virtual void VisitErrorExpression(ErrorExpression error)
     {
         DefaultVisitNode(error);

@@ -19,7 +19,7 @@ namespace NitroSharp.NsScript.Tests;
 public sealed class ScriptToleranceTests
 {
     private static (NsScriptVM Vm, NsScriptThreadState State, RecordingBuiltins Builtins) Compile(
-        string script, string name = "tol")
+        string script, string name = "tol", bool requireClean = false)
     {
         var temp = new TempDirectory();
         File.WriteAllText(Path.Combine(temp.Path, name + ".nss"), script, Encoding.UTF8);
@@ -28,7 +28,7 @@ public sealed class ScriptToleranceTests
         var compilation = new Compilation(temp.Path, Encoding.UTF8);
         SourceModuleSymbol module = compilation.GetSourceModule(name + ".nss");
         EmittedCompilation emitted = compilation.Emit([module], outDir, "_globals");
-        Assert.Empty(emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(emitted.Diagnostics.Where(d => requireClean || d.Severity == DiagnosticSeverity.Error));
 
         var locator = new FileSystemNsxModuleLocator(outDir, temp.Path, Encoding.UTF8);
         var vm = new NsScriptVM(locator, File.OpenRead(Path.Combine(outDir, "_globals")));
@@ -37,9 +37,9 @@ public sealed class ScriptToleranceTests
         return (vm, state, builtins);
     }
 
-    private static RecordingBuiltins Run(string script, string name = "tol")
+    private static RecordingBuiltins Run(string script, string name = "tol", bool requireClean = false)
     {
-        (NsScriptVM vm, NsScriptThreadState state, RecordingBuiltins builtins) = Compile(script, name);
+        (NsScriptVM vm, NsScriptThreadState state, RecordingBuiltins builtins) = Compile(script, name, requireClean);
         for (int i = 0; i < 2000; i++)
         {
             if (vm.Tick(ref state, builtins) == NsScriptVM.TickResult.Yield) { break; }
@@ -91,6 +91,72 @@ public sealed class ScriptToleranceTests
         }
 
         Assert.Equal(expected, vm.GetGlobal("SYSTEM_result").ConvertToString());
+    }
+
+    [Theory]
+    [InlineData("10 - 3 - 2", "5")]
+    [InlineData("10 - (3 - 2)", "9")]
+    [InlineData("2 - 3 + 4", "3")]
+    [InlineData("100 / 10 / 2", "5")]
+    [InlineData("100 / 10 * 2", "20")]
+    [InlineData("\"st\" + 1 + 2", "st12")]
+    public void OperatorsOfOneRankAreEvaluatedFromTheLeft(string expression, string expected)
+    {
+        (NsScriptVM vm, NsScriptThreadState state, RecordingBuiltins builtins) =
+            Compile("chapter main\n{\n    $SYSTEM_result = " + expression + ";\n}\n");
+        for (int i = 0; i < 100; i++)
+        {
+            if (vm.Tick(ref state, builtins) == NsScriptVM.TickResult.Yield) { break; }
+        }
+
+        Assert.Equal(expected, vm.GetGlobal("SYSTEM_result").ConvertToString());
+    }
+
+    // What extra_cglibrary.nss of Demonbane has: a bracket for a brace, and "[]".
+    [Fact]
+    public void ABranchOpenedWithABracketKeepsTheRestOfTheScript()
+    {
+        RecordingBuiltins builtins = Run("""
+            chapter main
+            {
+                $n = 1;
+                if($n > 1){
+                    SetTone("a", Sepia);
+                }else[
+                    SetTone("b", Sepia);
+                }
+                if($n == 1)[ SetTone("c", Sepia); }
+                Later();
+            }
+            function Later() { SetTone("d", Sepia); }
+            """, requireClean: true);
+
+        Assert.Equal(3, builtins.Tones.Count);
+    }
+
+    [Fact]
+    public void AnEmptyArrayLiteralDropsTheOldElements()
+    {
+        (NsScriptVM vm, NsScriptThreadState state, RecordingBuiltins builtins) = Compile("""
+            chapter main
+            {
+                Array($a, "x", "y", "z");
+                $a = [];
+                $SYSTEM_empty = Count($a);
+                Array($a);
+                $a[0] = "w";
+                $SYSTEM_one = Count($a);
+                $SYSTEM_first = $a[0];
+            }
+            """, requireClean: true);
+        for (int i = 0; i < 100; i++)
+        {
+            if (vm.Tick(ref state, builtins) == NsScriptVM.TickResult.Yield) { break; }
+        }
+
+        Assert.Equal("0", vm.GetGlobal("SYSTEM_empty").ConvertToString());
+        Assert.Equal("1", vm.GetGlobal("SYSTEM_one").ConvertToString());
+        Assert.Equal("w", vm.GetGlobal("SYSTEM_first").ConvertToString());
     }
 
     [Theory]

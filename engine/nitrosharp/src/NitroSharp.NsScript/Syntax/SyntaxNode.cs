@@ -36,6 +36,7 @@ public enum SyntaxNodeKind : byte
     AssignmentExpression,
     FunctionCallExpression,
     BezierExpression,
+    EmptyArrayExpression,
 
     DialogueBlock,
     MarkupCodeBlock,

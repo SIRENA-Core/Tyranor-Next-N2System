@@ -175,6 +175,10 @@ internal ref struct Emitter
             case SyntaxNodeKind.BezierExpression:
                 EmitBezierExpression((BezierExpression)expression);
                 break;
+            case SyntaxNodeKind.EmptyArrayExpression:
+                EmitOpcode(Opcode.MakeArray);
+                _code.WriteByte(0);
+                break;
         }
     }
 

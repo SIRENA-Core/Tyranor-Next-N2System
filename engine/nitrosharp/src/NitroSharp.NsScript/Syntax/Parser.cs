@@ -301,9 +301,16 @@ namespace NitroSharp.NsScript.Syntax
         private bool _beginLabelSeen;
         private int _exitStatements;
 
-        private Block ParseBlock()
+        // Shipped scripts open a branch with "[" instead of "{" ("}else["). No statement
+        // starts with a bracket, so it can only be that slip.
+        private Statement ParseBranch()
+            => _currentToken.Kind == SyntaxTokenKind.OpenBracket
+                ? ParseBlock(SyntaxTokenKind.OpenBracket)
+                : ParseStatement();
+
+        private Block ParseBlock(SyntaxTokenKind opening = SyntaxTokenKind.OpenBrace)
         {
-            SyntaxToken openBrace = EatToken(SyntaxTokenKind.OpenBrace);
+            SyntaxToken openBrace = EatToken(opening);
             ImmutableArray<Statement> statements = ParseStatements();
             EatToken(SyntaxTokenKind.CloseBrace);
             return new Block(statements, SpanFrom(openBrace));
@@ -522,8 +529,9 @@ namespace NitroSharp.NsScript.Syntax
                     return Precedence.Equality;
 
                 case BinaryOperatorKind.And:
+                    return Precedence.LogicalAnd;
                 case BinaryOperatorKind.Or:
-                    return Precedence.Logical;
+                    return Precedence.LogicalOr;
 
                 default:
                     throw ThrowHelper.UnexpectedValueOf<BinaryOperatorKind>();
@@ -600,8 +608,11 @@ namespace NitroSharp.NsScript.Syntax
 
                 bool hasRightOperand = assignOpKind != AssignmentOperatorKind.Increment
                     && assignOpKind != AssignmentOperatorKind.Decrement;
+                // Binary operators group to the left, a - b - c being (a - b) - c, so the
+                // right side stops at the next operator of the same rank. Assignments chain
+                // to the right.
                 Expression rightOperand = hasRightOperand
-                    ? ParseSubExpression(newPrecedence)
+                    ? ParseSubExpression(binOpKind.HasValue ? newPrecedence + 1 : newPrecedence)
                     : leftOperand;
 
                 var span = TextSpan.FromBounds(leftOperand.Span.Start, rightOperand.Span.End);
@@ -674,6 +685,11 @@ namespace NitroSharp.NsScript.Syntax
                     }
                     EatToken(SyntaxTokenKind.CloseParen);
                     return expr;
+
+                case SyntaxTokenKind.OpenBracket when PeekToken(1).Kind == SyntaxTokenKind.CloseBracket:
+                    SyntaxToken openBracket = EatToken();
+                    EatToken();
+                    return new EmptyArrayExpression(SpanFrom(openBracket));
 
                 case SyntaxTokenKind.EndOfFile:
                     return new ErrorExpression(SpanFrom(_currentToken));
@@ -898,7 +914,7 @@ namespace NitroSharp.NsScript.Syntax
             Expression condition = ParseExpression();
             EatToken(SyntaxTokenKind.CloseParen);
 
-            Statement ifTrue = ParseStatement();
+            Statement ifTrue = ParseBranch();
             Statement? ifFalse = null;
             if (TryEatToken(SyntaxTokenKind.ElseKeyword))
             {
@@ -910,7 +926,7 @@ namespace NitroSharp.NsScript.Syntax
                     EatStrayToken();
                 }
 
-                ifFalse = ParseStatement();
+                ifFalse = ParseBranch();
             }
 
             return new IfStatement(condition, ifTrue, ifFalse, SpanFrom(ifKeyword));
@@ -936,7 +952,7 @@ namespace NitroSharp.NsScript.Syntax
             EatToken(SyntaxTokenKind.OpenParen);
             Expression condition = ParseExpression();
             EatToken(SyntaxTokenKind.CloseParen);
-            Statement body = ParseStatement();
+            Statement body = ParseBranch();
             return new WhileStatement(condition, body, SpanFrom(keyword));
         }
 
@@ -1320,7 +1336,8 @@ namespace NitroSharp.NsScript.Syntax
     {
         Expression = 0,
         Assignment,
-        Logical,
+        LogicalOr,
+        LogicalAnd,
         Equality,
         Relational,
         Additive,

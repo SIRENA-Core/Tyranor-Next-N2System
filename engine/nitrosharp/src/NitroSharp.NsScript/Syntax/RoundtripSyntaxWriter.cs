@@ -226,6 +226,11 @@ internal sealed class RoundtripSyntaxWriter(TextWriter textWriter)
         Write(literal.Value.ToString());
     }
 
+    public override void VisitEmptyArrayExpression(EmptyArrayExpression emptyArray)
+    {
+        Write("[]");
+    }
+
     public override void VisitIndexExpression(IndexExpression indexExpression)
     {
         WriteExpression(indexExpression.Target, Precedence.Unary);
@@ -359,7 +364,8 @@ internal sealed class RoundtripSyntaxWriter(TextWriter textWriter)
         WriteSpace();
         Write(OperatorInfo.GetText(bin.OperatorKind.Value));
         WriteSpace();
-        WriteExpression(bin.Right, ownPrecedence);
+        // Same rank on the right only comes from parentheses: a - (b - c).
+        WriteExpression(bin.Right, ownPrecedence + 1);
         if (needsParens) { Write(")"); }
     }
 

@@ -54,6 +54,43 @@ public class ExpressionParsingTests
         Assert.Equal("goo", rhs.Name);
     }
 
+    [Theory]
+    [InlineData("1 - 2 - 3", "(1 - 2) - 3")]
+    [InlineData("1 / 2 * 3", "(1 / 2) * 3")]
+    [InlineData("1 - 2 * 3 - 4", "(1 - (2 * 3)) - 4")]
+    [InlineData("1 || 2 && 3", "1 || (2 && 3)")]
+    [InlineData("1 && 2 || 3", "(1 && 2) || 3")]
+    [InlineData("1 - 2 == 3 - 4 && 5", "((1 - 2) == (3 - 4)) && 5")]
+    public void BinaryOperatorsGroupToTheLeft(string text, string grouped)
+        => Assert.Equal(Group(SyntaxTree.ParseExpression(grouped).Root), Group(SyntaxTree.ParseExpression(text).Root));
+
+    [Fact]
+    public void AssignmentsGroupToTheRight()
+    {
+        var outer = AssertExpression<AssignmentExpression>("$a = $b = 1", SyntaxNodeKind.AssignmentExpression);
+        Assert.IsType<NameExpression>(outer.Target);
+        Assert.IsType<AssignmentExpression>(outer.Value);
+    }
+
+    [Theory]
+    [InlineData("1 - (2 - 3)")]
+    [InlineData("1 - 2 - 3")]
+    [InlineData("(1 - 2) * 3")]
+    public void TheRoundtripDumpKeepsTheGrouping(string text)
+    {
+        SyntaxNode root = SyntaxTree.ParseExpression(text).Root;
+        var writer = new System.IO.StringWriter();
+        root.Dump(writer, SyntaxDumpFormat.RoundtripText);
+        Assert.Equal(Group(root), Group(SyntaxTree.ParseExpression(writer.ToString().Trim()).Root));
+    }
+
+    private static string Group(SyntaxNode node) => node switch
+    {
+        BinaryExpression b => $"({Group(b.Left)} {b.OperatorKind.Value} {Group(b.Right)})",
+        LiteralExpression l => l.Value.ConvertToString(),
+        _ => node.Kind.ToString()
+    };
+
     [Fact]
     public void DeltaOperator()
     {

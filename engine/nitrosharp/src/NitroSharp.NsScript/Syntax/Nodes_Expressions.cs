@@ -199,6 +199,23 @@ public sealed class FunctionCallExpression : Expression
     }
 }
 
+/// <summary>"$list = [];" empties an array.</summary>
+public sealed class EmptyArrayExpression : Expression
+{
+    internal EmptyArrayExpression(TextSpan span) : base(span)
+    {
+    }
+
+    public override SyntaxNodeKind Kind => SyntaxNodeKind.EmptyArrayExpression;
+
+    protected override SyntaxNode? GetChild(int index) => null;
+
+    public override void Accept(SyntaxVisitor visitor)
+    {
+        visitor.VisitEmptyArrayExpression(this);
+    }
+}
+
 public sealed class BezierExpression : Expression
 {
     internal BezierExpression(ImmutableArray<BezierControlPoint> controlPoints, TextSpan span)
