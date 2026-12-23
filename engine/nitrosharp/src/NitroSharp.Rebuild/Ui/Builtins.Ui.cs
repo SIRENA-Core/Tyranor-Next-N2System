@@ -20,6 +20,7 @@ internal sealed partial class Builtins
     private readonly List<Scrollbar> _scrollbars = [];
     private readonly List<BacklogView> _backlogViews = [];
     private readonly List<Entity> _disused = [];
+    private Process? _disusedOf;
     private bool _animated;
     private bool _presentRequested;
 
@@ -98,6 +99,12 @@ internal sealed partial class Builtins
     /// <summary>Per frame, after the scripts ran: destroy disused entities that have finished.</summary>
     internal void DestroyIdleEntities()
     {
+        if (!ReferenceEquals(_disusedOf, _world.MainProcess))
+        {
+            // A load brought another world, with entities that were already marked.
+            _disusedOf = _world.MainProcess;
+            CollectDisused(_disusedOf, _disused);
+        }
         for (int i = _disused.Count - 1; i >= 0; i--)
         {
             Entity entity = _disused[i];
@@ -113,6 +120,15 @@ internal sealed partial class Builtins
                 _world.DestroyEntity(entity);
             }
             _disused.RemoveAt(i);
+        }
+    }
+
+    internal static void CollectDisused(Process process, List<Entity> disused)
+    {
+        disused.Clear();
+        foreach (Entity entity in process.GetDescendants())
+        {
+            if (entity.DestroyWhenIdle) { disused.Add(entity); }
         }
     }
 

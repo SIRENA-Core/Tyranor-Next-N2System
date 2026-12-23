@@ -55,6 +55,11 @@ internal sealed partial class World : EntityScope
         _deletedEntities.Add(entity);
     }
 
+    /// <summary>
+    /// A wildcard passes over locked entities. A lock covers the entity itself, not what is
+    /// under it: scripts keep locked, empty layers for the whole game and expect "@*" to clear
+    /// the standing pictures in them, and lock a text inside a locked window on its own.
+    /// </summary>
     public void DestroyEntities(in EntityQuery query, bool skipLockedWildcard = true)
     {
         bool wildcard = false;
@@ -64,18 +69,9 @@ internal sealed partial class World : EntityScope
         }
         foreach (Entity entity in Query(query))
         {
-            if (skipLockedWildcard && wildcard && IsLocked(entity)) { continue; }
+            if (skipLockedWildcard && wildcard && entity.IsLocked) { continue; }
             DestroyEntity(entity);
         }
-    }
-
-    private static bool IsLocked(Entity entity)
-    {
-        for (Entity? current = entity; current is not null; current = current.Parent)
-        {
-            if (current.IsLocked) { return true; }
-        }
-        return false;
     }
 
     /// <summary>
@@ -86,7 +82,7 @@ internal sealed partial class World : EntityScope
     public void RetireMedia(IMediaEntity media)
     {
         var entity = (Entity)media;
-        if (IsLocked(entity))
+        if (entity.IsLocked)
         {
             media.Stop();
             entity.ClearDestroyWhenIdle();

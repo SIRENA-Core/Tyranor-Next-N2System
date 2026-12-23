@@ -65,6 +65,29 @@ public sealed class MilestoneATests
     }
 
     [Fact]
+    public void ALockedLayerSurvivesAWildcardDeleteButItsContentsDoNot()
+    {
+        (World world, Process _, Thread thread) = CreateWorld();
+        var layer = world.AddEntity(new TestEntity("layer", thread));
+        layer.SetAlias(EntityAlias.Parse("layer"));
+        layer.Request(NsEntityAction.Lock);
+        var stand = world.AddEntity(new TestEntity("StL02", layer));
+        stand.SetAlias(EntityAlias.Parse("StL02"));
+        var text = world.AddEntity(new TestEntity("text", layer));
+        text.SetAlias(EntityAlias.Parse("text"));
+        text.Request(NsEntityAction.Lock);
+        world.BeginFrame();
+
+        // What scripts call to leave nothing on screen: standing pictures go, their layer stays.
+        world.DestroyEntities(EntityQuery.Parse("@*"));
+        world.DestroyEntities(EntityQuery.Parse("*"));
+
+        Assert.Same(layer, thread.TryGetChild(EntityName.Parse("layer")));
+        Assert.Null(layer.TryGetChild(EntityName.Parse("StL02")));
+        Assert.Same(text, layer.TryGetChild(EntityName.Parse("text")));
+    }
+
+    [Fact]
     public void EraseAndEnterControlEntityAndDescendantVisibility()
     {
         (World world, Process _, Thread thread) = CreateWorld();

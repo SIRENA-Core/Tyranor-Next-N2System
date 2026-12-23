@@ -20,7 +20,8 @@ namespace NitroSharp
             // An entity spawned this frame has not received its initial state yet.
             bool enabled = _hasExplicitEnabledState ? IsEnabled : EnabledOnSpawn;
             int bits = (enabled ? 1 : 0) | (_hasExplicitEnabledState ? 2 : 0) | (EnabledOnSpawn ? 4 : 0)
-                | (IsLocked ? 8 : 0) | (IsHideable ? 16 : 0) | (IsClickable ? 32 : 0) | (IsPassive ? 64 : 0);
+                | (IsLocked ? 8 : 0) | (IsHideable ? 16 : 0) | (IsClickable ? 32 : 0) | (IsPassive ? 64 : 0)
+                | (DestroyWhenIdle ? 128 : 0);
             writer.Write((byte)bits);
         }
 
@@ -34,6 +35,7 @@ namespace NitroSharp
             IsHideable = (bits & 16) != 0;
             IsClickable = (bits & 32) != 0;
             IsPassive = (bits & 64) != 0;
+            DestroyWhenIdle = (bits & 128) != 0;
         }
     }
 

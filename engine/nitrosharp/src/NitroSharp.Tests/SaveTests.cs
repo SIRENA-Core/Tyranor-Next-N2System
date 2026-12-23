@@ -102,6 +102,30 @@ public sealed partial class SaveTests : IDisposable
     }
 
     [Fact]
+    public void ALoadKeepsWhatIsToBeDestroyedWhenIdle()
+    {
+        using var game = new Harness(_root);
+        game.RunToInput();
+        World world = game.Host.World;
+        var old = world.AddEntity(new BlankEntity("StL01", world.MainProcess.MainThread));
+        world.AddEntity(new BlankEntity("StL02", world.MainProcess.MainThread));
+        world.BeginFrame();
+        old.Request(NsEntityAction.DestroyWhenIdle);
+        Assert.True(game.Saves.Save(4));
+
+        using var cold = new Harness(_root);
+        Assert.True(cold.Saves.Load(4));
+        World loaded = cold.Host.World;
+        Assert.True(loaded.Get(EntityPath.Parse("StL01"))!.DestroyWhenIdle);
+        Assert.False(loaded.Get(EntityPath.Parse("StL02"))!.DestroyWhenIdle);
+
+        // The builtins learn of it from the tree, since nothing asked for it in this world.
+        var disused = new List<Entity>();
+        Builtins.CollectDisused(loaded.MainProcess, disused);
+        Assert.Equal("StL01", Assert.Single(disused).Name.Value);
+    }
+
+    [Fact]
     public void ModulesAreFoundInAnyCase()
     {
         using var game = new Harness(_root, modules: new Dictionary<string, string>
