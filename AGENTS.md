@@ -28,6 +28,7 @@
 
 ## 构建与验证
 
+- **强制**：在设备上推进引擎兼容或测试游戏流程前，必须先按 [启动协议](docs/launch-protocol.md#调试模式仅限开发) 执行 `adb -s <serial> shell setprop debug.tyranor.n2system 1`，启动游戏后确认 logcat `TYN-N2` 输出 `Debug mode: on`，再继续推进；设备重启后重新设置。调试模式玩家默认关闭，不得在应用界面、prefs 或启动 extra 里增加开启入口。
 - Windows 使用 PowerShell 7、JDK 17 和 D 盘上的 WSL2 Linux。安装、缓存和临时目录均在 D 盘，环境只在构建进程生效；Gradle 串行。命令见 README。不要用 Windows dotnet 直接跨系统发布。
 - 入口：`pwsh -File tools/nitrosharp/build-android.ps1`（仅改 Java 且复用本次原生库时加 `-ApkOnly`），`python tools/nitrosharp/test-profiles.py`。
 - 提交前检查 `git diff --cached --check`、启动契约、引擎和脚本单测、profile 快照与互斥、存档路径、NPA/AFS 夹具、两个 APK 的库与许可。改声音、视频或它们的存读档时另跑带 `-p:N2RealMedia=true` 的单测（见移植指南）。原生改动必须重编；仅 Android Java 改动可复用本次构建的原生库。

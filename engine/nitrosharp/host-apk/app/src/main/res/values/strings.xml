@@ -25,7 +25,6 @@
     <string name="touch_set_hints">Show what each key does</string>
     <string name="touch_set_fade">Fade when idle</string>
     <string name="touch_set_fold">Fold automatically</string>
-    <string name="touch_set_debug">Debug readout (measured values)</string>
     <string name="touch_set_reset">Reset position</string>
     <string name="touch_set_done">Done</string>
     <string name="touch_debug_waiting">No frame measured yet</string>
