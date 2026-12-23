@@ -41,6 +41,7 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity, ISaveableEnti
     private ScalarAnimation? _panAnimation;
     private float _playbackRate = 1.0f;
     private float _pan;
+    private AudioEffect? _effect;
     // Where the next start begins; set by SetStream.
     private TimeSpan _startAt;
     // The old stream is being torn down and the new one is not running yet.
@@ -368,6 +369,17 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity, ISaveableEnti
         }
     }
 
+    /// <summary>SoundEffect: stays on the sound across replays.</summary>
+    public AudioEffect? Effect
+    {
+        get => _effect;
+        set
+        {
+            _effect = value;
+            _audioSource.Value.Effect = value;
+        }
+    }
+
     public void AnimatePlaybackRate(float target, TimeSpan duration, NsEaseFunction easeFunction)
     {
         _targetRate = target;
@@ -436,6 +448,10 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity, ISaveableEnti
         }
         writer.Write(resume);
         writer.Write(_scriptPaused);
+        int[] parameters = _effect?.Parameters ?? [];
+        writer.Write(_effect?.Name ?? string.Empty);
+        writer.Write((byte)parameters.Length);
+        foreach (int parameter in parameters) { writer.Write(parameter); }
     }
 
     /// <summary>Rebuilds a saved sound; a blank placeholder when its file cannot be opened.</summary>
@@ -451,6 +467,15 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity, ISaveableEnti
             ? new LoopRegion(TimeSpan.FromTicks(reader.ReadInt64()), TimeSpan.FromTicks(reader.ReadInt64()))
             : null;
         bool resume = reader.ReadBoolean(), paused = reader.ReadBoolean();
+        AudioEffect? effect = null;
+        // Saves made before SoundEffect existed end here.
+        if (reader.BaseStream.Position < reader.BaseStream.Length)
+        {
+            string effectName = reader.ReadString();
+            var parameters = new int[reader.ReadByte()];
+            for (int i = 0; i < parameters.Length; i++) { parameters[i] = reader.ReadInt32(); }
+            effect = AudioEffect.TryCreate(effectName, parameters);
+        }
         if (path.Length == 0) { return new BlankEntity(name, parent); }
 
         Sound sound;
@@ -466,6 +491,7 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity, ISaveableEnti
         sound.AnimateVolume(volume, TimeSpan.Zero);
         sound.AnimatePlaybackRate(rate, TimeSpan.Zero, NsEaseFunction.Linear);
         sound.AnimatePan(pan, TimeSpan.Zero, NsEaseFunction.Linear);
+        sound.Effect = effect;
         if (region is not null) { sound.Stream.SetLoopRegion(region); }
         sound.Stream.ToggleLooping(looping);
         sound._playPending = resume;

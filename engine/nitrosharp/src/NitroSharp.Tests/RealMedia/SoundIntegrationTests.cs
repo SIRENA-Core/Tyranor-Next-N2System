@@ -26,6 +26,7 @@ public sealed partial class SaveTests
                 SetFrequency("se", 0, 500, null);
                 SetPan("se", 0, -1000, null);
                 SetStream("se", 1000);
+                SoundEffect("se", "Chorus", 100, 100, 0, 10);
             }
             """);
         World world = game.Host.World;
@@ -42,6 +43,7 @@ public sealed partial class SaveTests
         Assert.Empty(game.Errors);
         Assert.Equal(0.5f, sound.PlaybackRate, precision: 3);
         Assert.Equal(-1.0f, sound.Pan, precision: 3);
+        Assert.Equal([100, 100, 0, 10], sound.Effect!.Parameters);
         sound.Play();
         Assert.InRange(sound.Elapsed.TotalMilliseconds, 990, 1100);
 
@@ -84,6 +86,7 @@ public sealed partial class SaveTests
         Sound music = AddSound(audio, world, "bgm", NsAudioKind.BackgroundMusic);
         music.Stream.ToggleLooping(true);
         music.Play();
+        music.Effect = AudioEffect.TryCreate("Echo", [60, 70, 170, 170]);
         // Saved in the middle of a fade: the load takes its end.
         music.AnimateVolume(0.25f, TimeSpan.FromSeconds(30));
         Sound effect = AddSound(audio, world, "se", NsAudioKind.SoundEffect);
@@ -104,6 +107,8 @@ public sealed partial class SaveTests
         Assert.True(restoredMusic.Stream.Looping);
         Assert.Equal(0.25f, restoredMusic.Volume, precision: 3);
         Assert.False(restoredEffect.IsMediaPlaying);
+        Assert.Equal(music.Effect, restoredMusic.Effect);
+        Assert.Null(restoredEffect.Effect);
         restoredMusic.Dispose();
         restoredEffect.Dispose();
     }

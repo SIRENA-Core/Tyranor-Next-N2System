@@ -159,6 +159,38 @@ public sealed class ScriptToleranceTests
         Assert.Equal("w", vm.GetGlobal("SYSTEM_first").ConvertToString());
     }
 
+    [Fact]
+    public void SoundEffectSetColorAndEndSceneAreBuiltIn()
+    {
+        RecordingBuiltins builtins = Run("""
+            chapter main
+            {
+                SoundEffect("SE01", "SEWERPIPE");
+                SoundEffect("BGM", "Echo", 60, 70, 170, 170);
+                SoundEffect("SE01", null);
+                $color = "c7cfcf";
+                SetColor("@st01", $color);
+                EndScene();
+            }
+            """, requireClean: true);
+
+        Assert.Equal(["SE01 SEWERPIPE ", "BGM Echo 60,70,170,170", "SE01  "], builtins.Effects);
+        Assert.Equal(NsColor.FromRgb(0xc7cfcf), Assert.Single(builtins.Colors));
+        Assert.Equal(1, builtins.EndedScenes);
+    }
+
+    [Fact]
+    public void AScriptsOwnEndSceneIsTheOneCalled()
+    {
+        RecordingBuiltins builtins = Run("""
+            chapter main { EndScene(); }
+            function EndScene() { SetTone("a", Sepia); }
+            """);
+
+        Assert.Single(builtins.Tones);
+        Assert.Equal(0, builtins.EndedScenes);
+    }
+
     [Theory]
     [InlineData("\"a\" + $never + \".png\"", "a.png")]
     [InlineData("$never + \"b\"", "b")]
@@ -438,6 +470,13 @@ public sealed class ScriptToleranceTests
         public List<NsTone?> Tones { get; } = [];
         public List<uint> BlurPasses { get; } = [];
         public List<int> Pans { get; } = [];
+        public List<string> Effects { get; } = [];
+        public List<NsColor> Colors { get; } = [];
+        public int EndedScenes { get; private set; }
+        public override void SoundEffect(in EntityQuery query, string? effect, ReadOnlySpan<int> parameters)
+            => Effects.Add($"{query} {effect} {string.Join(',', parameters.ToArray())}");
+        public override void SetColor(in EntityQuery query, NsColor color) => Colors.Add(color);
+        public override void EndScene() => EndedScenes++;
         public override void SetPan(in EntityQuery query, TimeSpan duration, int value, NsEaseFunction easeFunction)
             => Pans.Add(value);
         public List<(NsRational X, NsRational Y)> Zooms { get; } = [];

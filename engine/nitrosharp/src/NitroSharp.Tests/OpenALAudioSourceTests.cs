@@ -45,6 +45,44 @@ public sealed class OpenALAudioSourceTests
     }
 
     [Fact]
+    public async Task AnEffectLeavesWithTheSoundThatHadIt()
+    {
+        var api = new FakeOpenALApi();
+        var source = new OpenALAudioSource(api, SampleRate, Channels, bufferSize: FrameBytes, bufferCount: 1);
+        uint handle = api.SourceHandles.First();
+
+        source.Effect = AudioEffect.TryCreate("SEWERPIPE", []);
+        (uint slot, float dry) = api.EffectOf(handle);
+        Assert.Equal((AudioEffectKind.Reverb, 1.0f), (api.EffectSlots[slot].Kind, dry));
+
+        source.Effect = AudioEffect.TryCreate("Echo", [60, 70, 170, 170]);
+        (slot, dry) = api.EffectOf(handle);
+        Assert.Equal(0.4f, dry, precision: 3);
+        Assert.Equal(slot, Assert.Single(api.EffectSlots).Key);
+
+        source.ResetForReuse();
+        Assert.Equal((0u, 1.0f), api.EffectOf(handle));
+        Assert.Empty(api.EffectSlots);
+
+        source.Effect = AudioEffect.TryCreate("Chorus", [100, 100, 0, 10]);
+        await source.DisposeAsync();
+        Assert.Empty(api.EffectSlots);
+    }
+
+    [Fact]
+    public void EffectsOnlyExistUnderTheirDirectSoundNames()
+    {
+        Assert.Null(AudioEffect.TryCreate("NOSUCHROOM", []));
+        Assert.Equal(-1363, AudioEffect.TryCreate("parkinglot", [])!.Room.Reflections);
+        AudioEffect echo = AudioEffect.TryCreate("Echo", [160, 70])!;
+        Assert.Equal([100, 70, 500, 500], echo.Parameters);
+        Assert.Equal(1.0f, OpenALEffects.Gain(0, 1.0f));
+        Assert.Equal(0.1f, OpenALEffects.Gain(-2000, 1.0f), precision: 4);
+        Assert.Equal((0.17f, 0.0f), OpenALEffects.EchoDelays(170, 170));
+        Assert.Equal((0.207f, 0.404f), OpenALEffects.EchoDelays(2000, 500 + 2000));
+    }
+
+    [Fact]
     public async Task ElapsedTimeUsesRealFramesAndSampleOffset()
     {
         var api = new FakeOpenALApi();

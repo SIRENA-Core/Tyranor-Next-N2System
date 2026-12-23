@@ -36,6 +36,8 @@ namespace NitroSharp.Media.OpenAL
         private float _logicalVolume = 1.0f;
         private float _playbackRate = 1.0f;
         private float _pan;
+        private AudioEffect? _effect;
+        private uint _effectSlot;
         private float _systemVolume = 1.0f;
         private float _gain = 1.0f;
 
@@ -124,6 +126,32 @@ namespace NitroSharp.Media.OpenAL
                     if (_source != 0) { _al.SetPosition(_source, _pan, 0.0f, 0.0f); }
                 }
             }
+        }
+
+        public override AudioEffect? Effect
+        {
+            get => _effect;
+            set
+            {
+                lock (_sync)
+                {
+                    if (Equals(value, _effect)) { return; }
+                    _effect = value;
+                    ReleaseEffectLocked();
+                    if (value is null || _source == 0) { return; }
+                    _effectSlot = _al.CreateEffectSlot(value);
+                    if (_effectSlot != 0) { _al.SetEffectSlot(_source, _effectSlot, value.DryGain); }
+                }
+            }
+        }
+
+        // A slot cannot be deleted while a source still feeds it.
+        private void ReleaseEffectLocked()
+        {
+            if (_effectSlot == 0) { return; }
+            _al.SetEffectSlot(_source, 0, 1.0f);
+            _al.DeleteEffectSlot(_effectSlot);
+            _effectSlot = 0;
         }
 
         public override float Volume
@@ -495,6 +523,7 @@ namespace NitroSharp.Media.OpenAL
             lock (_sync)
             {
                 if (_source == 0) { return default; }
+                ReleaseEffectLocked();
                 _al.DeleteSource(_source);
                 _source = 0;
                 foreach (uint buffer in _buffers)

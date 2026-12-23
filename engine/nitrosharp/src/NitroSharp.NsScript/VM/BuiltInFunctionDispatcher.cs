@@ -410,6 +410,15 @@ internal sealed class BuiltInFunctionDispatcher
             case BuiltInFunction.WaitFade:
                 WaitAction(ref args, fadeOnly: true);
                 break;
+            case BuiltInFunction.SoundEffect:
+                SoundEffect(ref args);
+                break;
+            case BuiltInFunction.SetColor:
+                _impl.SetColor(args.TakeEntityQuery(), args.TakeColor());
+                break;
+            case BuiltInFunction.EndScene:
+                _impl.EndScene();
+                break;
             case BuiltInFunction.Conquest:
             {
                 string file = args.TakeString();
@@ -547,6 +556,17 @@ internal sealed class BuiltInFunctionDispatcher
     /// <summary>
     /// SetPan(entity, duration, value, ease) - stereo panning of an audio entity.
     /// </summary>
+    /// <summary>SoundEffect(entity, effect name[, up to four numbers]); null takes the effect off.</summary>
+    private void SoundEffect(ref ArgConsumer args)
+    {
+        EntityQuery query = args.TakeEntityQuery();
+        ConstantValue name = args.TakeOpt(ConstantValue.Null);
+        Span<int> parameters = stackalloc int[4];
+        int count = 0;
+        while (count < parameters.Length && args.Remaining > 0) { parameters[count++] = args.TakeInt(); }
+        _impl.SoundEffect(query, name.IsNull ? null : name.ConvertToString(), parameters[..count]);
+    }
+
     private void SetPan(ref ArgConsumer args)
     {
         _impl.SetPan(

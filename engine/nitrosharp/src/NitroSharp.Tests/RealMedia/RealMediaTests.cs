@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using NitroSharp.Media;
+using NitroSharp.Media.OpenAL;
 using NitroSharp.NsScript;
 using Xunit;
 using ZeroLog;
@@ -30,6 +31,31 @@ public sealed class RealMediaTests : IAsyncLifetime
     }
 
     public async Task DisposeAsync() => await _audio.DisposeAsync();
+
+    [Theory]
+    [InlineData("DEFAULT")]
+    [InlineData("SEWERPIPE")]
+    [InlineData("SMALLROOM")]
+    [InlineData("HALLWAY")]
+    [InlineData("PARKINGLOT")]
+    [InlineData("MOUNTAINS")]
+    [InlineData("Chorus", 100, 100, 0, 10)]
+    [InlineData("Echo", 60, 70, 170, 170)]
+    [InlineData("Echo", 100, 100, 1, 2000)]
+    public void OpenALAcceptsTheParametersOfAnEffect(string name, params int[] parameters)
+    {
+        IOpenALApi api = ((OpenALAudioDevice)_audio.Device).Api;
+        AudioEffect effect = AudioEffect.TryCreate(name, parameters)!;
+        uint source = api.CreateSource();
+        uint slot = api.CreateEffectSlot(effect);
+        Assert.NotEqual(0u, slot);
+        api.SetEffectSlot(source, slot, effect.DryGain);
+        Assert.Equal(OpenAL.AL10.AL_NO_ERROR, OpenAL.AL10.alGetError());
+        api.SetEffectSlot(source, 0, 1.0f);
+        api.DeleteEffectSlot(slot);
+        api.DeleteSource(source);
+        Assert.Equal(OpenAL.AL10.AL_NO_ERROR, OpenAL.AL10.alGetError());
+    }
 
     [Fact]
     public async Task ShortSoundPlaysToItsFullLength()

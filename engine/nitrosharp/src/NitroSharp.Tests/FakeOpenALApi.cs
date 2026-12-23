@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NitroSharp.Media;
 using NitroSharp.Media.OpenAL;
 
 namespace NitroSharp.Tests;
@@ -22,6 +23,8 @@ internal sealed class FakeOpenALApi : IOpenALApi
         public int ProcessedPending;
         public float Pitch = 1.0f;
         public float PositionX;
+        public uint EffectSlot;
+        public float DryGain = 1.0f;
     }
 
     private readonly Dictionary<uint, Source> _sources = [];
@@ -89,6 +92,32 @@ internal sealed class FakeOpenALApi : IOpenALApi
     public void SetPitch(uint source, float pitch) => _sources[source].Pitch = pitch;
 
     public void SetPosition(uint source, float x, float y, float z) => _sources[source].PositionX = x;
+
+    public bool EffectsSupported { get; set; } = true;
+    public Dictionary<uint, AudioEffect> EffectSlots { get; } = [];
+
+    public uint CreateEffectSlot(AudioEffect effect)
+    {
+        if (!EffectsSupported) { return 0; }
+        EffectSlots[_nextHandle] = effect;
+        return _nextHandle++;
+    }
+
+    public void DeleteEffectSlot(uint slot)
+    {
+        // As in OpenAL: a slot in use cannot be deleted.
+        foreach (Source source in _sources.Values)
+        {
+            if (source.EffectSlot == slot) { throw new InvalidOperationException("slot in use"); }
+        }
+        EffectSlots.Remove(slot);
+    }
+
+    public void SetEffectSlot(uint source, uint slot, float dryGain)
+        => (_sources[source].EffectSlot, _sources[source].DryGain) = (slot, dryGain);
+
+    public (uint Slot, float DryGain) EffectOf(uint source)
+        => (_sources[source].EffectSlot, _sources[source].DryGain);
 
     public void Play(uint source) => _sources[source].State = (int)OpenALSourceState.Playing;
 

@@ -155,6 +155,24 @@ internal sealed partial class Builtins
     public override void SetPan(in EntityQuery query, TimeSpan duration, int value, NsEaseFunction easeFunction)
         => ApplyPan(query, duration, value, easeFunction);
 
+    public override void SoundEffect(in EntityQuery query, string? effect, ReadOnlySpan<int> parameters)
+    {
+        AudioEffect? audioEffect = null;
+        if (!string.IsNullOrEmpty(effect))
+        {
+            audioEffect = AudioEffect.TryCreate(effect, parameters);
+            if (audioEffect is null)
+            {
+                _log.Warn($"SoundEffect: unknown effect '{effect}'; ignored.");
+                return;
+            }
+        }
+        foreach (Entity entity in Query(query))
+        {
+            if (entity is Sound sound) { sound.Effect = audioEffect; }
+        }
+    }
+
     public override void SetStream(in EntityQuery query, TimeSpan position)
         => ApplyStream(query, position);
 

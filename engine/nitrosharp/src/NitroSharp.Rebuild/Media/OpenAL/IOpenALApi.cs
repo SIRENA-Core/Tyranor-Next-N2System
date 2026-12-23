@@ -25,6 +25,12 @@ namespace NitroSharp.Media.OpenAL
         void SetPitch(uint source, float pitch);
         void SetPosition(uint source, float x, float y, float z);
 
+        /// <summary>Returns an effect slot, or 0 when effects are unsupported or used up.</summary>
+        uint CreateEffectSlot(AudioEffect effect);
+        void DeleteEffectSlot(uint slot);
+        /// <summary>Sends the source through the slot; slot 0 with gain 1 is a plain source.</summary>
+        void SetEffectSlot(uint source, uint slot, float dryGain);
+
         void Play(uint source);
         void Pause(uint source);
         void Stop(uint source);
@@ -63,12 +69,14 @@ namespace NitroSharp.Media.OpenAL
         private delegate bool DevicePauseProc(IntPtr device);
         private readonly DevicePauseProc? _devicePause;
         private readonly DevicePauseProc? _deviceResume;
+        private readonly OpenALEffects? _effects;
 
         public OpenALApi(IntPtr device)
         {
             _device = device;
             _devicePause = LoadDeviceProc("alcDevicePauseSOFT");
             _deviceResume = LoadDeviceProc("alcDeviceResumeSOFT");
+            _effects = OpenALEffects.TryLoad(device);
         }
 
         public bool IsAvailable => _device != IntPtr.Zero;
@@ -127,6 +135,12 @@ namespace NitroSharp.Media.OpenAL
 
         public void SetPosition(uint source, float x, float y, float z)
             => AL10.alSource3f(source, AL10.AL_POSITION, x, y, z);
+
+        public uint CreateEffectSlot(AudioEffect effect) => _effects?.CreateSlot(effect) ?? 0;
+        public void DeleteEffectSlot(uint slot) => _effects?.DeleteSlot(slot);
+
+        public void SetEffectSlot(uint source, uint slot, float dryGain)
+            => _effects?.Attach(source, slot, dryGain);
 
         public void Play(uint source) => AL10.alSourcePlay(source);
         public void Pause(uint source) => AL10.alSourcePause(source);

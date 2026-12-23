@@ -157,5 +157,10 @@ public enum BuiltInFunction : byte
 
     Substr,
     Strlen,
-    WaitFade
+    WaitFade,
+
+    // Kikokugai (2011).
+    SoundEffect,
+    SetColor,
+    EndScene
 }

@@ -212,7 +212,7 @@ namespace NitroSharp.NsScript.Compiler
         {
             string name = identifier.Value;
             BuiltInFunction? builtInFunction = WellKnownSymbols.LookupBuiltInFunction(name);
-            if (builtInFunction.HasValue)
+            if (builtInFunction.HasValue && !WellKnownSymbols.YieldsToScript(builtInFunction.Value))
             {
                 return new LookupResult(builtInFunction.Value);
             }
@@ -227,6 +227,11 @@ namespace NitroSharp.NsScript.Compiler
             if (function is not null)
             {
                 return new LookupResult(function);
+            }
+
+            if (builtInFunction.HasValue)
+            {
+                return new LookupResult(builtInFunction.Value);
             }
 
             ReportUnresolvedIdentifier(callExpression, identifier);

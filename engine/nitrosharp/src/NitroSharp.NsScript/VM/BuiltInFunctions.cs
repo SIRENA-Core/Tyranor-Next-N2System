@@ -268,4 +268,19 @@ public abstract class BuiltInFunctions
     public virtual void TokutenPatch() { NotImplemented(); }
     public virtual void Boxframe() { NotImplemented(); }
     public virtual void WaitFade(in EntityQuery query, TimeSpan? timeout) { NotImplemented(); }
+
+    /// <summary>
+    /// Puts a DirectSound effect on a sound: the name of an I3DL2 room such as SEWERPIPE, or
+    /// Chorus / Echo with numbers. A null <paramref name="effect"/> takes it off.
+    /// </summary>
+    public virtual void SoundEffect(in EntityQuery query, string? effect, ReadOnlySpan<int> parameters) { NotImplemented(); }
+
+    /// <summary>Tints an image already on screen; white leaves it as drawn.</summary>
+    public virtual void SetColor(in EntityQuery query, NsColor color) { NotImplemented(); }
+
+    /// <summary>
+    /// The last call of every Kikokugai scene. The scripts clean up by themselves before it, and
+    /// what is still on screen is what the next scene fades from, so there is nothing to do.
+    /// </summary>
+    public virtual void EndScene() { }
 }

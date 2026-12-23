@@ -562,6 +562,17 @@ internal sealed partial class Builtins : BuiltInFunctions
     public override void SetTone(in EntityQuery query, NsTone? tone)
         => ForEachItem(query, item => item.Tone = tone);
 
+    public override void SetColor(in EntityQuery query, NsColor color)
+    {
+        if (color.IsUnspecified) { return; }
+        ForEachItem(query, item =>
+        {
+            // The alpha belongs to Fade.
+            RgbaFloat tint = color.ToRgbaFloat();
+            item.Color = new RgbaFloat(tint.R, tint.G, tint.B, item.Color.A);
+        });
+    }
+
     /// <summary>
     /// Original name: SetBlur. Routed to the same box-blur pipeline as SetShade;
     /// the duration and wait semantics are not modelled yet.

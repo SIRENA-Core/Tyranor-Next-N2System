@@ -34,6 +34,13 @@ internal static class WellKnownSymbols
             ? function : null;
     }
 
+    /// <summary>
+    /// Built-ins of later games that an earlier one defines as a function of its own
+    /// (Demonbane has "function EndScene()"); that definition is the one to call.
+    /// </summary>
+    public static bool YieldsToScript(BuiltInFunction function)
+        => function is BuiltInFunction.SoundEffect or BuiltInFunction.SetColor or BuiltInFunction.EndScene;
+
     public static BuiltInConstant? LookupBuiltInConstant(string name)
     {
         name = FixKnownTypos(name);

@@ -50,6 +50,13 @@ internal abstract class AudioSource : IAsyncDisposable
         set { }
     }
 
+    /// <summary>Reverb, chorus or echo; null plays the sound as it is.</summary>
+    public virtual AudioEffect? Effect
+    {
+        get => null;
+        set { }
+    }
+
     /// <summary>
     /// Restores every per-sound setting before a pooled source gets a new owner,
     /// so one sound's speed or position cannot carry over to the next.
@@ -59,6 +66,7 @@ internal abstract class AudioSource : IAsyncDisposable
         Volume = 1.0f;
         PlaybackRate = 1.0f;
         Pan = 0.0f;
+        Effect = null;
     }
 
     public abstract void Play(PipeReader audioData);
