@@ -46,6 +46,36 @@ public sealed class ContentThreadingTests
         Assert.Equal(1, loader.LoadCalls);
     }
 
+    [Fact]
+    public void LooseFilesAreFoundByCaseAndByTheirShiftJisName()
+    {
+        using var temp = new TempDirectory();
+        Directory.CreateDirectory(Path.Combine(temp.Path, "dx"));
+        File.WriteAllText(Path.Combine(temp.Path, "dx", "mv正宗ＶＳ村正.ngs"), "movie");
+        File.WriteAllText(Path.Combine(temp.Path, "dx", "Movie_01.ngs"), "case");
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        Encoding gbk = Encoding.GetEncoding(936);
+        using var content = new ContentManager(
+            temp.Path, new RecordingTextureLoader(), mountPoints: null, gbk, NpaEncryptionScheme.None);
+
+        // What a GBK script reads from the Shift-JIS bytes of the name.
+        string garbled = gbk.GetString(Encoding.GetEncoding(932).GetBytes("dx/mv正宗ＶＳ村正.ngs"));
+        Assert.NotEqual("dx/mv正宗ＶＳ村正.ngs", garbled);
+        Assert.Equal("movie", Read(garbled));
+        Assert.Equal("case", Read("dx/Movie_01.ngs"));
+        Assert.Equal("case", Read("dx/movie_01.NGS"));
+        Assert.Null(content.TryOpenStream("dx/missing.ngs"));
+        Assert.Null(content.TryOpenStream("nowhere/missing.ngs"));
+
+        string Read(string path)
+        {
+            using Stream? stream = content.TryOpenStream(path);
+            Assert.NotNull(stream);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+    }
+
     private sealed class RecordingTextureLoader : TextureLoader
     {
         public int LoadCalls;
