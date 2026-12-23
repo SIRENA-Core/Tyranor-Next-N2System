@@ -128,7 +128,7 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
         (Texture luma, Texture chroma) = Stream.VideoFrames.GetDeviceTextures();
         VideoShaderResources shaderResources = renderContext.ShaderResources.Video;
         DesignSize size = GetSize(renderContext);
-        Matrix4x4 transform = renderContext.GetTransformMatrix(Transform, size, useScaling: true, aligned: false);
+        if (!TryGetScreenMatrix(renderContext, size, Pivot, out Matrix4x4 transform)) { return; }
         QuadPrimitive quad = QuadPrimitive.Create(
             size,
             transform,

@@ -53,6 +53,9 @@ internal abstract partial class RenderItem : Entity, IComparable<RenderItem>
         if (base.Request(action)) { return true; }
         switch (action)
         {
+            case NsEntityAction.Stop:
+                StopMotion();
+                return true;
             case NsEntityAction.EnableFiltering:
                 FilterMode = FilterMode.Linear;
                 return true;
@@ -197,12 +200,12 @@ internal abstract partial class RenderItem : Entity, IComparable<RenderItem>
     {
         Vector3 pos = Transform.Position;
         DesignSizeU designResolution = ctx.DesignResolution;
-        DesignSize parentBounds = Parent is RenderItem parentVisual
+        DesignSize parentBounds = Parent is RenderItem parentVisual and not AlphaMask { IsContainer: false }
             ? parentVisual.GetSize(ctx)
             : designResolution.ToFloatSize();
         Vector3 origin = Parent switch
         {
-            ConstraintBox { IsContainer: false } => Vector3.Zero,
+            ConstraintBox { IsContainer: false } or AlphaMask { IsContainer: false } => Vector3.Zero,
             RenderItem parent => parent.Transform.Position,
             _ => Vector3.Zero
         };

@@ -67,7 +67,41 @@ public sealed class UiScriptTests : IDisposable
             }
             """);
 
-        Assert.Equal(["create", "move"], builtins.Cameras);
+        Assert.Equal(["create 0 0 250", "move 500 @210 @-150 @150 500"], builtins.Cameras);
+    }
+
+    [Fact]
+    public void DrawEffectAndStencilOperandsReachTheHost()
+    {
+        var builtins = Run("""
+            chapter main
+            {
+                DrawEffect("pic", 1500, "HardSplit ", 0, 1000, Axl1);
+                CreateStencil("mask",0,center,InBottom,128,"cg/st/a.png",false);
+                WaitAction("pic", "nulll");
+                SetAlias("@pic", "@pic");
+            }
+            """);
+
+        Assert.Equal(["1500 HardSplit 0 1 0", "stencil 128 cg/st/a.png", "wait forever", "alias pic"], builtins.Effects);
+    }
+
+    [Fact]
+    public void ClearVariablesKeepsFlagsAndTheVariablesOfTheEngine()
+    {
+        var builtins = Run("""
+            chapter main
+            {
+                $done = 1; #seen = 1; $SYSTEM_text_interval = 48;
+                VariableValue($, "dynamic", 5);
+                ClearScore(LOCAL);
+                if($done || VariableValue($, "dynamic")){ SetAlias("a","leftover"); }
+                if(#seen && $SYSTEM_text_interval == 48){ SetAlias("a","kept"); }
+                if($done < 1){ SetAlias("a","zero"); }
+            }
+            """);
+
+        Assert.Equal(["alias kept", "alias zero"], builtins.Effects);
     }
 
     [Fact]
@@ -173,8 +207,31 @@ public sealed class UiScriptTests : IDisposable
         public List<string> Parts { get; } = [];
         public List<int> Waits { get; } = [];
         public List<string> Cameras { get; } = [];
-        public override void CreateCamera(in EntityPath path) => Cameras.Add("create");
-        public override void MoveCamera(in EntityQuery query) => Cameras.Add("move");
+        public List<string> Effects { get; } = [];
+
+        public override void CreateCamera(in EntityPath path, NsCoordinate x, NsCoordinate y, NsNumeric z)
+            => Cameras.Add($"create {x.Value.pos} {y.Value.pos} {z.Value}");
+
+        public override void MoveCamera(in EntityQuery query, TimeSpan duration, NsCoordinate x, NsCoordinate y,
+            NsNumeric z, NsEaseFunction easeFunction, TimeSpan waitTimeout)
+        {
+            Assert.True(x.Value.isRelative && y.Value.isRelative && z.IsDelta);
+            Cameras.Add($"move {duration.TotalMilliseconds} @{x.Value.pos} @{y.Value.pos} @{z.Value} {waitTimeout.TotalMilliseconds}");
+        }
+
+        public override void DrawEffect(in EntityQuery query, TimeSpan duration, string effect, NsRational startAmplitude,
+            NsRational endAmplitude, NsEaseFunction easeFunction, TimeSpan waitTimeout)
+            => Effects.Add($"{duration.TotalMilliseconds} {effect.Trim()} {(float)startAmplitude.Rebase(1)} {(float)endAmplitude.Rebase(1)} {waitTimeout.TotalMilliseconds}");
+
+        public override void CreateStencil(in EntityPath path, int priority, NsCoordinate x, NsCoordinate y, int threshold, string imagePath, bool inheritTransform)
+            => Effects.Add($"stencil {threshold} {imagePath}");
+
+        public override void WaitAction(in EntityQuery query, TimeSpan? timeout)
+            => Effects.Add(timeout is null ? "wait forever" : $"wait {timeout}");
+
+        public override void SetAlias(in EntityQuery query, in EntityAlias alias) => Effects.Add($"alias {alias}");
+
+        public override void ClearScore(bool global) => Machine.ClearVariables(global);
         public List<string> Queries { get; } = [];
 
         public override void BeginSelect() { }

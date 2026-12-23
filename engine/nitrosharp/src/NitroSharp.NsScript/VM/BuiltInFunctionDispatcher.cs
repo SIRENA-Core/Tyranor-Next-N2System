@@ -250,10 +250,11 @@ internal sealed class BuiltInFunctionDispatcher
                 _impl.SetScrollSpeed(args.TakeEntityQuery(), args.TakeInt());
                 break;
             case BuiltInFunction.CreateCamera:
-                _impl.CreateCamera(args.TakeEntityPath());
+                _impl.CreateCamera(
+                    args.TakeEntityPath(), args.TakeCoordinate(), args.TakeCoordinate(), args.TakeNumeric());
                 break;
             case BuiltInFunction.MoveCamera:
-                _impl.MoveCamera(args.TakeEntityQuery());
+                MoveCamera(ref args);
                 break;
             case BuiltInFunction.CreateScrollbar:
                 CreateScrollbar(ref args);
@@ -356,8 +357,7 @@ internal sealed class BuiltInFunctionDispatcher
                 _impl.MoviePlay(args.TakeString(), args.TakeBool());
                 break;
             case BuiltInFunction.DrawEffect:
-                SkipAll(ref args);
-                _impl.DrawEffect();
+                DrawEffect(ref args);
                 break;
             case BuiltInFunction.EnableDirect3DHAL:
                 SkipAll(ref args);
@@ -406,8 +406,14 @@ internal sealed class BuiltInFunctionDispatcher
                 break;
             }
             case BuiltInFunction.CreateStencil:
-                SkipAll(ref args);
-                _impl.CreateStencil();
+                _impl.CreateStencil(
+                    args.TakeEntityPath(),
+                    priority: args.TakeInt(),
+                    x: args.TakeCoordinate(),
+                    y: args.TakeCoordinate(),
+                    threshold: args.TakeInt(),
+                    imagePath: args.TakeString(),
+                    inheritTransform: args.TakeBool());
                 break;
             case BuiltInFunction.CreateSurface:
                 SkipAll(ref args);
@@ -767,9 +773,9 @@ internal sealed class BuiltInFunctionDispatcher
     private void WaitAction(ref ArgConsumer args)
     {
         EntityQuery query = args.TakeEntityQuery();
-        TimeSpan ts = args.TakeTimeSpan();
-        TimeSpan? tsOpt = ts > TimeSpan.Zero ? ts : null;
-        _impl.WaitAction(query, tsOpt);
+        // Anything but a number means no time limit; scripts also contain "nulll".
+        float limit = args.TakeOpt(ConstantValue.Null).AsNumber() ?? 0;
+        _impl.WaitAction(query, limit > 0 ? TimeSpan.FromMilliseconds(limit) : null);
     }
 
     private void CreateName(ref ArgConsumer args)
@@ -1004,6 +1010,28 @@ internal sealed class BuiltInFunctionDispatcher
             easeFunction,
             waitTimeout
         );
+    }
+
+    private void MoveCamera(ref ArgConsumer args)
+    {
+        EntityQuery query = args.TakeEntityQuery();
+        TimeSpan duration = args.TakeTimeSpan();
+        NsCoordinate x = args.TakeCoordinate();
+        NsCoordinate y = args.TakeCoordinate();
+        NsNumeric z = args.TakeNumeric();
+        (NsEaseFunction easeFunction, TimeSpan waitTimeout) = args.TakeEaseAndWait(duration);
+        _impl.MoveCamera(query, duration, x, y, z, easeFunction, waitTimeout);
+    }
+
+    private void DrawEffect(ref ArgConsumer args)
+    {
+        EntityQuery query = args.TakeEntityQuery();
+        TimeSpan duration = args.TakeTimeSpan();
+        string effect = args.TakeString();
+        NsRational start = args.TakeRational();
+        NsRational end = args.TakeRational();
+        (NsEaseFunction easeFunction, TimeSpan waitTimeout) = args.TakeEaseAndWait(duration);
+        _impl.DrawEffect(query, duration, effect, start, end, easeFunction, waitTimeout);
     }
 
     private void Fade(ref ArgConsumer args)
@@ -1395,7 +1423,7 @@ internal sealed class BuiltInFunctionDispatcher
             => EntityPath.TryParse(TakeString()) ?? throw new NsxArgumentException("Malformed entity path.");
 
         public EntityAlias TakeEntityAlias()
-            => EntityAlias.TryParse(TakeString()) ?? throw new NsxArgumentException("Malformed entity alias.");
+            => EntityAlias.TryParse(TakeString().TrimStart('@')) ?? throw new NsxArgumentException("Malformed entity alias.");
 
         public EntityQuery TakeEntityQuery()
             => EntityQuery.TryParse(TakeString()) ?? throw new NsxArgumentException("Malformed entity query.");

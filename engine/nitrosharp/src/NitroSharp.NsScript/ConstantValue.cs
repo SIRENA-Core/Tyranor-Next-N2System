@@ -325,6 +325,8 @@ namespace NitroSharp.NsScript
         /// </summary>
         public ConstantValue ToNumericOperand()
         {
+            // A variable nothing was stored in counts as 0.
+            if (Type is BuiltInType.Null or BuiltInType.Uninitialized) { return Number(0); }
             if (Type != BuiltInType.Array) { return this; }
             ConstantValue scalar = TryGetArrayScalar(out ConstantValue found) ? found : Number(0);
             return scalar.AsNumber() is null ? Number(0) : scalar;

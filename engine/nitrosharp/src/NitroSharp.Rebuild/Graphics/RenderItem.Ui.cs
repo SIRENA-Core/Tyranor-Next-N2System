@@ -23,6 +23,8 @@ internal abstract partial class RenderItem
     /// <summary>SetTone: a colour filter over the item, null for none.</summary>
     public NsTone? Tone { get; set; }
     public float BlurRadius { get; set; }
+    /// <summary>DrawEffect: waves, ripples and splitting of the picture, null for none.</summary>
+    public Distortion? Distortion { get; set; }
 
     /// <summary>Displacement added by Shake, not part of the entity's position.</summary>
     public Vector2 ShakeOffset => _shakeAnimation?.Offset ?? Vector2.Zero;
@@ -42,10 +44,21 @@ internal abstract partial class RenderItem
             || _rotateAnimation is not null || _bezierAnimation is not null || _shakeAnimation is not null
             || Transition is { Completed: false };
 
+    /// <summary>Request(Stop) on a picture: it stays where it has got to.</summary>
+    private void StopMotion()
+    {
+        _moveAnimation = null;
+        _bezierAnimation = null;
+        _scaleAnimation = null;
+        _rotateAnimation = null;
+        _shakeAnimation = null;
+    }
+
     private void UpdateEffects(float dt)
     {
         AdvanceAnimation(ref _bezierAnimation, dt);
         AdvanceAnimation(ref _shakeAnimation, dt);
+        Distortion?.Advance(dt);
         if (Transition is { } transition)
         {
             transition.Advance(dt);
@@ -112,6 +125,25 @@ internal abstract partial class RenderItem
         return null;
     }
 
+    /// <summary>
+    /// The transform to the screen, seen through the camera the item was created under.
+    /// False when the item is behind that camera.
+    /// </summary>
+    internal bool TryGetScreenMatrix(RenderContext rc, DesignSize size, Vector2? pivot, out Matrix4x4 matrix)
+    {
+        matrix = rc.GetTransformMatrix(RenderTransform, size, useScaling: true, aligned: false, pivot);
+        for (Entity? current = Parent; current is not null; current = current.Parent)
+        {
+            if (current is not Camera camera) { continue; }
+            DesignSizeU design = rc.DesignResolution;
+            Vector2 center = rc.DesignToScreen(new Vector2(design.Width, design.Height) / 2);
+            if (!camera.TryGetView(Priority, center, rc.RenderScale, out Matrix4x4 view)) { return false; }
+            matrix *= view;
+            return true;
+        }
+        return true;
+    }
+
     /// <summary>Draws a textured quad, switching to fx.frag only when an effect needs it.</summary>
     protected void DrawQuad(
         GameContext ctx,
@@ -122,17 +154,29 @@ internal abstract partial class RenderItem
         Vector4 color,
         bool opaqueSource = false)
     {
+        if (TryGetScreenMatrix(ctx.RenderContext, size, Pivot, out Matrix4x4 matrix))
+        {
+            DrawQuad(ctx, texture, size, matrix, uvTopLeft, uvBottomRight, color, opaqueSource, new Vector4(0, 0, 1, 1));
+        }
+    }
+
+    /// <param name="ruleArea">Offset and size of the quad within the transition's rule image.</param>
+    protected void DrawQuad(
+        GameContext ctx,
+        Texture texture,
+        DesignSize size,
+        in Matrix4x4 matrix,
+        Vector2 uvTopLeft,
+        Vector2 uvBottomRight,
+        Vector4 color,
+        bool opaqueSource,
+        Vector4 ruleArea)
+    {
         RenderContext rc = ctx.RenderContext;
-        var quad = QuadPrimitive.Create(
-            size,
-            rc.GetTransformMatrix(RenderTransform, size, useScaling: true, aligned: false, Pivot),
-            uvTopLeft,
-            uvBottomRight,
-            color
-        );
+        var quad = QuadPrimitive.Create(size, matrix, uvTopLeft, uvBottomRight, color);
         AlphaMask? mask = FindAlphaMask();
         bool effects = mask is not null || Transition is not null || Tone is not null || BlurRadius > 0
-            || opaqueSource || BlendMode == BlendMode.Overlay;
+            || Distortion is not null || opaqueSource || BlendMode == BlendMode.Overlay;
         if (!effects)
         {
             rc.MainBatch.PushQuad(quad, texture, rc.WhiteTexture, default, BlendMode, FilterMode, null);
@@ -141,8 +185,13 @@ internal abstract partial class RenderItem
 
         var parameters = new FxParams
         {
-            Mode = new Vector4(ShaderTone(Tone), BlurRadius, 0, opaqueSource ? 1 : 0)
+            Mode = new Vector4(ShaderTone(Tone), BlurRadius, 0, opaqueSource ? 1 : 0),
+            RuleArea = ruleArea
         };
+        if (Distortion is { } distortion)
+        {
+            parameters.Distortion = new Vector4((int)distortion.Kind, distortion.Amplitude, distortion.Time, 0);
+        }
         Texture? rule = null;
         if (Transition is { } transition)
         {
@@ -153,8 +202,7 @@ internal abstract partial class RenderItem
         if (mask is not null)
         {
             maskTexture = mask.Resolve(rc);
-            Vector2 origin = rc.DesignToScreen(new Vector2(mask.Transform.Position.X, mask.Transform.Position.Y));
-            parameters.Mask = new Vector4(origin, maskTexture.Width * rc.RenderScale, maskTexture.Height * rc.RenderScale);
+            (parameters.MaskU, parameters.MaskV) = mask.GetScreenMapping(rc);
         }
         rc.MainBatch.PushFxQuad(quad, texture, rule, maskTexture, parameters, BlendMode, FilterMode);
     }

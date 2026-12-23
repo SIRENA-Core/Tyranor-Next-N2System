@@ -100,13 +100,10 @@ internal sealed partial class TextBlock : RenderItem
         if (_layout is null || _layout.GlyphRuns.Length == 0) { return; }
         RenderContext renderContext = ctx.RenderContext;
         DesignSize size = GetSize(renderContext);
-        Matrix4x4 transform = renderContext.GetTransformMatrix(
-            RenderTransform,
-            size,
-            useScaling: true,
-            aligned: false,
-            Pivot ?? ColumnPivot(renderContext)
-        );
+        if (!TryGetScreenMatrix(renderContext, size, Pivot ?? ColumnPivot(renderContext), out Matrix4x4 transform))
+        {
+            return;
+        }
         var rect = new ScreenRectU(PointU<ScreenPixel>.Zero, renderContext.RenderResolution);
         _textContext.Render(
             renderContext,

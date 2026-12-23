@@ -201,8 +201,6 @@ internal sealed partial class Builtins : BuiltInFunctions
 
 
 
-    public override void DrawEffect() => WarnUnsupported("DrawEffect");
-
     public override void EnableDirect3DHAL() { }
 
     public override void System(ReadOnlySpan<ConstantValue> args) => WarnUnsupported("System");
@@ -220,8 +218,6 @@ internal sealed partial class Builtins : BuiltInFunctions
     public override bool Strstr(string haystack, string needle)
         => haystack.Contains(needle, StringComparison.Ordinal);
 
-    public override void CreateStencil() => WarnUnsupported("CreateStencil");
-
     public override void CreateSurface() => WarnUnsupported("CreateSurface");
 
     public override void SetSurface() => WarnUnsupported("SetSurface");
@@ -232,7 +228,8 @@ internal sealed partial class Builtins : BuiltInFunctions
 
     public override void TokutenPatch() => WarnUnsupported("TokutenPatch");
 
-    public override void Boxframe() => WarnUnsupported("Boxframe");
+    // Called once after the choice banners are set up; the engine has nothing left to do then.
+    public override void Boxframe() { }
 
     public override ConstantValue FormatString(string format, object[] args)
     {
@@ -467,16 +464,24 @@ internal sealed partial class Builtins : BuiltInFunctions
         }
     }
 
-    public override void CreateCamera(in EntityPath entityPath)
+    public override void CreateCamera(in EntityPath entityPath, NsCoordinate x, NsCoordinate y, NsNumeric z)
     {
-        // The camera is a plain layer for now, so what scripts put under it is shown.
-        if (ResolveEntityPath(entityPath, out EntityName name, out Entity? parent))
-        {
-            _world.AddEntity(new BlankEntity(name, parent));
-        }
+        if (!ResolveEntityPath(entityPath, out EntityName name, out Entity? parent)) { return; }
+        var camera = new Camera(name, parent);
+        camera.MoveTo(x, y, z, TimeSpan.Zero, NsEaseFunction.Linear);
+        _world.AddEntity(camera);
     }
 
-    public override void MoveCamera(in EntityQuery query) { }
+    public override void MoveCamera(in EntityQuery query, TimeSpan duration, NsCoordinate x, NsCoordinate y, NsNumeric z, NsEaseFunction easeFunction, TimeSpan waitTimeout)
+    {
+        duration = AdjustDuration(duration);
+        foreach (Entity entity in Query(query))
+        {
+            (entity as Camera)?.MoveTo(x, y, z, duration, easeFunction);
+        }
+        _animated = true;
+        WaitOpt(Thread.WaitCondition.MoveCompleted, query, AdjustDuration(waitTimeout));
+    }
 
     public override void CreateTextBlock(
         in EntityPath entityPath,
@@ -558,7 +563,7 @@ internal sealed partial class Builtins : BuiltInFunctions
         BoxBlur(query, enable ? passes : 0u);
     }
 
-    public override void ClearScore(bool global) => WarnUnsupported("ClearScore");
+    public override void ClearScore(bool global) => VM.ClearVariables(flags: global);
 
     public override void LoadFont(
         in EntityQuery query,

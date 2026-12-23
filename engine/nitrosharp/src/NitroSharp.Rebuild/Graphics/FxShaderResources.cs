@@ -12,8 +12,11 @@ internal struct FxParams
 {
     public Vector4 Mode;
     public Vector4 Transition;
-    public Vector4 Mask;
+    public Vector4 MaskU;
+    public Vector4 MaskV;
     public Vector4 Frame;
+    public Vector4 Distortion;
+    public Vector4 RuleArea;
 }
 
 internal sealed class FxShaderResources : IDisposable
