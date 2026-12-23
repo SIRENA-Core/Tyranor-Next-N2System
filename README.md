@@ -43,7 +43,7 @@
 | --- | --- | --- | --- |
 | `ch-noah` | Chaos;Head Noah | NPA + AFS | **未验证**：仅合成目录测试，未测真实发行版 |
 | `muramasa` | 装甲恶鬼村正 / Full Metal Daemon: Muramasa / 装甲悪鬼村正 | NPA（GBK 中文版） | **部分验证**：MuMu 手机与平板布局走通主要流程，未通关、未经 TYN 扫描 |
-| `muramasa-jyanen` | 装甲恶鬼村正 邪念篇 / Full Metal Daemon: Muramasa Jyanen-hen / 装甲悪鬼村正 邪念編 | NPA（GBK 中文版） | **部分验证**：MuMu 上进入正文和分支选择，未到结局 |
+| `muramasa-jyanen` | 装甲恶鬼村正 邪念篇 / Full Metal Daemon: Muramasa Jyanen-hen / 装甲悪鬼村正 邪念編 | NPA（GBK 中文版） | **部分验证**：MuMu 上走通选项、剧情影片和两个结局 |
 | — | CHAOS;HEAD（初版） | — | 仅待适配，尚未建 profile |
 
 `muramasa` 在 MuMu 实例 1（Android 15，非真机）上的情况：
