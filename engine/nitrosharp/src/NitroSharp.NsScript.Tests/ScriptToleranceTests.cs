@@ -68,6 +68,26 @@ public sealed class ScriptToleranceTests
     }
 
     [Fact]
+    public void StringsAreTrueUnlessEmptyAndEqualTheConstantTheyName()
+    {
+        RecordingBuiltins builtins = Run("""
+            chapter main
+            {
+                $choice = "ask";
+                if(!$choice){ SetTone("a", Sepia); }
+                $choice = "";
+                if(!$choice){ SetTone("a", Monochrome); }
+                Array($roll, "BLACK", "WHITE");
+                $back = $roll[0];
+                if($back == "WHITE"){ SetTone("a", Sepia); }
+                if($back == "BLACK"){ SetTone("a", NegaPosi); }
+            }
+            """);
+
+        Assert.Equal([NsTone.Monochrome, NsTone.NegaPositive], builtins.Tones);
+    }
+
+    [Fact]
     public void EveryShadeGradeMapsToABlurPassCount()
     {
         RecordingBuiltins builtins = Run("""
