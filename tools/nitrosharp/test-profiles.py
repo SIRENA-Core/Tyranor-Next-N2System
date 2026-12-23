@@ -197,6 +197,13 @@ class StructureTest(unittest.TestCase):
                     self.assertIsNone(check_entry(m["archive"]), f"{p['id']}: archive {m['archive']}")
                     if "fileNamesIni" in m:
                         self.assertIsNone(check_entry(m["fileNamesIni"]), f"{p['id']}: fileNamesIni {m['fileNamesIni']}")
+                    if "encoding" in m:
+                        # 可选覆盖档案：存在时替换同名挂载点，缺省时必须还有原档可用。
+                        self.assertIn(m["encoding"], {"shift_jis", "utf-8", "gbk"})
+                        self.assertTrue(any(o["mount"] == m["mount"] and "encoding" not in o for o in mounts),
+                                        "覆盖档案没有对应的原档挂载")
+                    else:
+                        self.assertNotIn("font.family", m, "font.family 只随带 encoding 的覆盖档案生效")
                     pair = (m["mount"], m["archive"])
                     self.assertNotIn(pair, seen, "重复的挂载点")
                     seen.add(pair)

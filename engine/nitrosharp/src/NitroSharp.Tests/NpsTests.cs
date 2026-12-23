@@ -6,6 +6,7 @@ using System.IO.MemoryMappedFiles;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NitroSharp.Content;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.Compiler;
@@ -188,6 +189,43 @@ public sealed class NpsTests : IDisposable
         Assert.DoesNotContain("NpsRoll02", source);
         string story = new StreamReader(scripts.TryOpen("脚本1.nss")!).ReadToEnd();
         Assert.Contains("$NpsNext = \"nss/脚本2.nss\";", story);
+    }
+
+    [Theory]
+    [InlineData(false, "shift_jis", "VL Gothic", "SCRIPT.PK2")]
+    [InlineData(true, "gbk", "黑体", "script.chs")]
+    public void TranslatedScriptArchiveReplacesTheOriginalOnlyWhenPresent(
+        bool present, string encoding, string font, string scripts)
+    {
+        if (present) { File.WriteAllBytes(Path.Combine(_root, "script.chs"), []); }
+        var json = new JsonObject
+        {
+            ["activeProfile"] = null,
+            ["designResolution"] = "800x600",
+            ["encoding"] = "shift_jis"
+        };
+        foreach ((string key, string value) in new[]
+        {
+            ("product.name", "game"), ("product.displayName", "game"), ("dev.contentRoot", _root),
+            ("font.family", "VL Gothic"), ("icons.waitLine", "a%d#2"), ("icons.waitPage", "a%d#2"),
+            ("icons.waitAuto", "a%d#2"), ("icons.backlogVoice", "a%d#2")
+        })
+        {
+            json[key] = value;
+        }
+        json["dev.mounts"] = JsonNode.Parse("""
+            [
+              { "mount": "nss", "archive": "script.chs", "encoding": "gbk", "font.family": "黑体" },
+              { "mount": "image", "archive": "IMAGE.PK2" },
+              { "mount": "nss", "archive": "SCRIPT.PK2" }
+            ]
+            """);
+
+        GameProfile read = GameProfile.Read(new MemoryStream(Encoding.UTF8.GetBytes(json.ToJsonString())));
+
+        Assert.Equal(encoding, read.EncodingName);
+        Assert.Equal(font, read.FontFamily);
+        Assert.Equal(["IMAGE.PK2", scripts], read.MountPoints!.Select(x => x.ArchiveName).Order(StringComparer.Ordinal));
     }
 
     private static string Translate(string script) => Translate(script, out _);

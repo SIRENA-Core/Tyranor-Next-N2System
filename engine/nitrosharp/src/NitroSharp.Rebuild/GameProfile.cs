@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using NitroSharp.Content;
 using NitroSharp.Nps;
@@ -47,20 +48,37 @@ public sealed class GameProfile
             activeProfile = root.GetProperty("profiles").GetProperty(profileName);
         }
 
+        string contentRoot = getStringOpt("dev.contentRoot") ?? "content";
+
+        // A mount with an "encoding" is an optional script archive, e.g. a translation. When the game
+        // directory has it, it replaces the other mounts of the same name, and its text encoding (and
+        // font, if it names one) applies. Otherwise it is ignored.
         MountPoint[]? mountPoints = null;
+        JsonElement? replacement = null;
         if (propertyOpt("dev.mounts") is { } jsonMounts)
         {
-            int count = jsonMounts.GetArrayLength();
-            mountPoints = new MountPoint[count];
-            for (int i = 0; i < count; i++)
+            JsonElement[] mounts = jsonMounts.EnumerateArray().ToArray();
+            foreach (JsonElement mount in mounts)
             {
-                mountPoints[i] = mountPoint(jsonMounts[i]);
+                if (mount.TryGetProperty("encoding", out _)
+                    && File.Exists(Path.Combine(contentRoot, mount.GetProperty("archive").GetString()!)))
+                {
+                    replacement = mount;
+                    break;
+                }
             }
+            string? replaced = replacement?.GetProperty("mount").GetString();
+            mountPoints = mounts
+                .Where(x => !x.TryGetProperty("encoding", out _)
+                    && !string.Equals(x.GetProperty("mount").GetString(), replaced, StringComparison.OrdinalIgnoreCase))
+                .Concat(replacement is { } chosen ? [chosen] : Array.Empty<JsonElement>())
+                .Select(mountPoint)
+                .ToArray();
         }
 
         uint? fontSize = getUIntOpt("font.size");
         bool useUtf8 = getBoolOpt("dev.useUtf8") ?? false;
-        string encodingName = getStringOpt("encoding") ?? (useUtf8 ? "utf-8" : "shift_jis");
+        string encodingName = replacementOpt("encoding") ?? getStringOpt("encoding") ?? (useUtf8 ? "utf-8" : "shift_jis");
         if (!GameEncoding.IsSupported(encodingName))
         {
             throw new NotSupportedException($"Unsupported script encoding '{encodingName}'");
@@ -81,7 +99,7 @@ public sealed class GameProfile
             ProductName = getString("product.name"),
             ProductDisplayName = getString("product.displayName"),
             DesignResolution = Config.TryParseResolution<DesignPixel>(getString("designResolution")) ?? throw new BadGameProfileException("designResolution"),
-            ContentRoot = getStringOpt("dev.contentRoot") ?? "content",
+            ContentRoot = contentRoot,
             ScriptRoot = getStringOpt("dev.scriptRoot") ?? "nss",
             EnableDiagnostics = false,
             EncodingName = encodingName,
@@ -100,12 +118,14 @@ public sealed class GameProfile
                 WaitAuto = new IconPathPattern(getString("icons.waitAuto")),
                 BacklogVoice = new IconPathPattern(getString("icons.backlogVoice"))
             },
-            FontFamily = getStringOpt("font.family") ?? "VL Gothic",
+            FontFamily = replacementOpt("font.family") ?? getStringOpt("font.family") ?? "VL Gothic",
             FontSize = new PtFontSize(fontSize ?? 20)
         };
 
         string getString(string key) => property(key).GetString()!;
         string? getStringOpt(string key) => propertyOpt(key)?.GetString();
+        string? replacementOpt(string key)
+            => replacement?.TryGetProperty(key, out JsonElement value) == true ? value.GetString() : null;
 
         uint getUInt(string key) => property(key).GetUInt32();
         uint? getUIntOpt(string key) => propertyOpt(key)?.GetUInt32();

@@ -14,8 +14,7 @@
       ],
       "layout": "pk2",
       "noneOf": [
-        "cg.npa",
-        "script.chs"
+        "cg.npa"
       ]
     },
     "dev.contentRoot": "content",
@@ -28,6 +27,12 @@
       {
         "archive": "SOUND.PK2",
         "mount": "sound"
+      },
+      {
+        "archive": "script.chs",
+        "encoding": "gbk",
+        "font.family": "黑体",
+        "mount": "nss"
       },
       {
         "archive": "SCRIPT.PK2",
