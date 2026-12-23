@@ -96,6 +96,23 @@ public sealed class UiTests : IDisposable
         Assert.Equal(0, world.Query(EntityQuery.Parse("@St*")).Count);
     }
 
+    [Theory]
+    [InlineData(60)]
+    [InlineData(240)]
+    public void ATurnedVerticalColumnStaysInsideItsParentWhateverItsLength(float textWidth)
+    {
+        const float parentWidth = 47, lineHeight = 22;
+        Vector2 pivot = VerticalText.ColumnPivot(parentWidth);
+        var turn = Matrix3x2.CreateRotation(MathF.PI / 2, pivot);
+        Vector2 a = Vector2.Transform(Vector2.Zero, turn);
+        Vector2 b = Vector2.Transform(new Vector2(textWidth, lineHeight), turn);
+
+        Assert.Equal(parentWidth - lineHeight, Math.Min(a.X, b.X), 3);
+        Assert.Equal(parentWidth, Math.Max(a.X, b.X), 3);
+        Assert.Equal(0, Math.Min(a.Y, b.Y), 3);
+        Assert.Equal(textWidth, Math.Max(a.Y, b.Y), 3);
+    }
+
     [Fact]
     public void ScrollbarFollowsDragAndScrollRequests()
     {
