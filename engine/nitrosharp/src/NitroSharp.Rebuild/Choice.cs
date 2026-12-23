@@ -428,49 +428,58 @@ internal sealed partial class ChoiceController
         foreach (Choice choice in choices)
         {
             if (!choice.IsClickable || choice.IsPassive) { continue; }
-            if (!TryGetChoiceBounds(choice, out float x, out float y, out float width, out float height, out int priority))
+            foreach (RenderItem hitbox in HitAreas(choice))
             {
-                continue;
-            }
-            if (position.X < x || position.X > x + width
-                || position.Y < y || position.Y > y + height)
-            {
-                continue;
-            }
-            if (best is null || priority > bestPriority)
-            {
-                best = choice;
-                bestPriority = priority;
+                if (!TryGetBounds(hitbox, out float x, out float y, out float width, out float height)
+                    || position.X < x || position.X > x + width
+                    || position.Y < y || position.Y > y + height)
+                {
+                    continue;
+                }
+                if (best is null || hitbox.Priority > bestPriority)
+                {
+                    best = choice;
+                    bestPriority = hitbox.Priority;
+                }
             }
         }
         return best;
     }
 
-    private bool TryGetChoiceBounds(
-        Choice choice,
-        out float x,
-        out float y,
-        out float width,
-        out float height,
-        out int priority)
+    // A "hit" or "img" child is the button's area. Without one, anything the script put
+    // directly under MouseUsual counts, so a label beside a wider invisible rectangle is
+    // clickable across the rectangle.
+    private static List<RenderItem> HitAreas(Choice choice)
+    {
+        Entity? usual = choice.TryGetChild(s_mouseUsual);
+        if ((usual?.TryGetChild(s_hit) ?? usual?.TryGetChild(s_img)) is RenderItem named)
+        {
+            return [named];
+        }
+        var areas = new List<RenderItem>();
+        if (usual is RenderItem self)
+        {
+            areas.Add(self);
+        }
+        else if (usual is not null)
+        {
+            foreach (Entity child in usual.Children)
+            {
+                if (child is RenderItem item) { areas.Add(item); }
+            }
+        }
+        if (areas.Count == 0 && (FirstRenderItem(usual)
+            ?? FirstRenderItem(choice.TryGetChild(s_mouseOver))
+            ?? FirstRenderItem(choice.TryGetChild(s_mouseClick))) is { } fallback)
+        {
+            areas.Add(fallback);
+        }
+        return areas;
+    }
+
+    private bool TryGetBounds(RenderItem hitbox, out float x, out float y, out float width, out float height)
     {
         x = y = width = height = 0;
-        priority = int.MinValue;
-
-        Entity? usual = choice.TryGetChild(s_mouseUsual);
-        Entity? over = choice.TryGetChild(s_mouseOver);
-        Entity? click = choice.TryGetChild(s_mouseClick);
-
-        RenderItem? hitbox = usual?.TryGetChild(s_hit) as RenderItem
-            ?? usual?.TryGetChild(s_img) as RenderItem
-            ?? FirstRenderItem(usual)
-            ?? FirstRenderItem(over)
-            ?? FirstRenderItem(click);
-        if (hitbox is null)
-        {
-            return false;
-        }
-
         DesignSize size;
         try
         {
@@ -489,7 +498,6 @@ internal sealed partial class ChoiceController
         y = hitbox.Transform.Position.Y;
         width = size.Width * scaleX;
         height = size.Height * scaleY;
-        priority = hitbox.Priority;
         return width > 0 && height > 0;
     }
 

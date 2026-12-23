@@ -74,6 +74,56 @@ public sealed class UiTests : IDisposable
     }
 
     [Fact]
+    public void LoadedTextStartsAtItsWindow()
+    {
+        var window = new DialogueBox(EntityName.Parse("box"), null, 1, 700, 200);
+        window.Transform.Position = new Vector3(50, 406, 0);
+        var text = new Sprite(EntityName.Parse("text"), window, 1,
+            SpriteTexture.SolidColor(RgbaFloat.White, new SizeU<DesignPixel>(1, 1)));
+
+        Builtins.StartAtWindow(text, window);
+
+        Assert.Equal(new Vector3(50, 406, 0), text.Transform.Position);
+    }
+
+    [Fact]
+    public void OnlyTextInsideAChoiceIsAChoiceLabel()
+    {
+        var choice = new Choice(EntityName.Parse("A"), null);
+        var part = new BlankEntity(EntityName.Parse("MouseUsual"), choice);
+        Assert.True(Builtins.IsChoiceLabel(new BlankEntity(EntityName.Parse("label"), part)));
+
+        var window = new DialogueBox(EntityName.Parse("box"), part, 1, 10, 10);
+        Assert.False(Builtins.IsChoiceLabel(new BlankEntity(EntityName.Parse("label"), window)));
+        Assert.False(Builtins.IsChoiceLabel(new BlankEntity(EntityName.Parse("label"), null)));
+    }
+
+    [Fact]
+    public void AChoiceWithoutNamedHitAreaIsClickableOnEveryChild()
+    {
+        var process = new Process(EntityName.Parse("test"), null, new FontSettings());
+        var thread = new Thread(EntityName.Parse("main"), process, default, isMain: true);
+        var world = new World(process, thread);
+        var choice = new Choice(EntityName.Parse("A"), thread);
+        world.AddEntity(choice);
+        choice.InitializeParts(world);
+        // A short label first, then the wider rectangle meant for clicking.
+        foreach ((string name, int width, float x) in new[] { ("label", 40, 0f), ("area", 400, 50f) })
+        {
+            var sprite = new Sprite(EntityName.Parse(name), choice.MouseUsual, 10,
+                SpriteTexture.SolidColor(RgbaFloat.White, new SizeU<DesignPixel>((uint)width, 40)));
+            sprite.Transform.Position.X = x;
+            world.AddEntity(sprite);
+        }
+        world.BeginFrame();
+
+        var controller = new ChoiceController(world);
+        var click = new ChoiceInputState(new Vector2(300, 20), true, true, true,
+            false, false, false, false, false, true);
+        Assert.True(controller.HandleInputEvents(EntityQuery.Parse("A"), click, frameId: 1));
+    }
+
+    [Fact]
     public void KeyboardFocusStaysAmongTheChoicesTheSelectLoopAsksAbout()
     {
         var process = new Process(EntityName.Parse("test"), null, new FontSettings());
