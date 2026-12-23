@@ -6,6 +6,7 @@
 - profile `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）**未验证**：缺少真实游戏样本。
 - profile `muramasa`（装甲恶鬼村正，GBK、NPA 只读解密）：在 MuMu 手机与平板布局走通主要流程，含真实选项、片头影片和一个坏结局，详见 docs/validation.md。其他 N2System 作品没有 profile。
 - profile `muramasa-jyanen`（邪念篇，`npa-muramasa-jyanen`）：MuMu 上走通真实选项、剧情影片、两个结局和片尾，详见 docs/validation.md。
+- 新增 PK2 档案与 NPS 脚本（NSS 之前的标签脚本）支持，profile `kikokugai-2002`（鬼哭街 2002 日文原版）与 `kikokugai-2002-chs`（`script.chs` 汉化）。标题、菜单、存读档和片尾由内置脚本代替原 exe；没有做 CG 与音乐鉴赏。验证范围见 docs/validation.md。
 - 修复在 x86 模拟器的 ARM 转译环境里随机冻屏、图片偶发解码失败：GC 暂停线程用的实时信号会破坏被打断线程的现场，这类设备上不再发送，真机行为不变。
 - 实现镜头（`CreateCamera`／`MoveCamera`，图层优先级即深度）、`CreateEffect` 的 Drop、Rain、Lens，`DrawEffect` 的波形、涟漪和碎裂，`CreateStencil`，以及 `ClearScore`；镜头、遮罩和特效随存档保存。
 - 修复鉴赏菜单缺图标（数组里的裸词被当成同名变量）、选项首字压在选项条尖角上、跳过影片时的 `ChannelClosedException`、折叠屏展开或分屏时游戏从头启动。

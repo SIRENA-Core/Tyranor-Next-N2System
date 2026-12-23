@@ -1,9 +1,20 @@
 // Runtime of translated NPS scripts. NpsTranslator generates the calls.
 
+// The back key opens the menu only while text is on screen. When it comes between two texts, as it
+// mostly does while skipping, it stops the skipping instead of getting lost.
+function NpsTakeBack()
+{
+	if($SYSTEM_r_button_down){
+		$SYSTEM_r_button_down = false;
+		$SYSTEM_skip = false;
+	}
+}
+
 // Pictures. They change between NpsWipeBegin and NpsWipeEnd, behind a copy of the screen.
 
 function NpsWipeBegin($NpsTime)
 {
+	NpsTakeBack();
 	$NpsCovered = false;
 	if($NpsTime > 0 && !$SYSTEM_skip && !$SYSTEM_keydown_ctrl){
 		// One frame without the text window, which is what the copy must show.
@@ -81,6 +92,7 @@ function NpsSetBox($NpsLeft, $NpsTop, $NpsWidth, $NpsHeight)
 
 function NpsText()
 {
+	NpsTakeBack();
 	$NpsBackY = $NpsBoxY - 10;
 	$NpsBackH = $NpsBoxH + 20;
 	$NpsTextX = $NpsBoxX + 10;
@@ -196,6 +208,12 @@ function NpsBackdropEnd()
 function NpsLabel($NpsName, $NpsX, $NpsY, $NpsLabelText)
 {
 	CreateChoice($NpsName);
+	// "hit" is where the choice takes the pointer: larger than the word, for fingers.
+	$NpsPart = $NpsName + "/MouseUsual/hit";
+	$NpsHitX = $NpsX - 20;
+	$NpsHitY = $NpsY - 11;
+	CreateColor($NpsPart, 21000, $NpsHitX, $NpsHitY, 140, 48, BLACK);
+	Request($NpsPart, Erase);
 	$NpsPart = $NpsName + "/MouseUsual/text";
 	SetFont($NpsFont, 22, #C0C0C0, #000000, 500, AROUND);
 	CreateText($NpsPart, 21020, $NpsX, $NpsY, Auto, Auto, $NpsLabelText);
