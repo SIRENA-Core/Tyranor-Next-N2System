@@ -117,6 +117,8 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity, ISaveableEnti
     /// be collected as Disused nor release a WaitPlay.</summary>
     public bool IsMediaPlaying => _playPending || _restartPending || Stream.IsPlaying;
 
+    public bool IsLooping => Stream.Looping;
+
     public TimeSpan Elapsed => _restartPending ? _startAt : Stream.Elapsed;
 
     /// <summary>

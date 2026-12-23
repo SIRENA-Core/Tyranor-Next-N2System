@@ -50,6 +50,22 @@ public sealed class MediaEntityTests
     }
 
     [Fact]
+    public void LoopingMediaIsNotWaitedFor()
+    {
+        World world = CreateWorld(out Thread thread);
+        var pipe = new Pipe();
+        var source = new NullAudioSource(sampleRate: 1000, channelCount: 2);
+        source.Play(pipe.Reader);
+        world.AddEntity(new FakeMediaEntity("bgm", thread, source) { IsLooping = true });
+        world.BeginFrame();
+
+        // A looping BGM never ends; scripts fade it out and then WaitPlay on it.
+        Assert.True(Thread.IsMediaIdle(world, EntityQuery.Parse("bgm")));
+        source.Stop();
+        source.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+
+    [Fact]
     public void SystemVolumeAndKindSwitchMultiplyWithoutChangingLogicalVolume()
     {
         // The config screen stores 0..1000 in #SYSTEM_sound_volume_*, and
@@ -143,6 +159,7 @@ public sealed class MediaEntityTests
         }
 
         public bool IsMediaPlaying => _source.IsPlaying;
+        public bool IsLooping { get; init; }
         public void SuspendMedia() => _source.Pause();
         public void ResumeMedia() => _source.Resume();
 

@@ -9,6 +9,9 @@ internal interface IMediaEntity
 {
     bool IsMediaPlaying { get; }
 
+    /// <summary>Looping playback never finishes, so WaitPlay must not wait for it.</summary>
+    bool IsLooping { get; }
+
     /// <summary>
     /// True when the script asked for the entity to disappear after playback
     /// (the Disused action).

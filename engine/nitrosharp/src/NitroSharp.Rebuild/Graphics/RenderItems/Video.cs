@@ -60,6 +60,8 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
 
     public bool IsMediaPlaying => Stream.IsPlaying;
 
+    public bool IsLooping => Stream.Looping;
+
     public override bool IsBusy
         => base.IsBusy || _volumeAnimation is not null || (IsMediaPlaying && !Stream.Looping);
     public ZeroLog.Log Log { get; }
