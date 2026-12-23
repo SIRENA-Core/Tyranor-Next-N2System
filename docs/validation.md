@@ -7,10 +7,32 @@
 - 在 D 盘 WSL2 Ubuntu 24.04 用 .NET SDK 10.0.405、NDK 28.0.13004108 编译 linux-bionic-arm64 NativeAOT 与 JNI。复用本机此前由 media.sh 生成的 FreeType、OpenAL Soft 和 FFmpeg 共享库；不是从空缓存全量重建。
 - Windows Gradle 串行生成 debug 和未签名 release。LaunchRequest 测试通过。两包的 arm64-v8a、5 个共享库、16 KiB LOAD 对齐、许可和 tyn/profiles.json 资产检查通过。
 - `python tools/nitrosharp/test-profiles.py`：11 项通过，含来源、快照、必需/排除文件和两条规则合并后同时命中的反例。
-- Linux 在上游原样导入和移植后各跑两套单测。NitroSharp.Tests 68/69，NitroSharp.NsScript.Tests 5589/5590。失败与原始提交一致：
+- Linux 单测当前基线：`test-upstream.py` 返回 0，NitroSharp.Tests 175/176，NitroSharp.NsScript.Tests 5903/5904；带 `-p:N2RealMedia=true`（x86-64 FFmpeg 4.4.6 与 OpenAL Soft，`ALSOFT_DRIVERS=null`）的 NitroSharp.Tests 187/188，唯一失败是下面的 `EntityQueryTests`。两个失败从上游 e3869842 原样导入时就有（当时 NitroSharp.Tests 68/69，NitroSharp.NsScript.Tests 5589/5590）：
   - `EntityQueryTests.InvalidQueriesDoNotParse(query: "foo/")`
   - `LexerTests.ValidIdentifier(text: "bg165_03_3_O-FRONT見上げ_a")`
 - 在 Linux SDK 环境执行 `python3 tools/nitrosharp/test-upstream.py`。CI 按完整用例名比对这两个已知失败，不跳过执行；若上游修复，删除对应例外。
+
+### 装甲恶鬼村正 · MuMu 1（Android 15，非真机）
+
+中文版（GBK，汉化组未记录），经协议 v1 显式 Intent 启动 debug APK，未经 TYN 扫描。arm64 媒体库按 FFmpeg 4.4.6 重新构建；`testDebugUnitTest`、debug 与未签名 release、`check-apk.py` 通过。手机布局 1920×1080 / 280 dpi，平板布局 2560×1600（用 `wm size`／`wm density` 临时切换，测后复原）。
+
+| 项目 | 手机 | 平板 |
+| --- | --- | --- |
+| 标题画面与触控 | 通过 | 通过 |
+| 官方设定 | 通过，滑块可拖 | 显示正常，未拖 |
+| 鉴赏 | 能打开和返回，栏目面板空白 | 未测 |
+| 正文、翻页、等待图标 | 通过 | 通过 |
+| 返回键分流 | 正文开菜单；菜单、设定、回看里只关当前层 | 通过 |
+| 回看 | 能显示，手指滑动可翻 | 能显示；内容不足一屏，只看到滑块动 |
+| 官方界面存读档 | 通过，含冷启动从标题读档 | 通过 |
+| 片头影片 `mvOP.ngs` | 能播放，点击可跳过（临时启动脚本单独触发） | 未测 |
+
+- 影片需要游戏目录里有 `dx/`。
+- 实测中修复：关菜单后剧情卡死、读档确认框点不动、点击穿透到存档槽、读档后正文出框、存完槽位仍显示空白、开过设定后静音、部分 `cg2/` 与结尾曲找不到、回看不能滑动。
+- 未验证：BGM、音效、语音的实际听感（只确认有音频流、存档记下了 BGM 和语音）、选项画面、手柄、长时间游玩与通关、真机。
+- 已知遗留：鉴赏栏目面板空白（疑似缺图标，未排查）；脚本指定的“黑体”回退到 Noto；剧情里有两条 `Unresolved identifier 'SL_Rightdown…'` 报错；视频不随读档恢复；`SetTone` 与模糊滤镜不进存档；更早开发版的槽位存档读不了。
+
+以下各节是村正适配之前的记录，其中 `resume.bin` 进度重放和空音频设备已被上面的实现取代。
 
 ### 启动设置（本地测试，无设备）
 
@@ -39,5 +61,5 @@
 ### 边界
 
 - 不代表 CHAOS;HEAD NOAH 游戏兼容。需要匹配 NPA + AFS 版本的游戏目录、上游可读的 `nss/boot.nss` 与版本信息继续验证。未测真机 Vulkan 1.1+ 核心入口、双后端同时不可用或正式签名。
-- 进度记录只重放线性 WaitKey 的已接受推进，不是完整 VM 快照或原版存档。脚本变更、计时、随机数、分支或超长流程不保证可恢复。
-- 沿用上游非 Windows 的空音频设备；Android 静态图走 StbImageSharp。随包有媒体库不代表音频、视频或完整剧情已打通。
+- 槽位存档是宿主自己的快照格式，与 Windows 原版不通用；脚本内容变化后旧档会被拒绝。
+- Android 静态图走 StbImageSharp。音频与视频已接通，但听感和完整剧情没有验证。

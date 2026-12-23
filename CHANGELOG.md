@@ -3,9 +3,11 @@
 ## 0.1.0（versionCode 1，未发布）
 
 - 引擎换为 [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nitrosharp) 的源码分叉，固定上游提交 `e3869842bb5bdd5ed95344027297620cd54454a6`。源码直接维护在 `engine/nitrosharp/`，不维护补丁序列，构建时不检出引擎；上游同步用 `git cherry-pick -Xsubtree=engine/nitrosharp`，记录在 `engine/nitrosharp/source-lock.json`。
-- 首个 profile 为 `ch-noah`（Chaos;Head Noah，NPA + AFS 档案），**未验证**：缺少真实游戏样本。其他 N2System 作品仅列为待适配，没有 profile。
+- profile `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）**未验证**：缺少真实游戏样本。
+- profile `muramasa`（装甲恶鬼村正，GBK、NPA 只读解密）：在 MuMu 手机与平板布局走通主要流程，详见 docs/validation.md。其他 N2System 作品没有 profile。
+- 引擎补齐官方界面、对话与回看、脚本容错；声音改用 OpenAL Soft，加入视频播放，媒体库固定 FFmpeg 4.4.6；返回键按当前画面分流。
 - 识别规则用 `detect.allOf` 与可选的 `detect.noneOf`，条目按精确大小写匹配；`tools/nitrosharp/test-profiles.py` 校验格式与不同 profile 之间的歧义。
-- 存档优先写入 `savedata/N2System/ch-noah/`，不可写时回退宿主私有目录；线性 WaitKey 进度覆盖时保留一代 `.bak`。移除旧的自定义配置读取路径。
+- 存档优先写入 `savedata/N2System/ch-noah/`，不可写时回退宿主私有目录；存读档由游戏官方界面驱动，保存脚本与画面快照，覆盖时保留一代 `.bak`，启动时不再自动续玩。移除旧的自定义配置读取路径。
 - 新增 Android 11+ ARM64 外置宿主，接入标准启动协议 v1（包名、Action、extras 与校验规则不变）。
 - 启动时从 `SETTINGS_JSON` 读取画面拉伸、目标帧率、手柄 A/B 互换与渲染后端偏好，缺省保持旧行为，详见[启动协议](docs/launch-protocol.md)。
 - 新增 NativeAOT 构建、JNI 帧显示、横屏沉浸模式、触摸、返回键和手柄按键映射、后台暂停及恢复。
