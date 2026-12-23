@@ -109,6 +109,7 @@ final class TouchControls {
             }
             String text = debugInfo == null ? null : debugInfo.snapshot();
             debugView.setText(text == null ? context.getString(R.string.touch_debug_waiting) : text);
+            placeDebug(); // The text sets the size.
             handler.postDelayed(this, DEBUG_MS);
         }
     };
