@@ -90,6 +90,11 @@ internal sealed partial class TextBlock : RenderItem
         return new DesignSize(MathF.Max(0.0f, bounds.Width), MathF.Max(0.0f, bounds.Height));
     }
 
+    private Vector2? ColumnPivot(RenderContext ctx)
+        => _fontSettings.Vertical && Transform.Rotation.Z != 0.0f && Parent is RenderItem parent
+            ? VerticalText.ColumnPivot(parent.GetSize(ctx).Width)
+            : null;
+
     public override void Render(GameContext ctx)
     {
         if (_layout is null || _layout.GlyphRuns.Length == 0) { return; }
@@ -100,7 +105,7 @@ internal sealed partial class TextBlock : RenderItem
             size,
             useScaling: true,
             aligned: false,
-            Pivot
+            Pivot ?? ColumnPivot(renderContext)
         );
         var rect = new ScreenRectU(PointU<ScreenPixel>.Zero, renderContext.RenderResolution);
         _textContext.Render(
