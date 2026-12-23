@@ -17,6 +17,12 @@
 4. 运行 `python tools/nitrosharp/test-profiles.py --update` 并审查快照差异，再跑 `python tools/nitrosharp/test-profiles.py`：检查格式、路径规则，以及任意两个 profile 不会同时命中同一个目录。规则重叠时给已有规则补 `noneOf`，不要让两个 profile 抢同一个目录。
 5. 存档路径固定为 `savedata/N2System/<profile-id>/`，不可写时回退宿主私有目录；每个槽位一个目录（`NNNN/save.dat` 与脚本写的 `*.npf`），覆盖时保留一代 `.bak`。改存档逻辑要覆盖损坏文件、只读回退和备份。
 
+## 脚本里的内建函数
+
+- 新增内建时加到 `BuiltInFunction` 末尾，并在分发器里登记。多数内建优先于脚本里的同名函数；早期作品可能自己定义了后来的内建（斩魔大圣有 `function EndScene()`），这类要写进 `WellKnownSymbols.YieldsToScript`，让脚本自己的定义优先。
+- 二元运算同级从左往右算，`&&` 先于 `||`，赋值从右往左。
+- `SoundEffect` 经 OpenAL 的 EFX 扩展实现，设备不支持时照常播放原声。
+
 ## NPS 作品
 
 NSS 之前的 Nitro+ 作品用 NPS：一整段正文夹着 `<background>`、`<bustup>`、`<wipe>`、`<k>` 这类标签，标题、菜单、存档和片尾都写在 exe 里。profile 里有 `nps` 对象时按这套处理（`NitroSharp.Rebuild/Nps/`）：

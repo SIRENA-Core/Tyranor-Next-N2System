@@ -7,7 +7,7 @@
 - 在 D 盘 WSL2 Ubuntu 24.04 用 .NET SDK 10.0.405、NDK 28.0.13004108 编译 linux-bionic-arm64 NativeAOT 与 JNI。复用本机此前由 media.sh 生成的 FreeType、OpenAL Soft 和 FFmpeg 共享库；不是从空缓存全量重建。
 - Windows Gradle 串行生成 debug 和未签名 release。LaunchRequest 测试与 `testDebugUnitTest`（启动设置 6 项、屏幕按键 7 项、调试开关 2 项）通过。两包的 arm64-v8a、5 个共享库、16 KiB LOAD 对齐、许可和 tyn/profiles.json 资产检查通过。
 - `python tools/nitrosharp/test-profiles.py`：11 项通过，含来源、快照、必需/排除文件和两条规则合并后同时命中的反例。
-- Linux 单测当前基线：`test-upstream.py` 返回 0，NitroSharp.Tests 216/217，NitroSharp.NsScript.Tests 5910/5911；带 `-p:N2RealMedia=true`（x86-64 FFmpeg 4.4.6 与 OpenAL Soft，`ALSOFT_DRIVERS=null`）的 NitroSharp.Tests 230/231，唯一失败是下面的 `EntityQueryTests`。两个失败从上游 e3869842 原样导入时就有（当时 NitroSharp.Tests 68/69，NitroSharp.NsScript.Tests 5589/5590）：
+- Linux 单测当前基线：`test-upstream.py` 返回 0，NitroSharp.Tests 229/230，NitroSharp.NsScript.Tests 5948/5949；带 `-p:N2RealMedia=true`（x86-64 FFmpeg 4.4.6 与 OpenAL Soft，`ALSOFT_DRIVERS=null`）的 NitroSharp.Tests 252/253，唯一失败是下面的 `EntityQueryTests`。两个失败从上游 e3869842 原样导入时就有（当时 NitroSharp.Tests 68/69，NitroSharp.NsScript.Tests 5589/5590）：
   - `EntityQueryTests.InvalidQueriesDoNotParse(query: "foo/")`
   - `LexerTests.ValidIdentifier(text: "bg165_03_3_O-FRONT見上げ_a")`
 - 在 Linux SDK 环境执行 `python3 tools/nitrosharp/test-upstream.py`。CI 按完整用例名比对这两个已知失败，不跳过执行；若上游修复，删除对应例外。
@@ -45,13 +45,17 @@
 
 ### 鬼哭街（重置版） · MuMu 1（Android 15，非真机）
 
-萌乃妹汉化组 Ver1.1（`cg-1.npa`、`nss-1.npa`，标准 NPA，原样挂载在日文档案之上；汉化 exe 不执行、不分析），经协议 v1 启动 debug APK，调试模式开启，未经 TYN 扫描。分辨率 1280×720。
+妹乃萌汉化组 Ver1.1（`cg-1.npa`、`nss-1.npa`，标准 NPA，原样挂载在日文档案之上；汉化 exe 不执行、不分析），经协议 v1 启动 debug APK，调试模式开启，未经 TYN 扫描。分辨率 1280×720。
 
 - 剧本是 `0101h`～`0609` 的单链，没有剧情选项；只验证了标题菜单与设定里的按钮。
 - 设备上走通：声明与标题、官方设定进出、`0203` 剧情自然触发的影片 `mv0201`、主线到片尾演职员表，通关后回到标题并解锁章节选择、画像阅览和音乐鉴赏，画像阅览能打开。结局后回标题另用跳章从 `0609` 复验过一次。分两段完成：第一段从标题走到 `0405vs`，修复后第二段用测试副本里的临时跳章脚本从 `0405vs` 开头走到结局。
 - x86-64 无头（lavapipe）：从标题推进到 `0405vs`；该节卡死修复后单独跳章确认进入 `0406vs`。
 - 本作脚本的 `SetShortcut("N", …)` 是注释掉的，宿主也不导出快进键，设备上靠连续点击推进。
 - 第二段通关后的标题上有一次连点按钮无反应，随后两次按同样路径（含空闲演示影片打断）都没能复现，原因未查明。
+- 实跑之后补上了 `SoundEffect`、`SetColor`、`EndScene`，只有单测，没有在设备上复测：
+  - `SoundEffect`：原 exe 里有 DirectSound I3DL2 的 30 个环境预设名和 `Chorus`、`Echo`，数值取自 Windows SDK 的 `xaudio2fx.h`，参数顺序取自脚本注释，经 OpenAL 的 EFX 实现。混响算法与 DirectSound 不同，听感会有差别；`Echo` 的延时最长 207 毫秒，更长的会缩短（脚本实际用 170 毫秒）。
+  - `SetColor`：按脚本给立绘传的底色（夜景 `c7cfcf`、傍晚 `fffbdb`、常态 `FFFFFF`）推定为乘色。
+  - `EndScene`：每章最后一句，没有参数；脚本里没有定义，原 exe 不含内建函数名，查不到它的行为。脚本在它之前已自行清场，所以按无操作处理；这是推定。
 - 未验证：存读档、音乐鉴赏、章节选择、平板布局、手柄、声音实际听感、真机、未打汉化的日文原版。
 
 ### 装甲恶鬼村正 邪念篇 · MuMu 0（Android 15，ARM 指令转译，非真机）
@@ -86,7 +90,7 @@
 - 设备上从 START 开快进连续推进到瑠璃线坏结局并回到标题，约两个半小时，同一进程，logcat 无崩溃。经过 12 个真实选项（点按生效），序章后剧情自然触发的 OP 影片正常播放。快进时单帧 65～330 ms。
 - x86-64 无头（lavapipe，空音频设备）同一路线约 40 分钟通关：13 个选项，6 段剧情影片，没有卡死或未处理异常。
 - 实测中修复：对话文字和翻页图标画在屏幕左上角、选项文字偏出左边缘且点不中、`d0704_02` 里的颜文字花括号让其后内容全部丢失。翻页图标的纵向位置在长跑之后又改过一次，只在设备上复看了序章正文。
-- 未验证：其余路线和结局、存读档、EXTRA 鉴赏（`extra_cglibrary.nss` 有 3 处解析错误：644、1495、1731 行）、官方设定、平板布局、声音听感、真机。
+- 未验证：其余路线和结局、存读档、EXTRA 鉴赏（`extra_cglibrary.nss` 的 3 处解析错误已修，零诊断，但没有实际打开过鉴赏）、官方设定、平板布局、声音听感、真机。
 
 以下各节是村正适配之前的记录，其中 `resume.bin` 进度重放和空音频设备已被上面的实现取代。
 

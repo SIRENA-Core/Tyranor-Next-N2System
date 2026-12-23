@@ -4,14 +4,17 @@
 
 - 引擎换为 [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nitrosharp) 的源码分叉，固定上游提交 `e3869842bb5bdd5ed95344027297620cd54454a6`。源码直接维护在 `engine/nitrosharp/`，不维护补丁序列，构建时不检出引擎；上游同步用 `git cherry-pick -Xsubtree=engine/nitrosharp`，记录在 `engine/nitrosharp/source-lock.json`。
 - profile `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）**未验证**：缺少真实游戏样本。
-- profile `muramasa`（装甲恶鬼村正，GBK、NPA 只读解密）：在 MuMu 手机与平板布局走通主要流程，含真实选项、片头影片和一个坏结局，详见 docs/validation.md。其他 N2System 作品没有 profile。
+- profile `muramasa`（装甲恶鬼村正，GBK、NPA 只读解密）：在 MuMu 手机与平板布局走通主要流程，含真实选项、片头影片和一个坏结局，详见 docs/validation.md。
 - profile `muramasa-jyanen`（邪念篇，`npa-muramasa-jyanen`）：MuMu 上走通真实选项、剧情影片、两个结局和片尾，详见 docs/validation.md。
 - 新增 PK2 档案与 NPS 脚本（NSS 之前的标签脚本）支持，profile `kikokugai-2002`（鬼哭街 2002 日文原版）与 `kikokugai-2002-chs`（`script.chs` 汉化）。标题、菜单、存读档和片尾由内置脚本代替原 exe；没有做 CG 与音乐鉴赏。验证范围见 docs/validation.md。
 - profile `kikokugai`（鬼哭街重置版汉化，`npa-kikokugai`）：MuMu 上走通剧情影片、主线和片尾，详见 docs/validation.md。
+- profile `demonbane`（斩魔大圣，朝花夕拾汉化版，`npa-demonbane`）：MuMu 上走通真实选项、剧情影片和一个坏结局，详见 docs/validation.md。
 - 修复脚本笔误（`function X();`、无括号函数、`else(){`、同行多余的 `)`）导致后续内容整段丢失，直接调用死循环进程体卡住剧情，进出设定后标题按钮失灵（`Stop` 过的进程再 `Start` 时从头运行），从未赋值的变量拼进路径变成 `0`。
 - 补上 `Substr`、`Strlen`、`WaitFade`，`Strstr` 返回位置；接受 `@-1000` 这样的整数参数和大写的 `RANDOM`；修复循环音频回绕裁剪越界导致该路声音中断。
-- profile `demonbane`（斩魔大圣，朝花夕拾汉化版，`npa-demonbane`）：MuMu 上走通真实选项、剧情影片和一个坏结局，详见 docs/validation.md。
 - 修复对话文字与翻页图标画在屏幕左上角、选项文字偏出左边缘且点不中、对白里成对花括号内的裸词让脚本余下部分丢失。
+- 修复同级运算从右往左算（`a-b-c` 算成 `a-(b-c)`，`a/b*c` 同理），`&&` 现在先于 `||`；接受 `else[` 这种写错的花括号和清空数组的 `$x=[]`，斩魔大圣的 `extra_cglibrary.nss` 不再有解析错误。
+- 实现 `SoundEffect`（按 DirectSound 的房间预设名加混响，以及 `Chorus`、`Echo`，随存档保存）和 `SetColor`（给画面上的图片染色）；`EndScene` 作为内建接受，脚本自己定义了同名函数时调用脚本的。
+- 快进时每页文字整页显示，不再只露出开头几个字；正常阅读和自动播放仍逐字显示。
 - 修复在 x86 模拟器的 ARM 转译环境里随机冻屏、图片偶发解码失败：GC 暂停线程用的实时信号会破坏被打断线程的现场，这类设备上不再发送，真机行为不变。
 - 实现镜头（`CreateCamera`／`MoveCamera`，图层优先级即深度）、`CreateEffect` 的 Drop、Rain、Lens，`DrawEffect` 的波形、涟漪和碎裂，`CreateStencil`，以及 `ClearScore`；镜头、遮罩和特效随存档保存。
 - 修复鉴赏菜单缺图标（数组里的裸词被当成同名变量）、选项首字压在选项条尖角上、跳过影片时的 `ChannelClosedException`、折叠屏展开或分屏时游戏从头启动。
