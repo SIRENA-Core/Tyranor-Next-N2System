@@ -55,6 +55,45 @@ public sealed class NpaScriptVfsTests
     }
 
     [Fact]
+    public void NpaV1_InflatesAZlibEntryAsLongAsItsContent()
+    {
+        using var temp = new TempDirectory();
+        string archivePath = Path.Combine(temp.Path, "cg.npa");
+        var encoding = Encoding.GetEncoding(936);
+        byte[] content = IncompressibleToSameLength();
+        WriteMuramasaNpa(archivePath, [("fw.png", content, true)], encoding);
+
+        using var mmf = MemoryMappedFile.CreateFromFile(
+            archivePath, FileMode.Open, mapName: null, capacity: 0, MemoryMappedFileAccess.Read);
+        using NpaFile? archive = NpaFile.TryLoad(mmf, encoding, NpaEncryptionScheme.Muramasa);
+        using Stream stream = archive!.OpenStream("fw.png");
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        Assert.Equal(content, memory.ToArray());
+
+        // Random bytes followed by just enough repetition to pay for the zlib framing.
+        static byte[] IncompressibleToSameLength()
+        {
+            var random = new Random(1);
+            for (int noise = 200; noise < 1000; noise++)
+            {
+                for (int run = 1; run < 64; run++)
+                {
+                    var data = new byte[noise + run];
+                    random.NextBytes(data.AsSpan(0, noise));
+                    using var packed = new MemoryStream();
+                    using (var zlib = new ZLibStream(packed, CompressionLevel.Optimal, leaveOpen: true))
+                    {
+                        zlib.Write(data);
+                    }
+                    if (packed.Length == data.Length) { return data; }
+                }
+            }
+            throw new InvalidOperationException("No same-length sample found.");
+        }
+    }
+
+    [Fact]
     public void NpaV1_EncryptedArchiveWithoutSchemeStillFails()
     {
         using var temp = new TempDirectory();
