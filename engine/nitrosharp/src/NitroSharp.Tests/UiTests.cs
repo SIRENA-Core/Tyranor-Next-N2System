@@ -137,6 +137,15 @@ public sealed class UiTests : IDisposable
     }
 
     [Fact]
+    public void AQuotedMarkupAttributeMayContainSpaces()
+    {
+        Dialogue dialogue = Dialogue.Parse("<RUBY text=\"Escape Zone\">避难区</RUBY>。", new FontSettings());
+        var runs = dialogue.Segments.OfType<TextSegment>().SelectMany(x => x.TextRuns).ToArray();
+        Assert.Equal("Escape Zone", runs[0].RubyText.ToString());
+        Assert.Equal("避难区", runs[0].Text.ToString());
+    }
+
+    [Fact]
     public void ScrollbarFollowsDragAndScrollRequests()
     {
         // Bottom to top, like the backlog: 0 is the newest line.

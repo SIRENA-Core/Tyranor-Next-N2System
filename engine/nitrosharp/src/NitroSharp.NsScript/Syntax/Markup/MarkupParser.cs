@@ -246,7 +246,7 @@ namespace NitroSharp.NsScript.Syntax.Markup
             StartScanning();
             char c;
             while (!SyntaxFacts.IsWhitespace(c = PeekChar())
-                && !SyntaxFacts.IsNewLine(c) && c != '>')
+                && !SyntaxFacts.IsNewLine(c) && c != '>' && c != EofCharacter)
             {
                 AdvanceChar();
             }
@@ -254,7 +254,7 @@ namespace NitroSharp.NsScript.Syntax.Markup
             TextSpan span = CurrentLexemeSpan;
             string name = Text.Substring(span.Start, span.Length);
             var attributes = new AttributeListBuilder();
-            while ((c = PeekChar()) != '>')
+            while ((c = PeekChar()) != '>' && c != EofCharacter)
             {
                 if (c == ' ' || SyntaxFacts.IsNewLine(c))
                 {
@@ -274,18 +274,19 @@ namespace NitroSharp.NsScript.Syntax.Markup
         {
             char c;
             StartScanning();
-            while (PeekChar() != '=')
+            while ((c = PeekChar()) != '=' && c != '>' && c != EofCharacter)
             {
                 AdvanceChar();
             }
             TextSpan span = CurrentLexemeSpan;
             string key = Text.Substring(span.Start, span.Length);
+            if (!TryEatChar('=')) { return (key, string.Empty); }
 
-            EatChar('=');
-            TryEatChar('"');
+            // A quoted value may hold spaces: <RUBY text="Escape Zone">.
+            bool quoted = TryEatChar('"');
 
             StartScanning();
-            while ((c = PeekChar()) != '"' && c != '>' && c != ' ')
+            while ((c = PeekChar()) != '"' && c != EofCharacter && (quoted || (c != '>' && c != ' ')))
             {
                 AdvanceChar();
             }
