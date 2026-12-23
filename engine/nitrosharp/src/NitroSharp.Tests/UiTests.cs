@@ -74,6 +74,29 @@ public sealed class UiTests : IDisposable
     }
 
     [Fact]
+    public void DestroyingAnEntityDropsTheAliasesOfItsWholeSubtree()
+    {
+        var process = new Process(EntityName.Parse("test"), null, new FontSettings());
+        var thread = new Thread(EntityName.Parse("main"), process, default, isMain: true);
+        var world = new World(process, thread);
+        var layer = new BlankEntity(EntityName.Parse("layer"), thread);
+        world.AddEntity(layer);
+        var first = new BlankEntity(EntityName.Parse("StL01"), layer);
+        world.AddEntity(first);
+        first.SetAlias(EntityAlias.Parse("StL01"));
+
+        // Creating the same name again replaces the entity; the old one leaves the tree and
+        // its animations stop, so a "@St*" wait must no longer see it.
+        var second = new BlankEntity(EntityName.Parse("StL01"), layer);
+        world.AddEntity(second);
+        Assert.Equal(0, world.Query(EntityQuery.Parse("@St*")).Count);
+
+        second.SetAlias(EntityAlias.Parse("StL01"));
+        world.DestroyEntity(layer);
+        Assert.Equal(0, world.Query(EntityQuery.Parse("@St*")).Count);
+    }
+
+    [Fact]
     public void ScrollbarFollowsDragAndScrollRequests()
     {
         // Bottom to top, like the backlog: 0 is the newest line.
