@@ -109,6 +109,8 @@ final class TouchControls {
             }
             String text = debugInfo == null ? null : debugInfo.snapshot();
             debugView.setText(text == null ? context.getString(R.string.touch_debug_waiting) : text);
+            // The view has a fixed size: fit it to the new text, or the readout stays clipped.
+            placeDebug();
             handler.postDelayed(this, DEBUG_MS);
         }
     };
