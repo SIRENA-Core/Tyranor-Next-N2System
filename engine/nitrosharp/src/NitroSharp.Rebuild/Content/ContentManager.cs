@@ -241,8 +241,16 @@ internal sealed class ContentManager : IDisposable
             {
                 pending.Stream.Dispose();
                 WarnOnce("texture-decode:" + pending.Path,
-                    $"Failed to decode texture '{pending.Path}': {e.GetBaseException().Message}");
-                RemovePendingEntry(pending.Handle, pending.Path);
+                    $"Failed to decode texture '{pending.Path}': {e}");
+                // Sprites created from this request already hold the reference.
+                if (_textureLoader!.CreatePlaceholder(pending.Staging) is { } placeholder)
+                {
+                    _cache.Get(pending.Handle).Asset = placeholder;
+                }
+                else
+                {
+                    RemovePendingEntry(pending.Handle, pending.Path);
+                }
             }
             finally
             {

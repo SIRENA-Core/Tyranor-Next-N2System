@@ -52,6 +52,22 @@ internal abstract class TextureLoader : IDisposable
         }
     }
 
+    /// <summary>
+    /// A transparent texel standing in for an image that could not be decoded,
+    /// so that the render items already holding its reference stay drawable.
+    /// Null when there is no device.
+    /// </summary>
+    public virtual Texture? CreatePlaceholder(bool staging)
+    {
+        if (_gd is null) { return null; }
+        Texture texture = _rf.CreateTexture(TextureDescription.Texture2D(
+            1, 1, mipLevels: 1, arrayLayers: 1, PixelFormat.R8_G8_B8_A8_UNorm,
+            staging ? TextureUsage.Staging : TextureUsage.Sampled));
+        ReadOnlySpan<byte> transparent = [0, 0, 0, 0];
+        _gd.UpdateTexture(texture, transparent, 0, 0, 0, 1, 1, 1, mipLevel: 0, arrayLayer: 0);
+        return texture;
+    }
+
     public virtual void Dispose()
     {
         _cl?.Dispose();
