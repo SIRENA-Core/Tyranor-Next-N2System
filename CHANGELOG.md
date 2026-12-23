@@ -5,6 +5,8 @@
 - 引擎换为 [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nitrosharp) 的源码分叉，固定上游提交 `e3869842bb5bdd5ed95344027297620cd54454a6`。源码直接维护在 `engine/nitrosharp/`，不维护补丁序列，构建时不检出引擎；上游同步用 `git cherry-pick -Xsubtree=engine/nitrosharp`，记录在 `engine/nitrosharp/source-lock.json`。
 - profile `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）**未验证**：缺少真实游戏样本。
 - profile `muramasa`（装甲恶鬼村正，GBK、NPA 只读解密）：在 MuMu 手机与平板布局走通主要流程，详见 docs/validation.md。其他 N2System 作品没有 profile。
+- profile `muramasa-jyanen`（邪念篇，`npa-muramasa-jyanen`）：MuMu 上进入正文、分支选择和剧情影片调用，未到结局。
+- 修复 `case $变量` 选项点不中、`WaitPlay` 等待循环 BGM、立绘解码失败后闪退、带空格的 `<RUBY text>` 导致退出。
 - 引擎补齐官方界面、对话与回看、脚本容错；声音改用 OpenAL Soft，加入视频播放，媒体库固定 FFmpeg 4.4.6；返回键按当前画面分流。
 - 识别规则用 `detect.allOf` 与可选的 `detect.noneOf`，条目按精确大小写匹配；`tools/nitrosharp/test-profiles.py` 校验格式与不同 profile 之间的歧义。
 - 存档优先写入 `savedata/N2System/ch-noah/`，不可写时回退宿主私有目录；存读档由游戏官方界面驱动，保存脚本与画面快照，覆盖时保留一代 `.bak`，启动时不再自动续玩。移除旧的自定义配置读取路径。
