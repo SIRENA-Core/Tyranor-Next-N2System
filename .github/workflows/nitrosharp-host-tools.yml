@@ -22,11 +22,20 @@ jobs:
         with:
           dotnet-version: '10.0.405'
       - uses: android-actions/setup-android@v3
+        with:
+          # The legacy "tools" package this action installs by default is gone
+          # from the SDK repository; platform-tools is all we need from it.
+          packages: 'platform-tools'
       - name: Toolchains
         run: |
-          sudo apt-get update && sudo apt-get install -y spirv-cross ninja-build
+          # media.sh runs FFmpeg configure/make and CMake for OpenAL Soft and
+          # FreeType; shaders.sh needs spirv-cross and the NDK glslc. CMake,
+          # pkg-config, python3 and as are preinstalled on ubuntu-24.04.
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl ninja-build spirv-cross
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.0.13004108"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          cmake --version | head -1
       - name: Contract
         run: |
           javac -encoding UTF-8 -d build/tests engine/nitrosharp/host-apk/app/src/main/java/com/tyranor/next/n2system/LaunchRequest.java engine/nitrosharp/host-apk/tests/*.java
