@@ -4,16 +4,17 @@
 
 - 引擎换为 [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nitrosharp) 的源码分叉，固定上游提交 `e3869842bb5bdd5ed95344027297620cd54454a6`。源码直接维护在 `engine/nitrosharp/`，不维护补丁序列，构建时不检出引擎；上游同步用 `git cherry-pick -Xsubtree=engine/nitrosharp`，记录在 `engine/nitrosharp/source-lock.json`。
 - profile `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）**未验证**：缺少真实游戏样本。
-- profile `muramasa`（装甲恶鬼村正，GBK、NPA 只读解密）：在 MuMu 手机与平板布局走通主要流程，详见 docs/validation.md。其他 N2System 作品没有 profile。
+- profile `muramasa`（装甲恶鬼村正，GBK、NPA 只读解密）：在 MuMu 手机与平板布局走通主要流程，含真实选项、片头影片和一个坏结局，详见 docs/validation.md。其他 N2System 作品没有 profile。
 - profile `muramasa-jyanen`（邪念篇，`npa-muramasa-jyanen`）：MuMu 上走通真实选项、剧情影片、两个结局和片尾，详见 docs/validation.md。
 - 修复在 x86 模拟器的 ARM 转译环境里随机冻屏、图片偶发解码失败：GC 暂停线程用的实时信号会破坏被打断线程的现场，这类设备上不再发送，真机行为不变。
 - 实现镜头（`CreateCamera`／`MoveCamera`，图层优先级即深度）、`CreateEffect` 的 Drop、Rain、Lens，`DrawEffect` 的波形、涟漪和碎裂，`CreateStencil`，以及 `ClearScore`；镜头、遮罩和特效随存档保存。
 - 修复鉴赏菜单缺图标（数组里的裸词被当成同名变量）、选项首字压在选项条尖角上、跳过影片时的 `ChannelClosedException`、折叠屏展开或分屏时游戏从头启动。
 - 修复循环 BGM 淡入后被删除导致剧情没有背景音乐、片尾字幕一闪而过且片尾曲被暂停、`if(!$变量)` 对已有内容的字符串误判（邪念篇路线 1 因此走不下去）。
+- 修复换场或跳过后立绘残留到后面的画面乃至标题：通配删除只跳过自身加锁的对象，不再把加锁容器里的内容一并保留；`Disused` 标志随存档保存。
 - 修复删除或重建后的立绘仍被 `WaitAction(@…)` 等到而卡住剧情、按 Shift-JIS 命名的影片在 GBK 脚本里找不到、大小写不同的脚本名导致退出、选项竖排文字偏出选项条、调试信息层显示不全。
 - 修复 `case $变量` 选项点不中、`WaitPlay` 等待循环 BGM、立绘解码失败后闪退、带空格的 `<RUBY text>` 导致退出。
 - 引擎补齐官方界面、对话与回看、脚本容错；声音改用 OpenAL Soft，加入视频播放，媒体库固定 FFmpeg 4.4.6；返回键按当前画面分流。
-- 长流程实跑修复：同名实体重建后别名不再指向旧实体（序章卡死）；压缩后长度与原文件相同的 NPA 条目能解压；标记里带空格的引号属性不再使引擎崩溃；竖排选项文字在竖条内居中；键盘焦点只在当前选择的选项间移动；图片解码失败改用透明占位，不再退出；镜头层下的图片能显示（镜头运动未实现）；调试信息层完整显示；引擎进程的 stderr 转入 logcat。
+- 修复压缩后长度恰好等于原文件的 NPA 条目读不出图片、第二次起键盘选不了选项（焦点停在快捷按钮上）；引擎进程的 stderr 转入 logcat。
 - 识别规则用 `detect.allOf` 与可选的 `detect.noneOf`，条目按精确大小写匹配；`tools/nitrosharp/test-profiles.py` 校验格式与不同 profile 之间的歧义。
 - 存档优先写入 `savedata/N2System/ch-noah/`，不可写时回退宿主私有目录；存读档由游戏官方界面驱动，保存脚本与画面快照，覆盖时保留一代 `.bak`，启动时不再自动续玩。移除旧的自定义配置读取路径。
 - 新增 Android 11+ ARM64 外置宿主，接入标准启动协议 v1（包名、Action、extras 与校验规则不变）。
