@@ -92,7 +92,7 @@ internal sealed partial class TextBlock : RenderItem
 
     private Vector2? ColumnPivot(RenderContext ctx)
         => _fontSettings.Vertical && Transform.Rotation.Z != 0.0f && Parent is RenderItem parent
-            ? VerticalText.ColumnPivot(parent.GetSize(ctx).Width)
+            ? VerticalText.ColumnPivot(parent.GetSize(ctx).ToVector2(), GetSize(ctx).Width)
             : null;
 
     public override void Render(GameContext ctx)

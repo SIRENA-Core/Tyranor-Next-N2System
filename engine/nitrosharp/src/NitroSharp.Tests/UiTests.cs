@@ -101,16 +101,16 @@ public sealed class UiTests : IDisposable
     [InlineData(240)]
     public void ATurnedVerticalColumnStaysInsideItsParentWhateverItsLength(float textWidth)
     {
-        const float parentWidth = 47, lineHeight = 22;
-        Vector2 pivot = VerticalText.ColumnPivot(parentWidth);
+        const float parentWidth = 47, parentHeight = 440, lineHeight = 22;
+        Vector2 pivot = VerticalText.ColumnPivot(new Vector2(parentWidth, parentHeight), textWidth);
         var turn = Matrix3x2.CreateRotation(MathF.PI / 2, pivot);
         Vector2 a = Vector2.Transform(Vector2.Zero, turn);
         Vector2 b = Vector2.Transform(new Vector2(textWidth, lineHeight), turn);
 
         Assert.Equal(parentWidth - lineHeight, Math.Min(a.X, b.X), 3);
         Assert.Equal(parentWidth, Math.Max(a.X, b.X), 3);
-        Assert.Equal(0, Math.Min(a.Y, b.Y), 3);
-        Assert.Equal(textWidth, Math.Max(a.Y, b.Y), 3);
+        Assert.Equal((parentHeight - textWidth) / 2, Math.Min(a.Y, b.Y), 3);
+        Assert.Equal((parentHeight + textWidth) / 2, Math.Max(a.Y, b.Y), 3);
     }
 
     [Fact]
