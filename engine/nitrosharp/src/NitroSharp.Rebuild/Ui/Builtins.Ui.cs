@@ -294,6 +294,11 @@ internal sealed partial class Builtins
             timeout is { } t ? Clock.Elapsed + t : null));
     }
 
+    public override void WaitFade(in EntityQuery query, TimeSpan? timeout)
+        => CurrentThread.Wait(new Thread.WaitOperation(
+            Thread.WaitCondition.FadeCompleted, query,
+            timeout is { } t ? Clock.Elapsed + t : null));
+
     public override void WaitMove(in EntityQuery query)
         => CurrentThread.Wait(new Thread.WaitOperation(Thread.WaitCondition.MovementCompleted, query, null));
 

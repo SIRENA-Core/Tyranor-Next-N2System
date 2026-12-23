@@ -80,6 +80,26 @@ public sealed class NpaScriptVfsTests
     }
 
     [Fact]
+    public void NpaV1_KikokugaiSchemeUsesItsOwnByteTableAndNameKey()
+    {
+        using var temp = new TempDirectory();
+        string archivePath = Path.Combine(temp.Path, "nss.npa");
+        var encoding = Encoding.GetEncoding(936);
+        byte[] content = encoding.GetBytes("chapter main\n{\n    WaitKey();\n}\n");
+        WriteMuramasaNpa(archivePath, [("0_boot.nss", content, true)], encoding,
+            order: [0x0F, 0x07, 0x07, 0x90, 0xF7, 0xF7, 0xF7, 0xF7,
+                    0xF2, 0x47, 0x47, 0x49, 0xC9, 0xC9, 0xC9, 0xC3],
+            nameKey: 0x20101118);
+
+        using var mmf = MemoryMappedFile.CreateFromFile(
+            archivePath, FileMode.Open, mapName: null, capacity: 0, MemoryMappedFileAccess.Read);
+        using NpaFile? archive = NpaFile.TryLoad(mmf, encoding, NpaEncryptionScheme.Kikokugai);
+        using Stream stream = archive!.OpenStream("0_boot.nss");
+        using var reader = new StreamReader(stream, encoding);
+        Assert.Equal(encoding.GetString(content), reader.ReadToEnd());
+    }
+
+    [Fact]
     public void NpaV1_InflatesAZlibEntryAsLongAsItsContent()
     {
         using var temp = new TempDirectory();
@@ -199,7 +219,8 @@ public sealed class NpaScriptVfsTests
         byte[]? reserved = null,
         uint key1 = 0x12345678,
         uint key2 = 0x9ABCDEF0,
-        byte[]? order = null)
+        byte[]? order = null,
+        uint nameKey = 0x87654321)
     {
         reserved ??= [0, 0, 0, 0, 0, 0, 0, 0];
         Assert.Equal(8, reserved.Length);
@@ -236,7 +257,7 @@ public sealed class NpaScriptVfsTests
             {
                 nameSum += b;
             }
-            uint key = unchecked(0x87654321u - nameSum);
+            uint key = unchecked(nameKey - nameSum);
             key = unchecked(key * (uint)rawName.Length);
             key = unchecked(key + archiveKey);
             key = unchecked(key * (uint)content.Length);

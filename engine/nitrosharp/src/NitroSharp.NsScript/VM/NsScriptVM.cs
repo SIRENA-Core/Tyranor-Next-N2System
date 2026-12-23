@@ -117,7 +117,7 @@ public sealed partial class NsScriptVM
         ref ConstantValue val = ref _variables[index];
         if (val.Type == BuiltInType.Uninitialized)
         {
-            val = ConstantValue.Number(0);
+            val = ConstantValue.Unset;
         }
 
         return ref val;

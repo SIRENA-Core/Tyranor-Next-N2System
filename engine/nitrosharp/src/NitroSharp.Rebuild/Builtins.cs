@@ -215,9 +215,6 @@ internal sealed partial class Builtins : BuiltInFunctions
 
     public override void DialogCautionSignIn() => WarnUnsupported("DialogCautionSignIn");
 
-    public override bool Strstr(string haystack, string needle)
-        => haystack.Contains(needle, StringComparison.Ordinal);
-
     public override void CreateSurface() => WarnUnsupported("CreateSurface");
 
     public override void SetSurface() => WarnUnsupported("SetSurface");

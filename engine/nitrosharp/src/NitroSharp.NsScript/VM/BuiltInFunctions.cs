@@ -254,7 +254,6 @@ public abstract class BuiltInFunctions
     public virtual void DialogChangeState2() { NotImplemented(); }
     public virtual void DialogConfigStorage() { NotImplemented(); }
     public virtual void DialogCautionSignIn() { NotImplemented(); }
-    public virtual bool Strstr(string haystack, string needle) => NotImplemented<bool>();
     /// <summary>Original name: Conquest. A null <paramref name="mark"/> queries the read record.</summary>
     public virtual ConstantValue ConquestValue(string file, string? name, bool? mark) => NotImplemented<ConstantValue>();
 
@@ -268,4 +267,5 @@ public abstract class BuiltInFunctions
     public virtual void SceneFadeBG() { NotImplemented(); }
     public virtual void TokutenPatch() { NotImplemented(); }
     public virtual void Boxframe() { NotImplemented(); }
+    public virtual void WaitFade(in EntityQuery query, TimeSpan? timeout) { NotImplemented(); }
 }

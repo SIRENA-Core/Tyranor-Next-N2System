@@ -160,7 +160,7 @@ internal sealed class BuiltInFunctionDispatcher
                 Shake(ref args);
                 break;
             case BuiltInFunction.WaitAction:
-                WaitAction(ref args);
+                WaitAction(ref args, fadeOnly: false);
                 break;
             case BuiltInFunction.WaitMove:
                 WaitMove(ref args);
@@ -391,9 +391,25 @@ internal sealed class BuiltInFunctionDispatcher
             {
                 string haystack = args.TakeString();
                 string needle = args.TakeString();
-                SetResult(ConstantValue.Boolean(_impl.Strstr(haystack, needle)));
+                // 1-based position, 0 when absent: scripts test "== 1" for a prefix and
+                // cut names with Substr(name, 0, Strstr(name, ".nss") - 1).
+                SetResult(ConstantValue.Number(haystack.IndexOf(needle, StringComparison.Ordinal) + 1));
                 break;
             }
+            case BuiltInFunction.Substr:
+            {
+                string text = args.TakeString();
+                int start = Math.Clamp(args.TakeInt(), 0, text.Length);
+                int length = Math.Clamp(args.TakeInt(), 0, text.Length - start);
+                SetResult(ConstantValue.String(text.Substring(start, length)));
+                break;
+            }
+            case BuiltInFunction.Strlen:
+                SetResult(ConstantValue.Number(args.TakeString().Length));
+                break;
+            case BuiltInFunction.WaitFade:
+                WaitAction(ref args, fadeOnly: true);
+                break;
             case BuiltInFunction.Conquest:
             {
                 string file = args.TakeString();
@@ -770,12 +786,14 @@ internal sealed class BuiltInFunctionDispatcher
         _impl.WaitMove(args.TakeEntityQuery());
     }
 
-    private void WaitAction(ref ArgConsumer args)
+    private void WaitAction(ref ArgConsumer args, bool fadeOnly)
     {
         EntityQuery query = args.TakeEntityQuery();
         // Anything but a number means no time limit; scripts also contain "nulll".
         float limit = args.TakeOpt(ConstantValue.Null).AsNumber() ?? 0;
-        _impl.WaitAction(query, limit > 0 ? TimeSpan.FromMilliseconds(limit) : null);
+        TimeSpan? timeout = limit > 0 ? TimeSpan.FromMilliseconds(limit) : null;
+        if (fadeOnly) { _impl.WaitFade(query, timeout); }
+        else { _impl.WaitAction(query, timeout); }
     }
 
     private void CreateName(ref ArgConsumer args)
@@ -1447,6 +1465,8 @@ internal sealed class BuiltInFunctionDispatcher
             {
                 BuiltInType.Numeric => (int)arg.AsNumber()!.Value,
                 BuiltInType.Boolean => (int)arg.AsNumber()!.Value,
+                // SetPan(..., @-1000, ...): the "@" is a slip in an absolute value.
+                BuiltInType.DeltaNumeric => (int)arg.AsDeltaNumber()!.Value,
                 BuiltInType.String when TryParseLeadingInt(arg.AsString()!, out int val) => val,
                 BuiltInType.Null => 0,
                 _ => UnexpectedType<int>(arg.Type)

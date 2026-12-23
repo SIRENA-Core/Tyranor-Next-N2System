@@ -14,6 +14,7 @@ internal sealed partial class Thread : Entity, IVmThread
     private WaitOperation? _waitOperation;
     private bool _isRunning;
     private bool _isPaused;
+    private bool _stopped;
 
     public Thread(EntityName name, Entity? parent, NsScriptThreadState vmState, bool isMain)
         : base(name, parent)
@@ -33,6 +34,14 @@ internal sealed partial class Thread : Entity, IVmThread
 
     public void Start()
     {
+        // Stop ends a process and Start runs it anew; only Pause and Resume carry on.
+        // The title counts idle time with "while(1) { Wait(20000); ... }".
+        if (_stopped)
+        {
+            _stopped = false;
+            _interrupted = null;
+            _vmState.Restart();
+        }
         _isRunning = true;
         _isPaused = false;
     }
@@ -40,6 +49,7 @@ internal sealed partial class Thread : Entity, IVmThread
     public void Stop()
     {
         if (IsMain) { return; }
+        _stopped = true;
         _isRunning = false;
         _waitOperation = null;
     }

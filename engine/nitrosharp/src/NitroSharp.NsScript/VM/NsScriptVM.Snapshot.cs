@@ -73,7 +73,8 @@ public sealed partial class NsScriptVM
         var result = new Dictionary<string, ConstantValue>(StringComparer.Ordinal);
         foreach ((string name, int index) in GlobalsLookup.Variables)
         {
-            if (name.StartsWith(prefix, StringComparison.Ordinal) && _variables[index].Type != BuiltInType.Uninitialized)
+            if (name.StartsWith(prefix, StringComparison.Ordinal) && _variables[index].Type != BuiltInType.Uninitialized
+                && !_variables[index].IsUnset)
             {
                 result[name] = _variables[index];
             }
@@ -95,7 +96,7 @@ public sealed partial class NsScriptVM
             {
                 if (!overrides.TryGetValue(name, out value)) { continue; }
             }
-            if (value.Type != BuiltInType.Uninitialized) { result.Add((name, value)); }
+            if (value.Type != BuiltInType.Uninitialized && !value.IsUnset) { result.Add((name, value)); }
         }
         foreach ((string name, ConstantValue value) in flags ? _dynamicFlags : _dynamicVariables)
         {

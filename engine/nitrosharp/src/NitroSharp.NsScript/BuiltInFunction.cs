@@ -153,5 +153,9 @@ public enum BuiltInFunction : byte
     TextureRoll00H,
     SceneFadeBG,
     TokutenPatch,
-    Boxframe
+    Boxframe,
+
+    Substr,
+    Strlen,
+    WaitFade
 }

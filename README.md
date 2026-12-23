@@ -19,7 +19,7 @@
 
 ## 使用和兼容范围
 
-`ch-noah` 与上游相同，需已有解出的 `nss/boot.nss`，并保留原始 `nss.npa` 供启动器扫描；`muramasa` 直接从 `nss.npa` 读脚本，不用解包。其他 NPA 与 AFS 档案原样保留，放在宿主能读取的共享存储中。首次启动按系统提示允许访问文件。不要把游戏放在其他应用的 Android/data 或 Android/obb 目录。
+`ch-noah` 与上游相同，需已有解出的 `nss/boot.nss`，并保留原始 `nss.npa` 供启动器扫描；`muramasa`、`kikokugai` 直接从 `nss.npa` 读脚本，不用解包。其他 NPA 与 AFS 档案原样保留，放在宿主能读取的共享存储中。首次启动按系统提示允许访问文件。不要把游戏放在其他应用的 Android/data 或 Android/obb 目录。
 
 - 现成汉化按其说明放入游戏目录，支持只读解密标准归档，不额外转换、不制作补丁，不执行 Windows DLL。
 - 存档写到游戏根目录的 `savedata/N2System/<profile-id>/`，不可写时回退到宿主私有目录。存读档由游戏脚本的官方界面驱动：快照包含脚本变量与数组、线程、实体树和缩略图，`#` 标记单独存为全槽共享数据；写入为临时文件后替换，保留一代 `.bak`。脚本内容变化后旧档会被拒绝读取。启动时不再自动续玩，需在游戏内读档。卸载前请备份私有存档。
@@ -46,6 +46,7 @@
 | `muramasa-jyanen` | 装甲恶鬼村正 邪念篇 / Full Metal Daemon: Muramasa Jyanen-hen / 装甲悪鬼村正 邪念編 | NPA（GBK 中文版） | **部分验证**：MuMu 上走通选项、剧情影片和两个结局，未经 TYN 扫描 |
 | `kikokugai-2002` | 鬼哭街 / Kikokugai: The Cyber Slayer / 鬼哭街（2002 原版，日文） | PK2（NPS 脚本） | **未在设备上验证**：无头环境从开头跑到第六章，没有报错 |
 | `kikokugai-2002-chs` | 同上，妹乃萌汉化组 `script.chs` | PK2（NPS 脚本，GBK） | **部分验证**：MuMu 上从新游戏快进到片尾并回到标题，存读档与平板布局正常，未经 TYN 扫描 |
+| `kikokugai` | 鬼哭街（重置版） / Kikokugai - The Cyber Slayer / 鬼哭街 | NPA（GBK 中文版） | **部分验证**：MuMu 上分两段走完主线到片尾，含剧情影片；本作没有剧情选项，未经 TYN 扫描 |
 | — | CHAOS;HEAD（初版） | — | 仅待适配，尚未建 profile |
 
 `muramasa` 在 MuMu 实例 1（Android 15，非真机）上的情况：
@@ -55,6 +56,8 @@
 - 已知遗留：脚本指定的“黑体”回退到 Noto。
 
 `muramasa-jyanen` 在 MuMu 实例 0（Android 15，ARM 转译，非真机）上走通了路线与角色选择、剧情影片、两条路线的结局和片尾、存读档与平板布局；声音听感和真机未验证，`mad199` 与 `mad310`～`mad313` 分支没有走。
+
+`kikokugai` 在 MuMu 实例 1（Android 15，非真机）上走通了标题、官方设定、剧情影片、主线、片尾和画像阅览。本作脚本没有注册快进快捷键，悬浮条的 `N` 在这部作品里无反应；存读档、音乐鉴赏、章节选择、平板布局、声音听感和真机未验证。
 
 逐项记录见 [验证范围](docs/validation.md)。
 

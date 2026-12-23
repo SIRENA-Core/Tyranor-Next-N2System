@@ -151,7 +151,7 @@ class StructureTest(unittest.TestCase):
                 self.assertRegex(p["designResolution"], RESOLUTION)
                 self.assertIsInstance(p["archives"], list)
                 self.assertTrue(p["archives"] and all(isinstance(a, str) and a for a in p["archives"]))
-                self.assertIn(p.get("encryption", "none"), {"none", "npa-muramasa", "npa-muramasa-jyanen"})
+                self.assertIn(p.get("encryption", "none"), {"none", "npa-muramasa", "npa-muramasa-jyanen", "npa-kikokugai"})
                 self.assertIn(p.get("encoding", "shift_jis"), {"shift_jis", "utf-8", "gbk"})
                 # GameProfile.Read 没有默认值，缺了宿主直接启动失败。
                 for key in REQUIRED:

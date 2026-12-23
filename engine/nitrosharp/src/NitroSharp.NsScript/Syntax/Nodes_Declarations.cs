@@ -76,6 +76,12 @@ public sealed class FunctionDeclaration : SubroutineDeclaration
     public ImmutableArray<Parameter> Parameters { get; }
     public override SyntaxNodeKind Kind => SyntaxNodeKind.FunctionDeclaration;
 
+    /// <summary>
+    /// A process body ("begin:" followed by a "while(1)" nothing leaves). Only
+    /// CreateProcess can run it to any effect: a plain call would never come back.
+    /// </summary>
+    public bool IsEndlessProcess { get; init; }
+
     protected override SyntaxNode? GetChild(int index)
     {
         return index switch

@@ -31,6 +31,18 @@ public struct NsScriptThreadState
         return result;
     }
 
+    /// <summary>Back to the top of the entry subroutine; false once the thread has finished.</summary>
+    public bool Restart()
+    {
+        if (CallFrameStack.Count == 0) { return false; }
+        while (CallFrameStack.Count > 1) { CallFrameStack.Pop(); }
+        ref CallFrame entry = ref CallFrameStack.Peek();
+        entry.ProgramCounter = entry.Module.GetSubroutine(entry.SubroutineIndex).BytecodeStart;
+        EvalStack = new ValueStack<ConstantValue>(initialCapacity: 4);
+        Yielded = SelectResult = LoopedBack = false;
+        return true;
+    }
+
     internal NsScriptThreadState(CallFrame callFrame)
     {
         CallFrameStack = new ValueStack<CallFrame>(initialCapacity: 4);
