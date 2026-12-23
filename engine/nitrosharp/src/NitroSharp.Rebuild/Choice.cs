@@ -176,6 +176,9 @@ internal sealed partial class ChoiceController
     private readonly World _world;
     private readonly RenderContext? _renderContext;
     private readonly Dictionary<(Choice Source, NsFocusDirection Direction), Choice> _nextFocus = new();
+    // The choices each thread's select loop asked about: in the last full pass and in this one.
+    // Other buttons on screen (a quick menu) belong to other loops.
+    private readonly Dictionary<Thread, (List<Choice> Last, List<Choice> Current)> _polled = new();
     private Choice? _focused;
     private Choice? _hovered;
     private Choice? _activated;
@@ -221,6 +224,8 @@ internal sealed partial class ChoiceController
             _activated = null;
             // A pending click is only reported until it is used, so a new one is never stale.
             _pointerConsumed = false;
+            Thread thread = GetCurrentThread();
+            _polled[thread] = (_polled.TryGetValue(thread, out var passes) ? passes.Current : [], []);
             // Keep the MouseClick image up while the button is still held.
             if (!input.PointerDown)
             {
@@ -237,8 +242,13 @@ internal sealed partial class ChoiceController
             ProcessFrameInput(input);
         }
 
-        if (_activated is null) { return false; }
         Choice? queried = ResolveChoice(query);
+        if (queried is not null && _polled.TryGetValue(GetCurrentThread(), out var polled)
+            && !ContainsReference(polled.Current, queried))
+        {
+            polled.Current.Add(queried);
+        }
+        if (_activated is null) { return false; }
         if (queried is not null && ReferenceEquals(queried, _activated))
         {
             _activated = null;
@@ -252,6 +262,16 @@ internal sealed partial class ChoiceController
         List<Choice> choices = EnumerateChoices(GetCurrentThread());
         if (_focused is not null
             && (!ContainsReference(choices, _focused) || !_focused.IsClickable || _focused.IsPassive))
+        {
+            _focused = null;
+        }
+
+        // Keyboard focus stays among the choices of the running loop.
+        List<Choice> own = _polled.TryGetValue(GetCurrentThread(), out var passes)
+            ? passes.Last.FindAll(c => ContainsReference(choices, c))
+            : [];
+        if (_focused is not null && own.Count > 0 && !ReferenceEquals(_focused, _hovered)
+            && !ContainsReference(own, _focused))
         {
             _focused = null;
         }
@@ -294,7 +314,7 @@ internal sealed partial class ChoiceController
         bool pointerLeftChoices = pointerEvent && hovered is null;
         if (_focused is null && !pointerLeftChoices)
         {
-            _focused = FindFirstClickable(choices);
+            _focused = FindFirstClickable(own.Count > 0 ? own : choices);
         }
 
         NsFocusDirection? direction = input.Left ? NsFocusDirection.Left
