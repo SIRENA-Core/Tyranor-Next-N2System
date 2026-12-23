@@ -41,9 +41,15 @@ public sealed class ContentThreadingTests
         using var content = new ContentManager(
             temp.Path, loader, mountPoints: null, Encoding.UTF8, NpaEncryptionScheme.None);
 
-        Assert.NotNull(content.RequestTexture("bad.bin"));
+        var first = content.RequestTexture("bad.bin");
+        Assert.NotNull(first);
         Assert.True(content.ResolveAssets());
         Assert.Equal(1, loader.LoadCalls);
+        // Whoever asked for it keeps a usable reference to a placeholder.
+        Assert.Equal(1, loader.Placeholders);
+        Assert.Same(loader.Placeholder, content.Get(first.Value));
+        Assert.Equal(first, content.RequestTexture("bad.bin"));
+        Assert.Equal(new SizeU<TexturePixel>(1, 1), content.GetTextureSize(first.Value));
     }
 
     [Fact]
@@ -82,6 +88,17 @@ public sealed class ContentThreadingTests
         public int LoadThreadId;
         public int SizeThreadId;
         public bool FailOnLoad;
+        public int Placeholders;
+        // Textures cannot be subclassed outside Veldrid; this one needs no device.
+        public readonly Texture Placeholder = (Texture)Activator.CreateInstance(
+            typeof(Texture).Assembly.GetType("Veldrid.MTL.MTLPlaceholderTexture", throwOnError: true)!,
+            PixelFormat.R8_G8_B8_A8_UNorm)!;
+
+        public override Texture CreatePlaceholder(bool staging)
+        {
+            Placeholders++;
+            return Placeholder;
+        }
 
         public RecordingTextureLoader() : base()
         {

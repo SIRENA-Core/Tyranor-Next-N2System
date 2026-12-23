@@ -58,6 +58,7 @@ internal sealed class NpaFile : ArchiveFile
     private readonly Dictionary<string, Entry> _entries;
     private readonly MemoryMappedFile _file;
     private readonly byte[]? _keyTable;
+    private readonly bool _compressed;
 
     private readonly record struct Entry(
         uint Offset,
@@ -74,8 +75,10 @@ internal sealed class NpaFile : ArchiveFile
         MemoryMappedFile file,
         uint dataStart,
         Dictionary<string, Entry> entries,
-        byte[]? keyTable)
+        byte[]? keyTable,
+        bool compressed)
     {
+        _compressed = compressed;
         _entries = entries;
         _file = file;
         _dataStart = dataStart;
@@ -140,7 +143,7 @@ internal sealed class NpaFile : ArchiveFile
             }
         }
 
-        return new NpaFile(mmFile, dataStart, entries, keyTable);
+        return new NpaFile(mmFile, dataStart, entries, keyTable, compressed);
     }
 
     public override Stream OpenStream(string path)
@@ -149,6 +152,19 @@ internal sealed class NpaFile : ArchiveFile
         {
             throw new FileNotFoundException("File not found in the NPA archive", path);
         }
+        Stream stream = OpenStored(entry);
+        if (entry.IsCompressed) { return Inflate(stream, entry); }
+        return _compressed && TryInflateSameSize(entry) is { } inflated ? Dispose(stream, inflated) : stream;
+
+        static Stream Dispose(Stream stored, Stream result)
+        {
+            stored.Dispose();
+            return result;
+        }
+    }
+
+    private Stream OpenStored(Entry entry)
+    {
         // The header is 41 bytes long
         uint offset = unchecked(entry.Offset + _dataStart + 41);
         Stream stream = _file.CreateViewStream(offset, entry.CompressedSize, MemoryMappedFileAccess.Read);
@@ -156,19 +172,46 @@ internal sealed class NpaFile : ArchiveFile
         {
             stream = new NpaDecryptStream(stream, keyTable, entry.Key, entry.EncryptedLength);
         }
-        if (!entry.IsCompressed)
-        {
-            return stream;
-        }
+        return stream;
+    }
 
-        using (stream)
-        using (var zlib = new ZLibStream(stream, CompressionMode.Decompress, leaveOpen: true))
+    private static MemoryStream Inflate(Stream stored, Entry entry)
+    {
+        using (stored)
+        using (var zlib = new ZLibStream(stored, CompressionMode.Decompress, leaveOpen: true))
         {
             int capacity = entry.OriginalSize <= int.MaxValue ? (int)entry.OriginalSize : 0;
             var decompressed = new MemoryStream(capacity);
             zlib.CopyTo(decompressed);
             decompressed.Position = 0;
             return decompressed;
+        }
+    }
+
+    /// <summary>
+    /// Equal stored and original sizes usually mean a raw entry, but a zlib stream of
+    /// incompressible data can be exactly as long as its contents. Only a valid zlib header
+    /// whose output has the recorded length counts as compressed.
+    /// </summary>
+    private Stream? TryInflateSameSize(Entry entry)
+    {
+        using (Stream probe = OpenStored(entry))
+        {
+            Span<byte> header = stackalloc byte[2];
+            if (probe.ReadAtLeast(header, 2, throwOnEndOfStream: false) < 2
+                || (header[0] & 0x0f) != 8 || (header[0] * 256 + header[1]) % 31 != 0)
+            {
+                return null;
+            }
+        }
+        try
+        {
+            MemoryStream inflated = Inflate(OpenStored(entry), entry);
+            return inflated.Length == entry.OriginalSize ? inflated : null;
+        }
+        catch (InvalidDataException)
+        {
+            return null;
         }
     }
 

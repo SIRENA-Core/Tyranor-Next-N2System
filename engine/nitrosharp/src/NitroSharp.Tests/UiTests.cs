@@ -74,6 +74,38 @@ public sealed class UiTests : IDisposable
     }
 
     [Fact]
+    public void KeyboardFocusStaysAmongTheChoicesTheSelectLoopAsksAbout()
+    {
+        var process = new Process(EntityName.Parse("test"), null, new FontSettings());
+        var thread = new Thread(EntityName.Parse("main"), process, default, isMain: true);
+        var world = new World(process, thread);
+        // A quick menu button that comes first on screen, then the story's choice.
+        foreach (string name in new[] { "Quick", "A" })
+        {
+            var choice = new Choice(EntityName.Parse(name), thread);
+            world.AddEntity(choice);
+            choice.InitializeParts(world);
+        }
+        world.BeginFrame();
+
+        var controller = new ChoiceController(world);
+        var idle = new ChoiceInputState(default, false, false, false, false, false, false, false, false);
+        var confirm = idle with { Confirm = true };
+        Assert.False(controller.HandleInputEvents(EntityQuery.Parse("A"), idle, frameId: 1));
+        Assert.False(controller.HandleInputEvents(EntityQuery.Parse("A"), idle, frameId: 2));
+        Assert.True(controller.HandleInputEvents(EntityQuery.Parse("A"), confirm, frameId: 3));
+    }
+
+    [Fact]
+    public void AQuotedMarkupAttributeMayContainSpaces()
+    {
+        Dialogue dialogue = Dialogue.Parse("<RUBY text=\"Escape Zone\">避难区</RUBY>。", new FontSettings());
+        var runs = dialogue.Segments.OfType<TextSegment>().SelectMany(x => x.TextRuns).ToArray();
+        Assert.Equal("Escape Zone", runs[0].RubyText.ToString());
+        Assert.Equal("避难区", runs[0].Text.ToString());
+    }
+
+    [Fact]
     public void ScrollbarFollowsDragAndScrollRequests()
     {
         // Bottom to top, like the backlog: 0 is the newest line.
