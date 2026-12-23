@@ -21,7 +21,7 @@
 
 ## 游戏识别与存档
 
-- profile 表是唯一白名单：`engine/nitrosharp/profiles.json`，打包为 APK 资产。现有 `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）、`muramasa`（装甲恶鬼村正，NPA 档案、GBK 脚本）、`muramasa-jyanen`（邪念篇，另一套 NPA 字节表）、`kikokugai`（鬼哭街重置版汉化，另一套字节表与条目名密钥）、`demonbane`（斩魔大圣，朝花夕拾汉化版，NPA 字节表也自成一套）和 `kikokugai-2002`／`kikokugai-2002-chs`（鬼哭街 2002 原版的日文与汉化脚本，PK2 档案、NPS 脚本）；其他作品仅待适配，没有 profile，不写作品特判。
+- profile 表是唯一白名单：`engine/nitrosharp/profiles.json`，打包为 APK 资产。现有 `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）、`muramasa`（装甲恶鬼村正，NPA 档案、GBK 脚本）、`muramasa-jyanen`（邪念篇，另一套 NPA 字节表）、`kikokugai`（鬼哭街重置版汉化，另一套字节表与条目名密钥）、`demonbane`（斩魔大圣，朝花夕拾汉化版，NPA 字节表也自成一套）和 `kikokugai-2002`（鬼哭街 2002 原版，PK2 档案、NPS 脚本；日文脚本，目录里有 `script.chs` 时加载 GBK 汉化）；其他作品仅待适配，没有 profile，不写作品特判。
 - 识别规则：`detect.allOf` 是游戏目录里必须存在的条目，可选的 `detect.noneOf` 排除与相邻作品重合的目录；条目相对游戏目录、按精确大小写、最多一层子目录、不含 `.`／`..`／空段。改后跑 `python tools/nitrosharp/test-profiles.py`，检查格式以及任意两个 profile 不会同时命中同一目录。
 - 存档优先 `savedata/N2System/<profile-id>/`（`ch-noah` 即 `savedata/N2System/ch-noah/`），不可写时回退宿主私有目录。改存档逻辑须覆盖损坏文件、只读回退和备份；不引入未发布测试格式的迁移。
 - 不读取旧的自定义配置文件；不要再把新的配置格式加回宿主。
@@ -33,4 +33,4 @@
 - 入口：`pwsh -File tools/nitrosharp/build-android.ps1`（仅改 Java 且复用本次原生库时加 `-ApkOnly`），`python tools/nitrosharp/test-profiles.py`。
 - 提交前检查 `git diff --cached --check`、启动契约、引擎和脚本单测、profile 快照与互斥、存档路径、NPA/AFS 夹具、两个 APK 的库与许可。改声音、视频或它们的存读档时另跑带 `-p:N2RealMedia=true` 的单测（见移植指南）。原生改动必须重编；仅 Android Java 改动可复用本次构建的原生库。
 - 设备验证单独记录系统、架构、版本、输入、存档和冷启动读档证据。没有实测不写兼容。经 TYN 扫描并成功进入后才列为已验证样本，标测试发行版或汉化组、进度，三语标题按中文名 / 英文名 / 日文名。
-- CI 仅构建并上传 debug 和未签名 release 工件。发版必须单独获准，递增 versionCode、修改 versionName 和 CHANGELOG，复核正式签名、标签及 APK 后再发布。测试签名不得用于正式发行。
+- push 与 PR 的 CI 仅构建并上传 debug 和未签名 release 工件；正式签名与 GitHub Release 只在 `main` 上手动触发工作流并填写 `release_tag` 时进行。发版必须单独获准，递增 versionCode、修改 versionName 和 CHANGELOG，复核正式签名、标签及 APK 后再发布。测试签名不得用于正式发行。

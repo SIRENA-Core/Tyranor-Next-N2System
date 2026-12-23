@@ -6,6 +6,15 @@ dependencies {
 }
 
 val libs = rootDir.resolve("../../../build/jni")
+
+// Release signing comes only from the environment. Without it the release APK stays unsigned.
+val signingEnv = listOf("ANDROID_KEYSTORE_FILE", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")
+    .associateWith { providers.environmentVariable(it).orNull.orEmpty() }
+val signRelease = signingEnv.values.any { it.isNotEmpty() }
+if (signRelease) {
+    val missing = signingEnv.filterValues { it.isEmpty() }.keys
+    require(missing.isEmpty()) { "Incomplete release signing configuration, missing: $missing" }
+}
 val notices = tasks.register<Sync>("stageNotices") {
     from(listOf(rootDir.resolve("../../../LICENSE"), rootDir.resolve("../../../NOTICE.md"), rootDir.resolve("../../../build/licenses"))) { into("licenses"); exclude("OFL.txt") }
     from(rootDir.resolve("../profiles.json")) { into("tyn") }
@@ -23,6 +32,15 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" }
+    }
+    if (signRelease) {
+        val release = signingConfigs.create("release") {
+            storeFile = file(signingEnv.getValue("ANDROID_KEYSTORE_FILE"))
+            storePassword = signingEnv.getValue("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = signingEnv.getValue("ANDROID_KEY_ALIAS")
+            keyPassword = signingEnv.getValue("ANDROID_KEY_PASSWORD")
+        }
+        buildTypes.getByName("release").signingConfig = release
     }
     sourceSets.getByName("main") {
         jniLibs.srcDir(libs)

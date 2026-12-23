@@ -1,12 +1,14 @@
 # Changelog
 
-## 0.1.0（versionCode 1，未发布）
+## 0.1.0（versionCode 1，2026-12-23）
+
+首个正式版本：给 Tyranor Next 用的 N2System 引擎外置宿主 APK（`Tyranor-Next-N2System.apk`，Android 11 及以上、arm64-v8a），使用本项目独立的正式签名。宿主没有桌面入口，由 TYN 按显式 Intent 拉起。装过开发构建（debug 签名）的设备需先卸载再安装；游戏目录 `savedata/` 里的存档不受影响，回退到宿主私有目录的存档会随卸载清除，请先备份。各作品的验证程度不同，以下面的记录和 [验证范围](docs/validation.md) 为准。
 
 - 引擎换为 [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nitrosharp) 的源码分叉，固定上游提交 `e3869842bb5bdd5ed95344027297620cd54454a6`。源码直接维护在 `engine/nitrosharp/`，不维护补丁序列，构建时不检出引擎；上游同步用 `git cherry-pick -Xsubtree=engine/nitrosharp`，记录在 `engine/nitrosharp/source-lock.json`。
 - profile `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）**未验证**：缺少真实游戏样本。
 - profile `muramasa`（装甲恶鬼村正，GBK、NPA 只读解密）：在 MuMu 手机与平板布局走通主要流程，含真实选项、片头影片和一个坏结局，详见 docs/validation.md。
 - profile `muramasa-jyanen`（邪念篇，`npa-muramasa-jyanen`）：MuMu 上走通真实选项、剧情影片、两个结局和片尾，详见 docs/validation.md。
-- 新增 PK2 档案与 NPS 脚本（NSS 之前的标签脚本）支持，profile `kikokugai-2002`（鬼哭街 2002 日文原版）与 `kikokugai-2002-chs`（`script.chs` 汉化）。标题、菜单、存读档和片尾由内置脚本代替原 exe；没有做 CG 与音乐鉴赏。验证范围见 docs/validation.md。
+- 新增 PK2 档案与 NPS 脚本（NSS 之前的标签脚本）支持，profile `kikokugai-2002`（鬼哭街 2002 原版；日文脚本，游戏目录里有 `script.chs` 时自动加载 GBK 汉化）。标题、菜单、存读档和片尾由内置脚本代替原 exe；没有做 CG 与音乐鉴赏。验证范围见 docs/validation.md。
 - profile `kikokugai`（鬼哭街重置版汉化，`npa-kikokugai`）：MuMu 上走通剧情影片、主线和片尾，详见 docs/validation.md。
 - profile `demonbane`（斩魔大圣，朝花夕拾汉化版，`npa-demonbane`）：MuMu 上走通真实选项、剧情影片和一个坏结局，详见 docs/validation.md。
 - 修复脚本笔误（`function X();`、无括号函数、`else(){`、同行多余的 `)`）导致后续内容整段丢失，直接调用死循环进程体卡住剧情，进出设定后标题按钮失灵（`Stop` 过的进程再 `Start` 时从头运行），从未赋值的变量拼进路径变成 `0`。

@@ -8,7 +8,11 @@ base = root / "engine/nitrosharp/host-apk/app/build/outputs/apk"
 libraries = {"libtyn_n2.so"} | {
     f"libn2system{suffix}.so" for suffix in ("", "_media", "_openal", "_freetype")
 }
-for name in ("debug/app-debug.apk", "release/app-release-unsigned.apk"):
+# The release APK is named after whether a signing configuration was supplied.
+release = "release/app-release.apk"
+if not (base / release).is_file():
+    release = "release/app-release-unsigned.apk"
+for name in ("debug/app-debug.apk", release):
     with ZipFile(base / name) as apk:
         profiles = apk.read("assets/tyn/profiles.json")
         if profiles != (root / "engine/nitrosharp/profiles.json").read_bytes():

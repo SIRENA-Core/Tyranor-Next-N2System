@@ -4,7 +4,7 @@
 
 | | |
 | --- | --- |
-| 当前版本 | 0.1.0（versionCode 1，未发布） |
+| 当前版本 | 0.1.0（versionCode 1）· [下载](https://github.com/SIRENA-Core/Tyranor-Next-N2System/releases/latest) |
 | 系统要求 | Android 11 及以上、arm64-v8a；优先 Vulkan，备用 OpenGL ES 3 |
 | 启动方式 | [标准 Intent v1](docs/launch-protocol.md)，无桌面入口 |
 | 构建与记录 | [验证范围](docs/validation.md) · [移植指南](docs/porting-guide.md) · [变更记录](CHANGELOG.md) |
@@ -19,7 +19,7 @@
 
 ## 使用和兼容范围
 
-`ch-noah` 与上游相同，需已有解出的 `nss/boot.nss`，并保留原始 `nss.npa` 供启动器扫描；其余 profile 直接从 `nss.npa`（鬼哭街 2002 是 `SCRIPT.PK2` 或 `script.chs`）读脚本，不用解包。其他 NPA、PK2 与 AFS 档案原样保留，放在宿主能读取的共享存储中。首次启动按系统提示允许访问文件。不要把游戏放在其他应用的 Android/data 或 Android/obb 目录。
+`ch-noah` 与上游相同，需已有解出的 `nss/boot.nss`，并保留原始 `nss.npa` 供启动器扫描；其余 profile 直接从 `nss.npa`（鬼哭街 2002 是 `SCRIPT.PK2`，游戏目录里有 `script.chs` 时改读它）读脚本，不用解包。其他 NPA、PK2 与 AFS 档案原样保留，放在宿主能读取的共享存储中。首次启动按系统提示允许访问文件。不要把游戏放在其他应用的 Android/data 或 Android/obb 目录。
 
 - 现成汉化按其说明放入游戏目录，支持只读解密标准归档，不额外转换、不制作补丁，不执行 Windows DLL。
 - 存档写到游戏根目录的 `savedata/N2System/<profile-id>/`，不可写时回退到宿主私有目录。存读档由游戏脚本的官方界面驱动：快照包含脚本变量与数组、线程、实体树和缩略图，`#` 标记单独存为全槽共享数据；写入为临时文件后替换，保留一代 `.bak`。脚本内容变化后旧档会被拒绝读取。启动时不再自动续玩，需在游戏内读档。卸载前请备份私有存档。
@@ -44,8 +44,7 @@
 | `ch-noah` | Chaos;Head Noah | NPA + AFS | **未验证**：仅合成目录测试，未测真实发行版 |
 | `muramasa` | 装甲恶鬼村正 / Full Metal Daemon: Muramasa / 装甲悪鬼村正 | NPA（GBK 中文版） | **部分验证**：MuMu 手机与平板布局走通选项、片头影片和一个坏结局，未完整通关、未经 TYN 扫描 |
 | `muramasa-jyanen` | 装甲恶鬼村正 邪念篇 / Full Metal Daemon: Muramasa Jyanen-hen / 装甲悪鬼村正 邪念編 | NPA（GBK 中文版） | **部分验证**：MuMu 上走通选项、剧情影片和两个结局，未经 TYN 扫描 |
-| `kikokugai-2002` | 鬼哭街 / Kikokugai: The Cyber Slayer / 鬼哭街（2002 原版，日文） | PK2（NPS 脚本） | **未在设备上验证**：无头环境从开头跑到第六章，没有报错 |
-| `kikokugai-2002-chs` | 同上，妹乃萌汉化组 `script.chs` | PK2（NPS 脚本，GBK） | **部分验证**：MuMu 上从新游戏快进到片尾并回到标题，存读档与平板布局正常，未经 TYN 扫描 |
+| `kikokugai-2002` | 鬼哭街 / Kikokugai: The Cyber Slayer / 鬼哭街（2002 原版） | PK2（NPS 脚本；日文 Shift-JIS，有 `script.chs` 时自动加载 GBK 汉化） | **部分验证**：妹乃萌汉化版在 MuMu 上从新游戏快进到片尾并回到标题，存读档与平板布局正常；日文版只在无头环境跑过，未上设备；未经 TYN 扫描 |
 | `kikokugai` | 鬼哭街（重置版） / Kikokugai - The Cyber Slayer / 鬼哭街 | NPA（GBK 中文版） | **部分验证**：MuMu 上分两段走完主线到片尾，含剧情影片；本作没有剧情选项，未经 TYN 扫描 |
 | `demonbane` | 斩魔大圣 Demonbane / Demonbane / 斬魔大聖デモンベイン | NPA（GBK 朝花夕拾汉化版） | **部分验证**：MuMu 上走通选项、剧情影片和一个坏结局，未经 TYN 扫描 |
 | — | CHAOS;HEAD（初版） | — | 仅待适配，尚未建 profile |
@@ -62,7 +61,7 @@
 
 `demonbane` 在 MuMu 实例 3（Android 15，ARM 转译，非真机）上从新游戏快进到瑠璃线坏结局并回到标题，经过 12 个真实选项和一段剧情影片。其余路线、存读档、EXTRA 鉴赏、平板布局、声音听感和真机未验证。
 
-`kikokugai-2002-chs` 在 MuMu 实例 0（Android 15，ARM 转译，非真机）上走通了全部脚本、片尾和存读档；没有做 CG 与音乐鉴赏，声音听感和真机未验证。
+`kikokugai-2002` 配妹乃萌汉化组 `script.chs`，在 MuMu 实例 0（Android 15，ARM 转译，非真机）上走通了全部脚本、片尾和存读档（当时汉化版还是单独的 profile）；没有做 CG 与音乐鉴赏，声音听感和真机未验证。
 
 逐项记录见 [验证范围](docs/validation.md)。
 
@@ -82,7 +81,9 @@ pwsh -File tools/nitrosharp/build-android.ps1
 python tools/nitrosharp/test-profiles.py
 ```
 
-上游 Linux 单测基线与限制见 [验证范围](docs/validation.md)。产物在 `engine/nitrosharp/host-apk/app/build/outputs/apk/` 下：debug 包可供测试，release 包未签名。仓库不含游戏、汉化或正式签名。许可见 [LICENSE](LICENSE) 和 [NOTICE.md](NOTICE.md)。
+上游 Linux 单测基线与限制见 [验证范围](docs/validation.md)。产物在 `engine/nitrosharp/host-apk/app/build/outputs/apk/` 下：debug 包可供测试，本地和 CI 普通构建的 release 包未签名。仓库不含游戏、汉化或正式签名。
+
+发版：改好 `versionCode`、`versionName` 和 CHANGELOG 版本段后，在 `main` 上手动触发 `NitroSharp host tools` 工作流并填写 `release_tag`。工作流用仓库 Secrets 签名、核对证书指纹并创建 GitHub Release。许可见 [LICENSE](LICENSE) 和 [NOTICE.md](NOTICE.md)。
 ## 许可证
 
 本项目基于 **GNU General Public License v3.0 或更新版本** 发布（GPL-3.0-or-later），详见 [LICENSE](LICENSE)。

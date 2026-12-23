@@ -1,6 +1,11 @@
 name: NitroSharp host tools
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '正式发布标签（如 v0.1.0；留空仅构建）'
+        type: string
+        required: false
   push:
     branches: [main]
   pull_request:
@@ -58,12 +63,106 @@ jobs:
             sleep "$delay"
           done
           bash gradlew -p engine/nitrosharp/host-apk help --no-daemon -q
+      - name: Release keystore
+        if: inputs.release_tag != ''
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ -n "$ANDROID_KEYSTORE_BASE64" ]] || { echo "::error::缺少正式签名配置 ANDROID_KEYSTORE_BASE64"; exit 1; }
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/release.p12"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
       - name: APK
+        env:
+          # Empty outside a release dispatch, which keeps the release APK unsigned.
+          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.release_tag != '' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ inputs.release_tag != '' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ inputs.release_tag != '' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
           bash gradlew -p engine/nitrosharp/host-apk testDebugUnitTest assembleDebug assembleRelease --no-daemon
           python3 tools/nitrosharp/check-apk.py
+      - name: Remove release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12"
       - uses: actions/upload-artifact@v4
         with:
           name: Tyranor-Next-N2System-arm64
           path: engine/nitrosharp/host-apk/app/build/outputs/apk/*/*.apk
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: host-tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ inputs.release_tag }}
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      # Public fingerprint of the release certificate; upgrades require the same one.
+      RELEASE_CERT_SHA256: e8e72a42e118f69748510ca5955812ad6a28d4b36a3493cd27f80cd1e84b5154
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 核对发布分支、标签与说明
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          existing_tag="$(git ls-remote "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "refs/tags/$RELEASE_TAG")"
+          if [[ -n "$existing_tag" ]]; then
+            echo "::error::标签 $RELEASE_TAG 已存在"
+            exit 1
+          fi
+          version="${RELEASE_TAG#v}"
+          grep -Fxq "        versionName = \"$version\"" engine/nitrosharp/host-apk/app/build.gradle.kts
+          awk -v heading="## $version（" '
+            /^## / { if (found) exit; if (index($0, heading) == 1) found = 1; next }
+            found { print }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md | sed "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/docs/#g" > "$RUNNER_TEMP/release-notes.md"
+      - uses: actions/download-artifact@v4
+        with:
+          name: Tyranor-Next-N2System-arm64
+          path: apks
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: 校验正式签名 APK
+        run: |
+          sdkmanager "build-tools;36.0.0"
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p dist
+          apk=dist/Tyranor-Next-N2System.apk
+          cp apks/release/app-release.apk "$apk"
+          "$build_tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          if grep -q 'CN=Android Debug' "$RUNNER_TEMP/certs.txt"; then
+            echo "::error::APK 使用了调试签名"
+            exit 1
+          fi
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $RELEASE_CERT_SHA256" "$RUNNER_TEMP/certs.txt"
+          "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          version_code="$(sed -nE 's/^ +versionCode = ([0-9]+)$/\1/p' engine/nitrosharp/host-apk/app/build.gradle.kts)"
+          grep -F "package: name='com.tyranor.next.n2system' versionCode='$version_code' versionName='${RELEASE_TAG#v}'" "$RUNNER_TEMP/badging.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/badging.txt"; then
+            echo "::error::APK 可调试"
+            exit 1
+          fi
+          cp LICENSE NOTICE.md dist/
+          (cd dist && sha256sum Tyranor-Next-N2System.apk LICENSE NOTICE.md > SHA256SUMS.txt)
+      - name: 发布 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE_TAG" dist/Tyranor-Next-N2System.apk dist/SHA256SUMS.txt dist/LICENSE dist/NOTICE.md \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Tyranor Next N2System $RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
