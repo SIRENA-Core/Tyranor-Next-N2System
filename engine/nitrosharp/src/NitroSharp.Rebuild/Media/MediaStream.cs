@@ -893,14 +893,7 @@ namespace NitroSharp.Media
                         {
                             var excessDuration = TimeSpan.FromSeconds(newStart - timestamp);
                             int offset = resampler.GetBufferSize(excessDuration);
-                            int newSize = bufferReqs.SizeInBytes - offset;
-                            byte[] samples = ArrayPool<byte>.Shared.Rent(newSize);
-                            buffer[offset..].CopyTo(samples);
-                            writer.Advance(0);
-                            Memory<byte> newBuffer = writer.GetMemory(newSize);
-                            samples.CopyTo(newBuffer);
-                            ArrayPool<byte>.Shared.Return(samples);
-                            bytesWritten = newSize;
+                            bytesWritten = DropLeading(buffer.Span, bytesWritten, offset);
                         }
 
                         double loopStart = loopRegion.Start.TotalSeconds;
@@ -923,6 +916,17 @@ namespace NitroSharp.Media
 
             await writer.CompleteAsync();
             resampler.Dispose();
+        }
+
+        /// <summary>
+        /// Removes the samples before a loop start and returns how many bytes are left.
+        /// The cut may reach past the whole frame, which then contributes nothing.
+        /// </summary>
+        internal static int DropLeading(Span<byte> samples, int length, int offset)
+        {
+            offset = Math.Clamp(offset, 0, length);
+            samples[offset..length].CopyTo(samples);
+            return length - offset;
         }
 
         /// <summary>

@@ -646,7 +646,12 @@ internal ref struct Emitter
         {
             Debug.Assert(lookupResult.Subroutine is not null);
             var function = (FunctionSymbol)lookupResult.Subroutine;
-            if (ReferenceEquals(function.DeclaringSourceFile, _subroutine.DeclaringSourceFile))
+            if (function.Declaration is FunctionDeclaration { IsEndlessProcess: true })
+            {
+                // Scripts call a process body directly right after CreateProcess
+                // started it; the call must not trap the scene in its loop.
+            }
+            else if (ReferenceEquals(function.DeclaringSourceFile, _subroutine.DeclaringSourceFile))
             {
                 EmitOpcode(Opcode.Call);
                 _code.WriteUInt16LE(_module.GetSubroutineToken(function));

@@ -7,7 +7,7 @@
 - 在 D 盘 WSL2 Ubuntu 24.04 用 .NET SDK 10.0.405、NDK 28.0.13004108 编译 linux-bionic-arm64 NativeAOT 与 JNI。复用本机此前由 media.sh 生成的 FreeType、OpenAL Soft 和 FFmpeg 共享库；不是从空缓存全量重建。
 - Windows Gradle 串行生成 debug 和未签名 release。LaunchRequest 测试与 `testDebugUnitTest`（启动设置 6 项、屏幕按键 7 项、调试开关 2 项）通过。两包的 arm64-v8a、5 个共享库、16 KiB LOAD 对齐、许可和 tyn/profiles.json 资产检查通过。
 - `python tools/nitrosharp/test-profiles.py`：11 项通过，含来源、快照、必需/排除文件和两条规则合并后同时命中的反例。
-- Linux 单测当前基线：`test-upstream.py` 返回 0，NitroSharp.Tests 203/204，NitroSharp.NsScript.Tests 5910/5911；带 `-p:N2RealMedia=true`（x86-64 FFmpeg 4.4.6 与 OpenAL Soft，`ALSOFT_DRIVERS=null`）的 NitroSharp.Tests 217/218，唯一失败是下面的 `EntityQueryTests`。两个失败从上游 e3869842 原样导入时就有（当时 NitroSharp.Tests 68/69，NitroSharp.NsScript.Tests 5589/5590）：
+- Linux 单测当前基线：`test-upstream.py` 返回 0，NitroSharp.Tests 207/208，NitroSharp.NsScript.Tests 5927/5928；带 `-p:N2RealMedia=true`（x86-64 FFmpeg 4.4.6 与 OpenAL Soft，`ALSOFT_DRIVERS=null`）的 NitroSharp.Tests 221/222，唯一失败是下面的 `EntityQueryTests`。两个失败从上游 e3869842 原样导入时就有（当时 NitroSharp.Tests 68/69，NitroSharp.NsScript.Tests 5589/5590）：
   - `EntityQueryTests.InvalidQueriesDoNotParse(query: "foo/")`
   - `LexerTests.ValidIdentifier(text: "bg165_03_3_O-FRONT見上げ_a")`
 - 在 Linux SDK 环境执行 `python3 tools/nitrosharp/test-upstream.py`。CI 按完整用例名比对这两个已知失败，不跳过执行；若上游修复，删除对应例外。
@@ -42,6 +42,17 @@
 - 回到标题后残留左侧立绘：已定位并修复。官方脚本把立绘放在整局加锁的容器（`遠０`～`遠５`）里，换场时用 `Delete("@*")` 清场；引擎误把容器的锁算到里面的立绘上，跳过了删除。与读档无关，在带立绘的场景中途跳过就会出现。WSL x86-64 无头环境从 `ma05_020` 跳过到 `mz01_003` 结局再回标题，修复前不读档也会残留 `遠１/StC04`，只是优先级低、被标题图盖住看不见，这可能是当时不读档没发现的原因；修复后不读档与快存冷启动读档两种走法，实体树里都没有残留。没有在设备上复测。
 - 同时补上存档缺的 `Disused` 标志：淡出途中存档，读档后旧立绘淡出完也会销毁。
 - 当时未实现的镜头运动、`CreateStencil`、`DrawEffect` 已实现，核对范围见下节。
+
+### 鬼哭街（重置版） · MuMu 1（Android 15，非真机）
+
+萌乃妹汉化组 Ver1.1（`cg-1.npa`、`nss-1.npa`，标准 NPA，原样挂载在日文档案之上；汉化 exe 不执行、不分析），经协议 v1 启动 debug APK，调试模式开启，未经 TYN 扫描。分辨率 1280×720。
+
+- 剧本是 `0101h`～`0609` 的单链，没有剧情选项；只验证了标题菜单与设定里的按钮。
+- 设备上走通：声明与标题、官方设定进出、`0203` 剧情自然触发的影片 `mv0201`、主线到片尾演职员表，通关后回到标题并解锁章节选择、画像阅览和音乐鉴赏，画像阅览能打开。结局后回标题另用跳章从 `0609` 复验过一次。分两段完成：第一段从标题走到 `0405vs`，修复后第二段用测试副本里的临时跳章脚本从 `0405vs` 开头走到结局。
+- x86-64 无头（lavapipe）：从标题推进到 `0405vs`；该节卡死修复后单独跳章确认进入 `0406vs`。
+- 本作脚本的 `SetShortcut("N", …)` 是注释掉的，宿主也不导出快进键，设备上靠连续点击推进。
+- 第二段通关后的标题上有一次连点按钮无反应，随后两次按同样路径（含空闲演示影片打断）都没能复现，原因未查明。
+- 未验证：存读档、音乐鉴赏、章节选择、平板布局、手柄、声音实际听感、真机、未打汉化的日文原版。
 
 ### 装甲恶鬼村正 邪念篇 · MuMu 0（Android 15，ARM 指令转译，非真机）
 

@@ -18,6 +18,7 @@ internal static class WellKnownSymbols
 
         // Script aliases that map to existing implementations.
         s_builtInFunctions["LockVideo"] = BuiltInFunction.XBOX360_LockVideo;
+        s_builtInFunctions["RANDOM"] = BuiltInFunction.Random;
 
         s_builtInConstants = new Dictionary<string, BuiltInConstant>(StringComparer.OrdinalIgnoreCase);
         foreach (BuiltInConstant enumValue in Enum.GetValues<BuiltInConstant>())

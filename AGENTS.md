@@ -21,7 +21,7 @@
 
 ## 游戏识别与存档
 
-- profile 表是唯一白名单：`engine/nitrosharp/profiles.json`，打包为 APK 资产。现有 `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）、`muramasa`（装甲恶鬼村正，NPA 档案、GBK 脚本）和 `muramasa-jyanen`（邪念篇，另一套 NPA 字节表）；其他作品仅待适配，没有 profile，不写作品特判。
+- profile 表是唯一白名单：`engine/nitrosharp/profiles.json`，打包为 APK 资产。现有 `ch-noah`（Chaos;Head Noah，NPA + AFS 档案）、`muramasa`（装甲恶鬼村正，NPA 档案、GBK 脚本）、`muramasa-jyanen`（邪念篇，另一套 NPA 字节表）和 `kikokugai`（鬼哭街重置版汉化，另一套字节表与条目名密钥）；其他作品仅待适配，没有 profile，不写作品特判。
 - 识别规则：`detect.allOf` 是游戏目录里必须存在的条目，可选的 `detect.noneOf` 排除与相邻作品重合的目录；条目相对游戏目录、按精确大小写、最多一层子目录、不含 `.`／`..`／空段。改后跑 `python tools/nitrosharp/test-profiles.py`，检查格式以及任意两个 profile 不会同时命中同一目录。
 - 存档优先 `savedata/N2System/<profile-id>/`（`ch-noah` 即 `savedata/N2System/ch-noah/`），不可写时回退宿主私有目录。改存档逻辑须覆盖损坏文件、只读回退和备份；不引入未发布测试格式的迁移。
 - 不读取旧的自定义配置文件；不要再把新的配置格式加回宿主。

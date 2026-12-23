@@ -245,14 +245,31 @@ namespace NitroSharp.NsScript.Syntax
             SyntaxToken keyword = EatToken(SyntaxTokenKind.FunctionKeyword);
             Spanned<string> name = ParseIdentifier();
             ImmutableArray<Parameter> parameters = ParseParameterList();
+            // Shipped scripts write "function Name();" above the body.
+            while (_currentToken.Kind == SyntaxTokenKind.Semicolon)
+            {
+                EatStrayToken();
+            }
 
+            _beginLabelSeen = false;
+            _exitStatements = 0;
             Block body = ParseBlock();
+            bool endless = _beginLabelSeen && _exitStatements == 0 && body.Statements is [.., WhileStatement
+            {
+                Condition: LiteralExpression { Value: var condition }
+            }] && condition.AsNumber() == 1;
             ImmutableArray<DialogueBlock> dialogueBlocks = _dialogueBlocks.ToImmutable();
-            return new FunctionDeclaration(name, parameters, body, dialogueBlocks, SpanFrom(keyword));
+            return new FunctionDeclaration(name, parameters, body, dialogueBlocks, SpanFrom(keyword))
+            {
+                IsEndlessProcess = endless
+            };
         }
 
         private ImmutableArray<Parameter> ParseParameterList()
         {
+            // "function name" followed straight by its body takes no parameters.
+            if (_currentToken.Kind == SyntaxTokenKind.OpenBrace) { return []; }
+
             SkipOnCurrentLineUntil(SyntaxTokenKind.OpenParen, report: true);
             EatToken(SyntaxTokenKind.OpenParen);
 
@@ -280,6 +297,9 @@ namespace NitroSharp.NsScript.Syntax
             EatToken(SyntaxTokenKind.CloseParen);
             return _parameters.ToImmutable();
         }
+
+        private bool _beginLabelSeen;
+        private int _exitStatements;
 
         private Block ParseBlock()
         {
@@ -360,18 +380,22 @@ namespace NitroSharp.NsScript.Syntax
                 // case SyntaxTokenKind.ElseKeyword:
                 //     return ParseMisplacedElse();
                 case SyntaxTokenKind.BreakKeyword:
+                    _exitStatements++;
                     return ParseBreakStatement();
                 case SyntaxTokenKind.WhileKeyword:
                     return ParseWhileStatement();
                 case SyntaxTokenKind.ReturnKeyword:
+                    _exitStatements++;
                     return ParseReturnStatement();
                 case SyntaxTokenKind.SelectKeyword:
                     return ParseSelectStatement();
                 case SyntaxTokenKind.CaseKeyword:
                     return ParseSelectSection();
                 case SyntaxTokenKind.CallChapterKeyword:
+                    _exitStatements++;
                     return ParseCallChapterStatement();
                 case SyntaxTokenKind.CallSceneKeyword:
+                    _exitStatements++;
                     return ParseCallSceneStatement();
                 case SyntaxTokenKind.DialogueBlockStartTag:
                     return ParseDialogueBlock();
@@ -404,7 +428,8 @@ namespace NitroSharp.NsScript.Syntax
 
         private Statement ParseLabeledStatement()
         {
-            Spanned<string> _ = ParseIdentifier();
+            Spanned<string> label = ParseIdentifier();
+            _beginLabelSeen |= label.Value == "begin";
             EatToken(SyntaxTokenKind.Colon);
             return ParseStatement();
         }
@@ -874,6 +899,14 @@ namespace NitroSharp.NsScript.Syntax
             Statement? ifFalse = null;
             if (TryEatToken(SyntaxTokenKind.ElseKeyword))
             {
+                // Shipped scripts write "else(){"; the empty parentheses mean nothing.
+                if (_currentToken.Kind == SyntaxTokenKind.OpenParen
+                    && PeekToken(1).Kind == SyntaxTokenKind.CloseParen)
+                {
+                    EatStrayToken();
+                    EatStrayToken();
+                }
+
                 ifFalse = ParseStatement();
             }
 
@@ -1180,7 +1213,8 @@ namespace NitroSharp.NsScript.Syntax
             tokensSkipped = 0;
             while (LexerPosition < startLine.End)
             {
-                if (IsLikelyStatementStart()) { return; }
+                // A closing brace ends the block even after stray punctuation: "$a = 0);}".
+                if (_currentToken.Kind == SyntaxTokenKind.CloseBrace || IsLikelyStatementStart()) { return; }
                 EatToken();
                 tokensSkipped++;
             }

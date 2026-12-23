@@ -1,0 +1,74 @@
+{
+  "id": "kikokugai",
+  "resolved": {
+    "archives": [
+      "npa"
+    ],
+    "designResolution": "1024x768",
+    "detect": {
+      "allOf": [
+        "nss.npa",
+        "nss-1.npa",
+        "cg.npa",
+        "cg-1.npa",
+        "system.npa",
+        "sound.npa",
+        "voice.npa",
+        "dx/mv_pv.ngs"
+      ],
+      "layout": "npa",
+      "noneOf": [
+        "bgm.afs",
+        "script.mpk"
+      ]
+    },
+    "dev.contentRoot": "content",
+    "dev.detectEncoding": false,
+    "dev.mounts": [
+      {
+        "archive": "cg-1.npa",
+        "mount": "cg"
+      },
+      {
+        "archive": "cg.npa",
+        "mount": "cg"
+      },
+      {
+        "archive": "sound.npa",
+        "mount": "sound"
+      },
+      {
+        "archive": "voice.npa",
+        "mount": "voice"
+      },
+      {
+        "archive": "system.npa",
+        "mount": "system"
+      },
+      {
+        "archive": "nss-1.npa",
+        "mount": "nss"
+      },
+      {
+        "archive": "nss.npa",
+        "mount": "nss"
+      }
+    ],
+    "dev.platformId": 100,
+    "dev.scriptRoot": "nss",
+    "dev.useUtf8": false,
+    "encoding": "gbk",
+    "encryption": "npa-kikokugai",
+    "font.family": "黑体",
+    "font.size": 18,
+    "icons.backlogVoice": "cg/sys/backlog/僗僺乕僇-%03d.png#3",
+    "icons.waitAuto": "cg/sys/icon/帺摦憲傝傾僀僐儞/auto-icon-%03d.png#2",
+    "icons.waitLine": "cg/sys/icon/夵峴夵暸傾僀僐儞/normal-icon-%03d.png#2",
+    "icons.waitPage": "cg/sys/icon/夵峴夵暸傾僀僐儞/normal-icon-%03d.png#2",
+    "language": "zh",
+    "name": "鬼哭街（重置版） / Kikokugai - The Cyber Slayer / 鬼哭街",
+    "source": "tyn",
+    "startupScript": "0_boot.nss",
+    "vertical": false
+  }
+}

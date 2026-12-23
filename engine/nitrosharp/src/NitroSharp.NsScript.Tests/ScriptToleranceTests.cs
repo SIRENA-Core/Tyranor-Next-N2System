@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -46,6 +46,104 @@ public sealed class ScriptToleranceTests
         }
 
         return builtins;
+    }
+
+    [Theory]
+    [InlineData("function Setup();\n{\n    SetTone(\"a\", Sepia);\n}\nfunction Later()\n{\n    SetTone(\"b\", Sepia);\n}")]
+    [InlineData("function Setup()\n{\n    $b = 1;\n    if($b){ $a = 0;}else {$a = 0);}\n    SetTone(\"a\", Sepia);\n}\nfunction Later()\n{\n    SetTone(\"b\", Sepia);\n}")]
+    [InlineData("function Setup\n{\n    SetTone(\"a\", Sepia);\n}\nfunction Later()\n{\n    SetTone(\"b\", Sepia);\n}")]
+    [InlineData("function Setup()\n{\n    if(0){ } else(){ SetTone(\"a\", Sepia); }\n}\nfunction Later()\n{\n    SetTone(\"b\", Sepia);\n}")]
+    public void StrayPunctuationDoesNotSwallowLaterFunctions(string functions)
+    {
+        string script = "chapter main\n{\n    Setup();\n    Later();\n}\n" + functions;
+        var temp = new TempDirectory();
+        File.WriteAllText(Path.Combine(temp.Path, "tol.nss"), script, Encoding.UTF8);
+        var compilation = new Compilation(temp.Path, Encoding.UTF8);
+        string outDir = Path.Combine(temp.Path, "out");
+        Directory.CreateDirectory(outDir);
+        compilation.Emit([compilation.GetSourceModule("tol.nss")], outDir, "_globals");
+
+        var vm = new NsScriptVM(new FileSystemNsxModuleLocator(outDir, temp.Path, Encoding.UTF8),
+            File.OpenRead(Path.Combine(outDir, "_globals")));
+        var builtins = new RecordingBuiltins();
+        NsScriptThreadState state = vm.CreateThread("tol", "main")!.Value;
+        for (int i = 0; i < 2000; i++)
+        {
+            if (vm.Tick(ref state, builtins) == NsScriptVM.TickResult.Yield) { break; }
+        }
+
+        Assert.Equal(2, builtins.Tones.Count);
+    }
+
+    [Theory]
+    [InlineData("Substr(\"0101h.nss\", 0, Strstr(\"0101h.nss\", \".nss\") - 1)", "0101h")]
+    [InlineData("Substr(\"B_bg\", 0, 2)", "B_")]
+    [InlineData("100 + RANDOM(1)", "100")]
+    [InlineData("Substr(\"ab\", 1, 9)", "b")]
+    [InlineData("Strstr(\"bu01\", \"bu\") * 100 + Strstr(\"ev\", \"bg\") * 10 + Strlen(\"鬼哭街\")", "103")]
+    public void StringFunctionsUseTheOriginalPositions(string expression, string expected)
+    {
+        (NsScriptVM vm, NsScriptThreadState state, RecordingBuiltins builtins) =
+            Compile("chapter main\n{\n    $SYSTEM_result = " + expression + ";\n}\n");
+        for (int i = 0; i < 100; i++)
+        {
+            if (vm.Tick(ref state, builtins) == NsScriptVM.TickResult.Yield) { break; }
+        }
+
+        Assert.Equal(expected, vm.GetGlobal("SYSTEM_result").ConvertToString());
+    }
+
+    [Theory]
+    [InlineData("\"a\" + $never + \".png\"", "a.png")]
+    [InlineData("$never + \"b\"", "b")]
+    [InlineData("\"n\" + ($never + 1)", "n1")]
+    public void NeverAssignedVariablesAddNothingToStrings(string expression, string expected)
+    {
+        (NsScriptVM vm, NsScriptThreadState state, RecordingBuiltins builtins) =
+            Compile("chapter main\n{\n    $SYSTEM_result = " + expression + ";\n}\n");
+        for (int i = 0; i < 100; i++)
+        {
+            if (vm.Tick(ref state, builtins) == NsScriptVM.TickResult.Yield) { break; }
+        }
+
+        Assert.Equal(expected, vm.GetGlobal("SYSTEM_result").ConvertToString());
+    }
+
+    [Theory]
+    // A process body: calling it directly would never return.
+    [InlineData("begin:\n    while(1){ Wait(1); }", 1)]
+    // A loop the script can leave, and an ordinary function with the label, still run.
+    [InlineData("begin:\n    while(1){ SetTone(\"a\", Sepia); break; }", 2)]
+    [InlineData("begin:\n    SetTone(\"a\", Sepia);", 2)]
+    public void DirectCallsToEndlessProcessBodiesReturn(string body, int tones)
+    {
+        RecordingBuiltins builtins = Run(
+            "chapter main\n{\n    Body();\n    SetTone(\"b\", Sepia);\n}\nfunction Body()\n{\n    " + body + "\n}\n");
+
+        Assert.Equal(tones, builtins.Tones.Count);
+    }
+
+    [Fact]
+    public void AnAtPrefixedIntegerOperandIsReadAsItsValue()
+    {
+        RecordingBuiltins builtins = Run("chapter main\n{\n    SetPan(\"se\", 500, @-1000, Dxl1);\n}\n");
+
+        Assert.Equal(-1000, Assert.Single(builtins.Pans));
+    }
+
+    [Fact]
+    public void RestartingAThreadRunsItsEntryFromTheTop()
+    {
+        (NsScriptVM vm, NsScriptThreadState state, RecordingBuiltins builtins) = Compile(
+            "chapter main\n{\n    Both();\n}\nfunction Both()\n{\n    SetTone(\"a\", Sepia);\n    SetTone(\"b\", Sepia);\n}\n");
+        while (builtins.Tones.Count == 0) { vm.Tick(ref state, builtins); }
+
+        Assert.True(state.Restart());
+        Assert.Equal(1, state.CallDepth);
+        for (int i = 0; i < 100 && !state.IsFinished; i++) { vm.Tick(ref state, builtins); }
+
+        Assert.Equal(3, builtins.Tones.Count);
+        Assert.False(state.Restart());
     }
 
     [Fact]
@@ -273,6 +371,9 @@ public sealed class ScriptToleranceTests
     {
         public List<NsTone?> Tones { get; } = [];
         public List<uint> BlurPasses { get; } = [];
+        public List<int> Pans { get; } = [];
+        public override void SetPan(in EntityQuery query, TimeSpan duration, int value, NsEaseFunction easeFunction)
+            => Pans.Add(value);
         public List<(NsRational X, NsRational Y)> Zooms { get; } = [];
         public List<(NsEaseFunction Ease, TimeSpan Wait)> Fades { get; } = [];
         public List<(float X, float Y, NsEaseFunction Ease)> Moves { get; } = [];

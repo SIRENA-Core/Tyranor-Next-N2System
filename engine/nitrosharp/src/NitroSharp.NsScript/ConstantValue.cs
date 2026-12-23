@@ -57,6 +57,12 @@ namespace NitroSharp.NsScript
         }
 
         public static ConstantValue Null => new(BuiltInType.Null);
+        /// <summary>
+        /// A variable no script has assigned: zero in arithmetic and comparisons, but
+        /// nothing when joined to a string (paths are built from optional parts).
+        /// </summary>
+        public static ConstantValue Unset => new(0, BuiltInType.Numeric, BuiltInType.Null);
+        public bool IsUnset => Type == BuiltInType.Numeric && _arrayScalarType == BuiltInType.Null;
         public static ConstantValue True => new(true);
         public static ConstantValue False => new(false);
         public static ConstantValue EmptyString => new(string.Empty);
@@ -99,10 +105,11 @@ namespace NitroSharp.NsScript
 
         public void Serialize(ref MessagePackWriter writer)
         {
-            int size = Type is BuiltInType.Null or BuiltInType.Uninitialized ? 1 : 2;
+            BuiltInType type = IsUnset ? BuiltInType.Uninitialized : Type;
+            int size = type is BuiltInType.Null or BuiltInType.Uninitialized ? 1 : 2;
             writer.WriteArrayHeader(size);
-            writer.Write((int)Type);
-            switch (Type)
+            writer.Write((int)type);
+            switch (type)
             {
                 case BuiltInType.Numeric:
                 case BuiltInType.DeltaNumeric:
@@ -183,6 +190,11 @@ namespace NitroSharp.NsScript
             _stringValue = null;
             Type = BuiltInType.BuiltInConstant;
             _slot = UnspecifiedSlot;
+        }
+
+        private ConstantValue(int rawValue, BuiltInType type, BuiltInType marker) : this(rawValue, type)
+        {
+            _arrayScalarType = marker;
         }
 
         private ConstantValue(int rawValue, BuiltInType type) : this()
@@ -424,6 +436,8 @@ namespace NitroSharp.NsScript
             // Array slots contribute their scalar value (never "<array>").
             ConstantValue lhs = left.ToConcatOperand();
             ConstantValue rhs = right.ToConcatOperand();
+            if (lhs.IsUnset && rhs.Type == BuiltInType.String) { lhs = EmptyString; }
+            else if (rhs.IsUnset && lhs.Type == BuiltInType.String && !lhs.IsAtCharacter) { rhs = EmptyString; }
             if (lhs.IsAmount && rhs.IsAmount) { return Amount(lhs.FloatValue + rhs.FloatValue, lhs, rhs); }
             return (lhs.Type, rhs.Type) switch
             {

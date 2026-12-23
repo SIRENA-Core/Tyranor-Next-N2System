@@ -61,6 +61,7 @@ internal sealed partial class Builtins
         _world.AddEntity(video).WithPosition(_ctx.RenderContext, x, y);
         video.Stream.ToggleLooping(loop);
         video.Stream.Start();
+        _log.Info($"Video started: {source} (loop={loop}).");
     }
 
     /// <summary>

@@ -12,15 +12,18 @@ public enum NpaEncryptionScheme
     None,
     Muramasa,
     // 装甲悪鬼村正 邪念編: same algorithm, different byte order table.
-    MuramasaJyanen
+    MuramasaJyanen,
+    // 鬼哭街 (2011 remake): its own byte order table and entry name key.
+    Kikokugai
 }
 
 internal sealed class NpaFile : ArchiveFile
 {
     private static ReadOnlySpan<byte> Magic => [0x4E, 0x50, 0x41, 0x01, 0x00, 0x00, 0x00];
 
-    // Standard NPA v1 Muramasa scheme constants (NameKey and Order).
+    // Standard NPA v1 scheme constants (NameKey and Order).
     private const uint MuramasaNameKey = 0x87654321;
+    private const uint KikokugaiNameKey = 0x20101118;
 
     private static ReadOnlySpan<byte> MuramasaOrder =>
     [
@@ -32,6 +35,12 @@ internal sealed class NpaFile : ArchiveFile
     [
         0x00, 0x04, 0x04, 0x68, 0x68, 0x68, 0x68, 0x68,
         0x6F, 0x6F, 0x9F, 0x96, 0x96, 0x96, 0x96, 0x9B
+    ];
+
+    private static ReadOnlySpan<byte> KikokugaiOrder =>
+    [
+        0x0F, 0x07, 0x07, 0x90, 0xF7, 0xF7, 0xF7, 0xF7,
+        0xF2, 0x47, 0x47, 0x49, 0xC9, 0xC9, 0xC9, 0xC3
     ];
 
     private static ReadOnlySpan<byte> BaseTable =>
@@ -284,7 +293,8 @@ internal sealed class NpaFile : ArchiveFile
                 {
                     nameSum += nameBytes[i];
                 }
-                uint key = unchecked(MuramasaNameKey - nameSum);
+                uint nameKey = scheme == NpaEncryptionScheme.Kikokugai ? KikokugaiNameKey : MuramasaNameKey;
+                uint key = unchecked(nameKey - nameSum);
                 key = unchecked(key * nameLength);
                 key = unchecked(key + archiveKey);
                 key = unchecked(key * originalSize);
@@ -316,6 +326,7 @@ internal sealed class NpaFile : ArchiveFile
         {
             NpaEncryptionScheme.Muramasa => MuramasaOrder,
             NpaEncryptionScheme.MuramasaJyanen => MuramasaJyanenOrder,
+            NpaEncryptionScheme.Kikokugai => KikokugaiOrder,
             _ => throw new NotSupportedException($"Unsupported NPA encryption scheme '{scheme}'")
         };
         var table = new byte[256];

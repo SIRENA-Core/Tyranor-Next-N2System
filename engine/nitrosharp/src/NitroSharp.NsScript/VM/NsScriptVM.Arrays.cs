@@ -48,7 +48,7 @@ public sealed partial class NsScriptVM
         {
             return existing.TryGetArrayScalar(out ConstantValue scalar) ? scalar : null;
         }
-        if (existing.Type is BuiltInType.Null or BuiltInType.Uninitialized)
+        if (existing.Type is BuiltInType.Null or BuiltInType.Uninitialized || existing.IsUnset)
         {
             return TryGetStringKey(index, out string key) ? ConstantValue.String(key) : null;
         }
@@ -67,7 +67,7 @@ public sealed partial class NsScriptVM
         {
             return cell.TryGetArrayScalar(out ConstantValue scalar) ? scalar : null;
         }
-        if (cell.Type is BuiltInType.Null or BuiltInType.Uninitialized)
+        if (cell.Type is BuiltInType.Null or BuiltInType.Uninitialized || cell.IsUnset)
         {
             return index is { } idx && TryGetStringKey(idx, out string key)
                 ? ConstantValue.String(key)
@@ -273,7 +273,7 @@ public sealed partial class NsScriptVM
             // "#CgCount[$i] = ...") keeps its scalar value; the container is
             // attached to the same slot instead of replacing the scalar.
             container = new NsContainer();
-            ConstantValue? rootScalar = root.Type is BuiltInType.Null or BuiltInType.Uninitialized
+            ConstantValue? rootScalar = root.Type is BuiltInType.Null or BuiltInType.Uninitialized || root.IsUnset
                 ? null
                 : root;
             root = MakeChildArray(AllocateContainer(container), rootScalar);
@@ -347,7 +347,7 @@ public sealed partial class NsScriptVM
             // "#CgCount[$i] = ...") keeps its scalar value; the container is
             // attached to the same slot instead of replacing the scalar.
             container = new NsContainer();
-            ConstantValue? rootScalar = root.Type is BuiltInType.Null or BuiltInType.Uninitialized
+            ConstantValue? rootScalar = root.Type is BuiltInType.Null or BuiltInType.Uninitialized || root.IsUnset
                 ? null
                 : root;
             root = MakeChildArray(AllocateContainer(container), rootScalar);
