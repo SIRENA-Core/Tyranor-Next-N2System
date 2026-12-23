@@ -34,6 +34,7 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
     private TouchControls controls;
     private int width, height;
     private boolean touching;
+    private boolean debugOn; // re-read from DebugSwitch on every resume
     private volatile LaunchSettings settings; // published to the engine thread as one immutable snapshot
 
     // Measured on the engine thread, read by the debug readout on the UI thread. Only real numbers:
@@ -138,6 +139,7 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
                 for (int code : TouchKeys.CODES) send(2, code, 0, 0);
             }
         }, this::debugSnapshot);
+        controls.setDebug(debugOn);
     }
 
     /** The debug readout's content: facts this host measures, never a placeholder. */
@@ -179,6 +181,9 @@ public final class N2SystemActivity extends Activity implements SurfaceHolder.Ca
     }
     @Override protected void onResume() {
         super.onResume();
+        debugOn = DebugSwitch.isOn();
+        Log.i("TYN-N2", "Debug mode: " + (debugOn ? "on" : "off"));
+        if (controls != null) controls.setDebug(debugOn);
         engine.post(() -> { resumed = true; sync(); });
     }
     @Override protected void onPause() {

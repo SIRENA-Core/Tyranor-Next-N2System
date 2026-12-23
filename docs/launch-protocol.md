@@ -77,6 +77,28 @@ $json = '{"stretch":true,"fpsLimit":45,"swapConfirmCancel":false,"renderBackend"
 adb -s $serial shell am start -W -n com.tyranor.next.n2system/.N2SystemLaunchActivity -a com.tyranor.next.n2system.action.RUN --ei com.tyranor.next.extra.PROTOCOL_VERSION 1 --es com.tyranor.next.extra.ENGINE n2system --es com.tyranor.next.extra.GAME_DIR /sdcard/Download/n2/host_smoke --es com.tyranor.next.extra.SETTINGS_JSON "'$json'"
 ```
 
+## 调试模式（仅限开发）
+
+调试模式供开发者推进引擎兼容使用。玩家游玩时默认关闭，应用界面里没有任何开启入口；
+旧版本在 `SharedPreferences` 里记下的 `debug` 键不再读取。它不是启动协议的一部分：
+不新增 extra 或组件，`SETTINGS_JSON` 也不能开启。
+
+开关是系统属性 `debug.tyranor.n2system`，`adb shell` 无需 root 即可写入：
+
+```powershell
+adb -s $serial shell setprop debug.tyranor.n2system 1   # 开启
+adb -s $serial shell getprop debug.tyranor.n2system     # 核对，应输出 1
+adb -s $serial shell setprop debug.tyranor.n2system 0   # 关闭
+```
+
+- 只有值恰好为 `1` 才开启；未设置、其他值或读取失败都视为关闭。
+- 游戏页面每次回到前台时读取。先设置再启动游戏；已在运行时，设置后切到后台再切回。
+- 设备重启后属性清空，需要重新设置。
+- 核对：logcat 的 `TYN-N2` 标签输出 `Debug mode: on` 或 `off`，开启时画面左下角显示调试信息层
+  （实测帧率、tick 耗时、输入队列长度、视图尺寸和启动设置）。
+
+推进引擎兼容或测试游戏流程时必须开启，见 [AGENTS.md](../AGENTS.md)。
+
 TYN 识别建议：读取已安装宿主的 profile 资产，按 `detect.allOf`（精确大小写）命中 profile，
 `detect.noneOf` 命中的目录不算该 profile；规则重叠时按「暂不支持」处理。
 扫描规则与主 App 注册不在本仓库。

@@ -33,7 +33,7 @@ import android.widget.TextView;
 
 /**
  * The host's own overlay over the game: a floating ball that opens a strip of keys, a settings panel, and —
- * only when the player explicitly turns it on — a debug readout of values this host actually measures.
+ * only in debug mode, which has no UI ({@link DebugSwitch}) — a readout of values this host actually measures.
  *
  * <p>The engine maps only a handful of keys ({@link TouchKeys}), so the strip offers exactly those: a
  * touch-only player can reach advance, back, the arrows and the checkpoint save without a keyboard, and no
@@ -126,8 +126,6 @@ final class TouchControls {
         this.prefs = new TouchPrefs(context.getSharedPreferences(TouchPrefs.FILE, Context.MODE_PRIVATE));
         this.density = context.getResources().getDisplayMetrics().density;
         this.edge = dp(8);
-        this.debugOn = context.getSharedPreferences(TouchPrefs.FILE, Context.MODE_PRIVATE)
-                .getBoolean("debug", false);
 
         stripHost = newPopupHost();
         settingsHost = newPopupHost();
@@ -167,6 +165,11 @@ final class TouchControls {
                 scheduleFade();
             }
         });
+    }
+
+    /** Shows or hides the readout; the caller reads {@link DebugSwitch}, nothing here can change it. */
+    void setDebug(boolean on) {
+        debugOn = on;
         syncDebug();
     }
 
@@ -464,17 +467,6 @@ final class TouchControls {
                 prefs.save();
             }
         }));
-        // Debug stays off until the player turns it on here, and the choice is remembered.
-        column.addView(switchRow(R.string.touch_set_debug, debugOn, new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton b, boolean checked) {
-                debugOn = checked;
-                context.getSharedPreferences(TouchPrefs.FILE, Context.MODE_PRIVATE)
-                        .edit().putBoolean("debug", checked).apply();
-                syncDebug();
-            }
-        }));
-
         LinearLayout buttons = new LinearLayout(context);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.END);

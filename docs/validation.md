@@ -81,6 +81,7 @@
 
 - `testDebugUnitTest` 新增 `TouchModelTest`：检查每页按键标签唯一、每个键码都出现在引擎默认输入表真正绑定的集合里（Return／Space／KeypadEnter／Escape／Backspace／四向箭头／F5），第一页覆盖触屏够不到的确认、返回与存档，释放列表覆盖所有页，翻页在两个页面间循环不越界，`clamp` 把越界值拉回并把 NaN 换成默认值。
 - MuMu 1（Android 15，1920×1080），debug APK 经协议 v1 启动合成样本，实测右上角悬浮球展开常用按键条、自动收起、打开设置及启用默认关闭的调试信息。左上角显示帧率、tick 耗时、队列长度、视图尺寸和启动设置。未验证拖动、竖向布局、跨启动持久化及实际游戏操作；不代表村正或 TYN 扫描验证通过。
+- 之后设置面板里的调试开关已移除，改由[系统属性指令](launch-protocol.md#调试模式仅限开发)开启（`DebugSwitchTest` 覆盖取值与读取失败）。非 root 可读写依据是 AOSP `android-15.0.0_r1` 的 sepolicy（shell 可写、应用可读 `debug_prop`）；指令开启尚未在设备上实测。
 
 ### 边界
 
