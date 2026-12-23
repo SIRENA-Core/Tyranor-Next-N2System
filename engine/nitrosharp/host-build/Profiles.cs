@@ -41,7 +41,7 @@ internal static class Profiles
                 ? "No matching NitroSharp profile. Check archives and extracted nss/boot.nss."
                 : "Ambiguous NitroSharp profiles.");
         var entry = matches[0]!;
-        if (entry["encryption"]?.ToString() is not (null or "none" or "npa-muramasa") ||
+        if (entry["encryption"]?.ToString() is not (null or "none" or "npa-muramasa" or "npa-muramasa-jyanen") ||
             entry["vertical"]?.GetValue<bool>() == true ||
             entry["archives"]?.AsArray().Any(a => a!.ToString() is not ("npa" or "afs")) == true)
             throw new NotSupportedException("Unsupported archive or text layout");

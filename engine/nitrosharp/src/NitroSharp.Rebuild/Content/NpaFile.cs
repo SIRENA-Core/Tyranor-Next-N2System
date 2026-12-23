@@ -10,7 +10,9 @@ namespace NitroSharp.Content;
 public enum NpaEncryptionScheme
 {
     None,
-    Muramasa
+    Muramasa,
+    // 装甲悪鬼村正 邪念編: same algorithm, different byte order table.
+    MuramasaJyanen
 }
 
 internal sealed class NpaFile : ArchiveFile
@@ -24,6 +26,12 @@ internal sealed class NpaFile : ArchiveFile
     [
         53, 112, 46, 102, 103, 101, 102, 103,
         133, 137, 137, 59, 59, 139, 129, 133
+    ];
+
+    private static ReadOnlySpan<byte> MuramasaJyanenOrder =>
+    [
+        0x00, 0x04, 0x04, 0x68, 0x68, 0x68, 0x68, 0x68,
+        0x6F, 0x6F, 0x9F, 0x96, 0x96, 0x96, 0x96, 0x9B
     ];
 
     private static ReadOnlySpan<byte> BaseTable =>
@@ -226,7 +234,7 @@ internal sealed class NpaFile : ArchiveFile
 
             byte entryKey = 0;
             int encryptedLength = 0;
-            if (encrypted && hasKeyTable && scheme == NpaEncryptionScheme.Muramasa)
+            if (encrypted && hasKeyTable)
             {
                 uint nameSum = 0;
                 for (int i = 0; i < nameLength; i++)
@@ -261,12 +269,12 @@ internal sealed class NpaFile : ArchiveFile
 
     private static byte[] GenerateKeyTable(NpaEncryptionScheme scheme)
     {
-        if (scheme != NpaEncryptionScheme.Muramasa)
+        ReadOnlySpan<byte> order = scheme switch
         {
-            throw new NotSupportedException($"Unsupported NPA encryption scheme '{scheme}'");
-        }
-
-        ReadOnlySpan<byte> order = MuramasaOrder;
+            NpaEncryptionScheme.Muramasa => MuramasaOrder,
+            NpaEncryptionScheme.MuramasaJyanen => MuramasaJyanenOrder,
+            _ => throw new NotSupportedException($"Unsupported NPA encryption scheme '{scheme}'")
+        };
         var table = new byte[256];
         for (int i = 0; i < 256; ++i)
         {

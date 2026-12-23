@@ -55,6 +55,31 @@ public sealed class NpaScriptVfsTests
     }
 
     [Fact]
+    public void NpaV1_JyanenSchemeUsesItsOwnByteTable()
+    {
+        using var temp = new TempDirectory();
+        string archivePath = Path.Combine(temp.Path, "nss.npa");
+        var encoding = Encoding.GetEncoding(936);
+        byte[] content = encoding.GetBytes("chapter main\n{\n    WaitKey();\n}\n");
+        WriteMuramasaNpa(archivePath, [("0_boot.nss", content, true)], encoding,
+            order: [0x00, 0x04, 0x04, 0x68, 0x68, 0x68, 0x68, 0x68,
+                    0x6F, 0x6F, 0x9F, 0x96, 0x96, 0x96, 0x96, 0x9B]);
+
+        using var mmf = MemoryMappedFile.CreateFromFile(
+            archivePath, FileMode.Open, mapName: null, capacity: 0, MemoryMappedFileAccess.Read);
+        using NpaFile? archive = NpaFile.TryLoad(mmf, encoding, NpaEncryptionScheme.MuramasaJyanen);
+        using Stream stream = archive!.OpenStream("0_boot.nss");
+        using var reader = new StreamReader(stream, encoding);
+        Assert.Equal(encoding.GetString(content), reader.ReadToEnd());
+
+        using NpaFile? wrong = NpaFile.TryLoad(mmf, encoding, NpaEncryptionScheme.Muramasa);
+        Assert.ThrowsAny<InvalidDataException>(() =>
+        {
+            using Stream bad = wrong!.OpenStream("0_boot.nss");
+        });
+    }
+
+    [Fact]
     public void NpaV1_EncryptedArchiveWithoutSchemeStillFails()
     {
         using var temp = new TempDirectory();
@@ -134,11 +159,12 @@ public sealed class NpaScriptVfsTests
         Encoding encoding,
         byte[]? reserved = null,
         uint key1 = 0x12345678,
-        uint key2 = 0x9ABCDEF0)
+        uint key2 = 0x9ABCDEF0,
+        byte[]? order = null)
     {
         reserved ??= [0, 0, 0, 0, 0, 0, 0, 0];
         Assert.Equal(8, reserved.Length);
-        byte[] table = BuildTable();
+        byte[] table = BuildTable(order);
         byte[] inverse = new byte[256];
         for (int i = 0; i < 256; i++)
         {
@@ -250,9 +276,9 @@ public sealed class NpaScriptVfsTests
         return (byte)key;
     }
 
-    private static byte[] BuildTable()
+    private static byte[] BuildTable(byte[]? order)
     {
-        byte[] order =
+        order ??=
         [
             53, 112, 46, 102, 103, 101, 102, 103,
             133, 137, 137, 59, 59, 139, 129, 133
