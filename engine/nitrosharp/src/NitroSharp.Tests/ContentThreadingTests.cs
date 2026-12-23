@@ -41,9 +41,14 @@ public sealed class ContentThreadingTests
         using var content = new ContentManager(
             temp.Path, loader, mountPoints: null, Encoding.UTF8, NpaEncryptionScheme.None);
 
-        Assert.NotNull(content.RequestTexture("bad.bin"));
+        var first = content.RequestTexture("bad.bin");
+        Assert.NotNull(first);
         Assert.True(content.ResolveAssets());
         Assert.Equal(1, loader.LoadCalls);
+        // Whoever asked for it keeps a usable reference to a placeholder.
+        Assert.Equal(1, loader.Placeholders);
+        Assert.Equal(first, content.RequestTexture("bad.bin"));
+        Assert.Equal(new SizeU<TexturePixel>(1, 1), content.GetTextureSize(first.Value));
     }
 
     private sealed class RecordingTextureLoader : TextureLoader
@@ -52,6 +57,13 @@ public sealed class ContentThreadingTests
         public int LoadThreadId;
         public int SizeThreadId;
         public bool FailOnLoad;
+        public int Placeholders;
+
+        public override Texture CreatePlaceholder()
+        {
+            Placeholders++;
+            return null!;
+        }
 
         public RecordingTextureLoader() : base()
         {

@@ -242,7 +242,7 @@ internal sealed class ContentManager : IDisposable
                 pending.Stream.Dispose();
                 WarnOnce("texture-decode:" + pending.Path,
                     $"Failed to decode texture '{pending.Path}': {e.GetBaseException().Message}");
-                RemovePendingEntry(pending.Handle, pending.Path);
+                UsePlaceholder(pending.Handle, pending.Path);
             }
             finally
             {
@@ -253,11 +253,19 @@ internal sealed class ContentManager : IDisposable
         return _nbPending == 0;
     }
 
-    private void RemovePendingEntry(FreeListHandle handle, string path)
+    /// <summary>
+    /// Items on screen already hold this entry, so it has to stay: they draw nothing instead.
+    /// Removing it would end the game at their next frame.
+    /// </summary>
+    private void UsePlaceholder(FreeListHandle handle, string path)
     {
-        if (_strongHandles.TryGetValue(path, out FreeListHandle current) &&
-            current.Equals(handle))
+        try
         {
+            _cache.Get(handle).Asset = _textureLoader!.CreatePlaceholder();
+        }
+        catch (Exception e)
+        {
+            _log.Warn($"Cannot create a placeholder for '{path}': {e.GetBaseException().Message}");
             _strongHandles.Remove(path);
             _cache.Free(handle);
         }

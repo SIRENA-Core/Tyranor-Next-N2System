@@ -52,6 +52,16 @@ internal abstract class TextureLoader : IDisposable
         }
     }
 
+    /// <summary>One transparent pixel, standing in for an image that could not be decoded.</summary>
+    public virtual Texture CreatePlaceholder()
+    {
+        Texture texture = _rf.CreateTexture(TextureDescription.Texture2D(
+            1, 1, mipLevels: 1, arrayLayers: 1, PixelFormat.R8_G8_B8_A8_UNorm, TextureUsage.Sampled));
+        Span<byte> clear = stackalloc byte[4];
+        _gd.UpdateTexture<byte>(texture, clear, 0, 0, 0, 1, 1, 1, 0, 0);
+        return texture;
+    }
+
     public virtual void Dispose()
     {
         _cl?.Dispose();
