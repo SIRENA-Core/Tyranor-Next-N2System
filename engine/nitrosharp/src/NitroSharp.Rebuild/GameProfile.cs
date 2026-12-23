@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using NitroSharp.Content;
+using NitroSharp.Nps;
 using NitroSharp.Text;
 using SprintfNET;
 
@@ -31,6 +32,9 @@ public sealed class GameProfile
     public required int PlatformId { get; init; }
 
     public required MountPoint[]? MountPoints { get; init; }
+
+    /// <summary>Set for games whose scripts are NPS markup instead of NSS.</summary>
+    internal NpsSettings? Nps { get; init; }
 
     public static GameProfile Read(Stream stream)
     {
@@ -86,6 +90,7 @@ public sealed class GameProfile
             SkipUpToDateCheck = true,
             SysScripts = new SystemScripts(getStringOpt("startupScript") ?? "boot.nss"),
             MountPoints = mountPoints,
+            Nps = propertyOpt("nps") is { } nps ? NpsSettings.Read(nps) : null,
             IconPathPatterns = new IconPathPatterns
             {
                 WaitLine = new IconPathPattern(getString("icons.waitLine")),

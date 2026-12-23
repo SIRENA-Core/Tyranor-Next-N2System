@@ -16,6 +16,7 @@ using NitroSharp.Media;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.Compiler;
 using NitroSharp.NsScript.VM;
+using NitroSharp.Nps;
 using NitroSharp.Text;
 using NitroSharp.Utilities;
 using Veldrid;
@@ -419,7 +420,15 @@ internal sealed partial class GameContext
 
         // Only the startup scripts and what they refer to statically. Story scripts are named at run
         // time and get compiled when first called.
-        var resolver = CreateScriptResolver(gameProfile, content);
+        // NPS games have no NSS files: their scripts are translated when they are asked for.
+        NpsScripts? nps = gameProfile.Nps is { } settings
+            ? new NpsScripts(settings, content, gameProfile.ScriptRoot, gameProfile.FontFamily,
+                sourceEncoding, LogManager.GetLogger("Nps").Warn)
+            : null;
+        if (nps is not null) { sourceEncoding = NpsScripts.OutputEncoding; }
+        DefaultSourceReferenceResolver resolver = nps is not null
+            ? new DefaultSourceReferenceResolver(nssFolder, nps.Names, nps.TryOpen)
+            : CreateScriptResolver(gameProfile, content);
 
         SystemScripts sysScripts = gameProfile.SysScripts;
         string[] moduleNames =
@@ -462,7 +471,9 @@ internal sealed partial class GameContext
             bytecodeCacheDir,
             nssFolder,
             sourceEncoding,
-            relativePath => content.TryOpenStream(ToVirtualScriptPath(scriptRoot, relativePath)))
+            nps is not null
+                ? nps.TryOpen
+                : relativePath => content.TryOpenStream(ToVirtualScriptPath(scriptRoot, relativePath)))
         {
             Background = true,
             DiagnosticReported = diagnostic => LogCompilationDiagnostics(log, [diagnostic])

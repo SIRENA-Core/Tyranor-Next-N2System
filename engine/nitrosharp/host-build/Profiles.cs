@@ -43,7 +43,7 @@ internal static class Profiles
         var entry = matches[0]!;
         if (entry["encryption"]?.ToString() is not (null or "none" or "npa-muramasa" or "npa-muramasa-jyanen") ||
             entry["vertical"]?.GetValue<bool>() == true ||
-            entry["archives"]?.AsArray().Any(a => a!.ToString() is not ("npa" or "afs")) == true)
+            entry["archives"]?.AsArray().Any(a => a!.ToString() is not ("npa" or "afs" or "pk2")) == true)
             throw new NotSupportedException("Unsupported archive or text layout");
         entry["dev.useUtf8"] = entry["encoding"]?.ToString() switch
         {
