@@ -90,6 +90,14 @@ public sealed class ScreenEffectTests
         item.AdvanceAnimations(0);
         item.AdvanceAnimations(500);
         Assert.True(item.IsBusy);
+
+        Assert.True(item.Request(NsEntityAction.Pause));
+        item.AdvanceAnimations(500);
+        Assert.False(item.IsBusy);
+        Assert.Equal(new Vector3(2), item.Transform.Scale);
+        Assert.True(item.Request(NsEntityAction.Resume));
+        Assert.True(item.IsBusy);
+
         Assert.True(item.Request(NsEntityAction.Stop));
         item.AdvanceAnimations(500);
         Assert.False(item.IsBusy);

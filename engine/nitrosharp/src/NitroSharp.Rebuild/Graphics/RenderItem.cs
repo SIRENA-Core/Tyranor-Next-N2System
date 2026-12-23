@@ -56,6 +56,12 @@ internal abstract partial class RenderItem : Entity, IComparable<RenderItem>
             case NsEntityAction.Stop:
                 StopMotion();
                 return true;
+            case NsEntityAction.Pause:
+                _animationsPaused = true;
+                return true;
+            case NsEntityAction.Resume:
+                _animationsPaused = false;
+                return true;
             case NsEntityAction.EnableFiltering:
                 FilterMode = FilterMode.Linear;
                 return true;
@@ -82,8 +88,11 @@ internal abstract partial class RenderItem : Entity, IComparable<RenderItem>
         }
     }
 
+    private bool _animationsPaused;
+
     public void AdvanceAnimations(float milliseconds)
     {
+        if (_animationsPaused) { return; }
         AdvanceAnimation(ref _fadeAnimation, milliseconds);
         AdvanceAnimation(ref _moveAnimation, milliseconds);
         AdvanceAnimation(ref _scaleAnimation, milliseconds);

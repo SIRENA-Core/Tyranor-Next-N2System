@@ -36,6 +36,7 @@ public sealed class UiScriptTests : IDisposable
     {
         // The dispatcher skips the built-in with a warning, like any other malformed argument.
         Assert.Null(NsColor.TryFromString("nonsense"));
+        Assert.Equal(NsColor.White, NsColor.TryFromString("＃FFFFFF"));
         Assert.Throws<NsxArgumentException>(() => NsColor.FromString("nonsense"));
     }
 
@@ -78,12 +79,14 @@ public sealed class UiScriptTests : IDisposable
             {
                 DrawEffect("pic", 1500, "HardSplit ", 0, 1000, Axl1);
                 CreateStencil("mask",0,center,InBottom,128,"cg/st/a.png",false);
+                CreateStencil("mask",20000i,0,0,1,"cg/st/b.png",false);
+                Rotate("pic", 500, @0, @0, @-4, 0, true);
                 WaitAction("pic", "nulll");
                 SetAlias("@pic", "@pic");
             }
             """);
 
-        Assert.Equal(["1500 HardSplit 0 1 0", "stencil 128 cg/st/a.png", "wait forever", "alias pic"], builtins.Effects);
+        Assert.Equal(["1500 HardSplit 0 1 0", "stencil 128 cg/st/a.png", "stencil 1 cg/st/b.png", "rotate Linear 500", "wait forever", "alias pic"], builtins.Effects);
     }
 
     [Fact]
@@ -225,6 +228,10 @@ public sealed class UiScriptTests : IDisposable
 
         public override void CreateStencil(in EntityPath path, int priority, NsCoordinate x, NsCoordinate y, int threshold, string imagePath, bool inheritTransform)
             => Effects.Add($"stencil {threshold} {imagePath}");
+
+        public override void Rotate(in EntityQuery query, TimeSpan duration, NsNumeric dstRotationX, NsNumeric dstRotationY,
+            NsNumeric dstRotationZ, NsEaseFunction easeFunction, TimeSpan waitTimeout)
+            => Effects.Add($"rotate {easeFunction} {waitTimeout.TotalMilliseconds}");
 
         public override void WaitAction(in EntityQuery query, TimeSpan? timeout)
             => Effects.Add(timeout is null ? "wait forever" : $"wait {timeout}");

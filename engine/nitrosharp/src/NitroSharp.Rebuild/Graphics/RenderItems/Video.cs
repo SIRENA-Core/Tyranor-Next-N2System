@@ -212,7 +212,8 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
 
     public override bool Request(NsEntityAction action)
     {
-        if (base.Request(action)) { return true; }
+        // Stop, Pause and Resume also mean the motion of the picture, which the base class handles.
+        bool handled = base.Request(action);
         switch (action)
         {
             case NsEntityAction.Play:
@@ -233,7 +234,7 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
                 Resume();
                 return true;
             default:
-                return false;
+                return handled;
         }
     }
 

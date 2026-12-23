@@ -40,9 +40,10 @@ internal abstract partial class RenderItem
     }
 
     public override bool IsBusy
-        => _fadeAnimation is not null || _moveAnimation is not null || _scaleAnimation is not null
+        // Nothing would ever finish on a paused item.
+        => !_animationsPaused && (_fadeAnimation is not null || _moveAnimation is not null || _scaleAnimation is not null
             || _rotateAnimation is not null || _bezierAnimation is not null || _shakeAnimation is not null
-            || Transition is { Completed: false };
+            || Transition is { Completed: false });
 
     /// <summary>Request(Stop) on a picture: it stays where it has got to.</summary>
     private void StopMotion()

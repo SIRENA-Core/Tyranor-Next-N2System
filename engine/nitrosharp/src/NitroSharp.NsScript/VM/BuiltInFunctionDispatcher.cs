@@ -1447,10 +1447,18 @@ internal sealed class BuiltInFunctionDispatcher
             {
                 BuiltInType.Numeric => (int)arg.AsNumber()!.Value,
                 BuiltInType.Boolean => (int)arg.AsNumber()!.Value,
-                BuiltInType.String when int.TryParse(arg.AsString()!, out int val) => val,
+                BuiltInType.String when TryParseLeadingInt(arg.AsString()!, out int val) => val,
                 BuiltInType.Null => 0,
                 _ => UnexpectedType<int>(arg.Type)
             };
+
+            // Typing slips such as 20000i.
+            static bool TryParseLeadingInt(string text, out int value)
+            {
+                int end = text.StartsWith('-') ? 1 : 0;
+                while (end < text.Length && char.IsAsciiDigit(text[end])) { end++; }
+                return int.TryParse(text.AsSpan(0, end), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+            }
         }
 
         public float TakeNumber()
@@ -1548,7 +1556,8 @@ internal sealed class BuiltInFunctionDispatcher
             {
                 BuiltInType.BuiltInConstant
                     => EnumConversions.ToEaseFunction(val.AsBuiltInConstant()!.Value),
-                BuiltInType.Null => NsEaseFunction.Linear,
+                // Null, but also a plain 0: Rotate("@CPCenter",500,@0,@0,@-4,0,true).
+                BuiltInType.Null or BuiltInType.Numeric or BuiltInType.Boolean => NsEaseFunction.Linear,
                 _ => UnexpectedType<NsEaseFunction>(val.Type)
             };
         }

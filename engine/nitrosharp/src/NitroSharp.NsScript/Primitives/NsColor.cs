@@ -68,6 +68,8 @@ public readonly record struct NsColor
         if (string.IsNullOrWhiteSpace(colorString)) { return null; }
 
         ReadOnlySpan<char> code = colorString.AsSpan().Trim().Trim('"').Trim();
+        // A full-width "＃", in whatever way the code page of the script reads it.
+        while (code.Length > 0 && !char.IsAscii(code[0])) { code = code[1..]; }
         if (code.StartsWith("#")) { code = code[1..]; }
         else if (code.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) { code = code[2..]; }
 
