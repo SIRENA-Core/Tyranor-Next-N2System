@@ -18,6 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.405'
@@ -48,6 +49,15 @@ jobs:
           dotnet run --project tools/nitrosharp/host-tests -c Release -- build/nitro-smoke ch-noah
       - name: Build NitroSharp and JNI
         run: bash tools/nitrosharp/build-native.sh
+      - name: Gradle plugins
+        run: |
+          # Maven Central answers 429 to busy runner addresses. Only this download is
+          # retried, so a failing build or test is never run again.
+          for delay in 60 120 240; do
+            bash gradlew -p engine/nitrosharp/host-apk help --no-daemon -q && exit 0
+            sleep "$delay"
+          done
+          bash gradlew -p engine/nitrosharp/host-apk help --no-daemon -q
       - name: APK
         run: |
           bash gradlew -p engine/nitrosharp/host-apk testDebugUnitTest assembleDebug assembleRelease --no-daemon
