@@ -467,6 +467,17 @@ internal sealed partial class Builtins : BuiltInFunctions
         }
     }
 
+    public override void CreateCamera(in EntityPath entityPath)
+    {
+        // The camera is a plain layer for now, so what scripts put under it is shown.
+        if (ResolveEntityPath(entityPath, out EntityName name, out Entity? parent))
+        {
+            _world.AddEntity(new BlankEntity(name, parent));
+        }
+    }
+
+    public override void MoveCamera(in EntityQuery query) { }
+
     public override void CreateTextBlock(
         in EntityPath entityPath,
         int priority,
