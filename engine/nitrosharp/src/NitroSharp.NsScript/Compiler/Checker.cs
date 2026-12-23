@@ -177,7 +177,7 @@ namespace NitroSharp.NsScript.Compiler
 
         public LookupResult LookupNonInvocableSymbol(NameExpression name)
         {
-            if (name.Sigil == SigilKind.Dollar || context.TryGetVariableToken(name.Name, out _))
+            if (name.Sigil == SigilKind.Dollar || IsParameter(name))
             {
                 return new LookupResult(LookupResultVariant.Variable, name.Name);
             }
@@ -192,7 +192,20 @@ namespace NitroSharp.NsScript.Compiler
                 return new LookupResult(builtInConstant.Value);
             }
 
-            return LookupResult.Empty;
+            return context.TryGetVariableToken(name.Name, out _)
+                ? new LookupResult(LookupResultVariant.Variable, name.Name)
+                : LookupResult.Empty;
+        }
+
+        /// <summary>Functions may name their parameters without a sigil and use them that way.</summary>
+        public bool IsParameter(NameExpression name)
+        {
+            if (name.Sigil != SigilKind.None || subroutine is not FunctionSymbol function) { return false; }
+            foreach (ParameterSymbol parameter in function.Parameters)
+            {
+                if (parameter.Name == name.Name) { return true; }
+            }
+            return false;
         }
 
         public LookupResult LookupFunction(SyntaxNode callExpression, Spanned<string> identifier)

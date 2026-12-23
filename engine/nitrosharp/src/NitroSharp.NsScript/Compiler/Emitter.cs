@@ -195,6 +195,14 @@ internal ref struct Emitter
 
     private void EmitNameExpression(NameExpression expression)
     {
+        // A bare word in an array is text, also when some script has a variable of that name:
+        // Array($ExtraNutName[画像],534,114,okdk,CG,Start).
+        if (_suppressConstantLookup && expression.Sigil == SigilKind.None && !_checker.IsParameter(expression))
+        {
+            EmitLoadImm(ConstantValue.String(expression.Name));
+            return;
+        }
+
         LookupResult lookupResult = _checker.LookupNonInvocableSymbol(expression);
         switch (lookupResult.Variant)
         {

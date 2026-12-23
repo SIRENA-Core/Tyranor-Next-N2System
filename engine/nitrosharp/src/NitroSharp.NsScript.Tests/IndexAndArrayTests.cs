@@ -120,11 +120,29 @@ public sealed class IndexAndArrayTests
                 VariableValue(#, "ConfigCV_test[1]", true);
                 assert_eq(#ConfigCV_test[1], true);
 
+                // Bare words stay text although variables of these names exist somewhere.
+                $CG = 1; $okdk = 2; $x = 3; $Start = 4;
+                Array($Menu, "画像", "出口");
+                AssocArray($Menu, "画像", "出口");
+                $画像 = "something else";
+                Array($Menu[画像], 534, 114, okdk, CG, Start);
+                assert_eq("0" + $Menu[0], "0画像");
+                assert_eq($Menu[0][2], "okdk");
+                assert_eq("main/" + $Menu[0][3] + "-001.png", "main/CG-001.png");
+                Bare(7, "k");
+                assert_eq($pair[0] + $pair[1], "k7");
+
                 $name = "box[" + $i + "]";
                 VariableValue($, $name, 42);
                 assert_eq(VariableValue($, $name), 42);
                 Array($a["x"], 1, 2);
                 assert_eq(Count($a["x"]), 2);
+            }
+
+            // Parameters may be declared and used without a sigil, in arrays as well.
+            function Bare(数値, 名前)
+            {
+                Array($pair, 名前, 数値);
             }
             """;
         File.WriteAllText(Path.Combine(temp.Path, "script.nss"), script, Encoding.UTF8);
