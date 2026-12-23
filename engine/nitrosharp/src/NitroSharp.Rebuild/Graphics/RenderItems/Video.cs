@@ -60,6 +60,8 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
 
     public bool IsMediaPlaying => Stream.IsPlaying;
 
+    public bool IsMediaFinished => !_scriptPaused && !IsMediaPlaying;
+
     public bool IsLooping => Stream.Looping;
 
     public override bool IsBusy
@@ -220,8 +222,12 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
                 Stop();
                 return true;
             case NsEntityAction.Pause:
-            case NsEntityAction.Suspend:
                 Pause();
+                return true;
+            case NsEntityAction.Suspend:
+            case NsEntityAction.EntrustSuspend:
+                // Whether playback has to stop while the game is not in front. The host always
+                // does that; the end roll sends this to a song that must be heard.
                 return true;
             case NsEntityAction.Resume:
                 Resume();

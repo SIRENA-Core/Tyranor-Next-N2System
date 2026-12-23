@@ -156,7 +156,7 @@ internal sealed class Process : Entity
         _finishedMedia.Clear();
         foreach (Entity entity in GetDescendants())
         {
-            if (entity is IMediaEntity { DestroyWhenIdle: true, IsMediaPlaying: false })
+            if (entity is IMediaEntity { DestroyWhenIdle: true, IsMediaFinished: true })
             {
                 _finishedMedia.Add(entity);
             }
@@ -164,7 +164,7 @@ internal sealed class Process : Entity
 
         foreach (Entity entity in _finishedMedia)
         {
-            World?.DestroyEntity(entity);
+            World?.RetireMedia((IMediaEntity)entity);
         }
         _finishedMedia.Clear();
     }

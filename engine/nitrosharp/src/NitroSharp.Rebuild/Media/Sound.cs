@@ -117,6 +117,10 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity, ISaveableEnti
     /// be collected as Disused nor release a WaitPlay.</summary>
     public bool IsMediaPlaying => _playPending || _restartPending || Stream.IsPlaying;
 
+    public bool IsMediaFinished
+        => !(_scriptPaused && _playbackStarted)
+            && (!IsMediaPlaying || (Stream.Looping && _volumeAnimation is null && _targetVolume <= 0));
+
     public bool IsLooping => Stream.Looping;
 
     public TimeSpan Elapsed => _restartPending ? _startAt : Stream.Elapsed;
@@ -481,8 +485,12 @@ internal sealed class Sound : Entity, IVolumeTarget, IMediaEntity, ISaveableEnti
                 Stop();
                 return true;
             case NsEntityAction.Pause:
-            case NsEntityAction.Suspend:
                 Pause();
+                return true;
+            case NsEntityAction.Suspend:
+            case NsEntityAction.EntrustSuspend:
+                // Whether playback has to stop while the game is not in front. The host always
+                // does that; the end roll sends this to a song that must be heard.
                 return true;
             case NsEntityAction.Resume:
                 Resume();

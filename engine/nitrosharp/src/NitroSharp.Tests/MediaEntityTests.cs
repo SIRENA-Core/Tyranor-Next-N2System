@@ -117,6 +117,24 @@ public sealed class MediaEntityTests
     }
 
     [Fact]
+    public void DisusedLockedMusicIsStoppedButKeptForTheNextScene()
+    {
+        World world = CreateWorld(out Thread thread);
+        var source = new NullAudioSource(sampleRate: 1000, channelCount: 2);
+        var music = new FakeMediaEntity("mbgm17", thread, source);
+        world.AddEntity(music);
+        world.BeginFrame();
+        Assert.True(music.Request(NsEntityAction.Lock));
+        Assert.True(music.Request(NsEntityAction.DestroyWhenIdle));
+
+        ((Process)thread.Parent!).CollectFinishedMedia();
+        world.BeginFrame();
+        Assert.Same(music, thread.TryGetChild(EntityName.Parse("mbgm17")));
+        Assert.False(music.DestroyWhenIdle);
+        source.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+
+    [Fact]
     public void DisusedKeepsPlayingAndIsCollectedOnlyWhenIdle()
     {
         World world = CreateWorld(out Thread thread);
@@ -133,9 +151,16 @@ public sealed class MediaEntityTests
         Assert.True(source.IsPlaying);
         Assert.NotNull(thread.TryGetChild(EntityName.Parse("oneShot")));
 
-        // Once idle, the process collects it on the next update.
+        // A paused sound is not finished.
         source.Stop();
         var process = (Process)thread.Parent!;
+        entity.IsMediaPaused = true;
+        process.CollectFinishedMedia();
+        world.BeginFrame();
+        Assert.NotNull(thread.TryGetChild(EntityName.Parse("oneShot")));
+
+        // Once idle, the process collects it on the next update.
+        entity.IsMediaPaused = false;
         process.CollectFinishedMedia();
         world.BeginFrame();
         Assert.Null(thread.TryGetChild(EntityName.Parse("oneShot")));
@@ -160,6 +185,9 @@ public sealed class MediaEntityTests
 
         public bool IsMediaPlaying => _source.IsPlaying;
         public bool IsLooping { get; init; }
+        public bool IsMediaPaused { get; set; }
+        public bool IsMediaFinished => !IsMediaPaused && !IsMediaPlaying;
+        public void Stop() => _source.Stop();
         public void SuspendMedia() => _source.Pause();
         public void ResumeMedia() => _source.Resume();
 

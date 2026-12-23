@@ -52,6 +52,27 @@ public sealed partial class SaveTests
     }
 
     [Fact]
+    public async System.Threading.Tasks.Task LoopedMusicIsFinishedOnlyOnceItHasFadedToSilence()
+    {
+        await using var audio = new AudioContext(AudioDevice.Create(AudioBackend.OpenAL, AudioParameters.Default));
+        using var game = new Harness(_root);
+        Sound music = AddSound(audio, game.Host.World, "bgm", NsAudioKind.BackgroundMusic);
+        music.Stream.ToggleLooping(true);
+        music.Play();
+        Assert.False(music.IsMediaFinished);
+
+        music.AnimateVolume(0, TimeSpan.FromMilliseconds(100));
+        Assert.False(music.IsMediaFinished);
+        music.Advance(0); // An animation starts on its first frame.
+        music.Advance(200);
+        Assert.True(music.IsMediaFinished);
+
+        // A paused sound is resumed later.
+        music.Pause();
+        Assert.False(music.IsMediaFinished);
+    }
+
+    [Fact]
     public async System.Threading.Tasks.Task LoadRestartsTheMusicButNotAOneShot()
     {
         await using var audio = new AudioContext(AudioDevice.Create(AudioBackend.OpenAL, AudioParameters.Default));

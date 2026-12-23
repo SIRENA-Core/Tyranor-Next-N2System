@@ -110,7 +110,9 @@ public sealed class MovieSessionTests
         public bool Playing { get; set; } = playing;
         public bool IsMediaPlaying => Playing;
         public bool IsLooping => false;
+        public bool IsMediaFinished => !IsMediaPlaying;
         public bool DestroyWhenIdle => false;
+        public void Stop() => Playing = false;
         public void SuspendMedia() { }
         public void ResumeMedia() { }
     }
@@ -126,6 +128,8 @@ public sealed class MovieSessionTests
 
         public bool IsMediaPlaying => _source.IsPlaying;
         public bool IsLooping => false;
+        public bool IsMediaFinished => !IsMediaPlaying;
+        public void Stop() => _source.Stop();
         public void SuspendMedia() => _source.Pause();
         public void ResumeMedia() => _source.Resume();
     }

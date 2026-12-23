@@ -5,6 +5,7 @@ using NitroSharp.Common;
 using NitroSharp.Content;
 using NitroSharp.Graphics;
 using NitroSharp.Input;
+using NitroSharp.Media;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.Primitives;
 using NitroSharp.NsScript.VM;
@@ -101,8 +102,16 @@ internal sealed partial class Builtins
         {
             Entity entity = _disused[i];
             bool attached = IsAttached(entity);
-            if (attached && IsBusy(entity)) { continue; }
-            if (attached) { _world.DestroyEntity(entity); }
+            if (attached && entity is IMediaEntity media)
+            {
+                if (!media.IsMediaFinished) { continue; }
+                _world.RetireMedia(media);
+            }
+            else if (attached)
+            {
+                if (IsBusy(entity)) { continue; }
+                _world.DestroyEntity(entity);
+            }
             _disused.RemoveAt(i);
         }
     }

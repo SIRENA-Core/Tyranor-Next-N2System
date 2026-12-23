@@ -65,6 +65,8 @@ internal abstract partial class Entity : EntityScope, EntityInternal, SmallLooku
     /// <summary>Request(Disused): destroy once nothing is running on it.</summary>
     public bool DestroyWhenIdle { get; private set; }
 
+    internal void ClearDestroyWhenIdle() => DestroyWhenIdle = false;
+
     /// <summary>Whether an animation, script or playback is still running on this entity.</summary>
     public virtual bool IsBusy => false;
 
