@@ -680,7 +680,16 @@ namespace NitroSharp.Media
             while (!_cts.IsCancellationRequested)
             {
                 await _unpauseSignal.WaitAsync();
-                QueueItem<AVPacket> packet = await reader.ReadAsync();
+                QueueItem<AVPacket> packet;
+                try
+                {
+                    packet = await reader.ReadAsync();
+                }
+                catch (ChannelClosedException)
+                {
+                    // The stream was disposed while waiting for a packet.
+                    return;
+                }
                 bool packetSent = false;
                 if (packet.Serial != ctx.Serial)
                 {
