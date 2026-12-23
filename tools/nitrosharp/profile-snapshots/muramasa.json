@@ -17,7 +17,8 @@
       "noneOf": [
         "bgm.afs",
         "script.mpk",
-        "dx/mv_ex01.ngs"
+        "dx/mv_ex01.ngs",
+        "dx/DEMON_DEMO.ngs"
       ]
     },
     "dev.contentRoot": "content",

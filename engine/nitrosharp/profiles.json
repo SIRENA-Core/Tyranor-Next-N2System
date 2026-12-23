@@ -183,7 +183,8 @@
         "noneOf": [
           "bgm.afs",
           "script.mpk",
-          "dx/mv_ex01.ngs"
+          "dx/mv_ex01.ngs",
+          "dx/DEMON_DEMO.ngs"
         ]
       },
       "archives": [
@@ -265,7 +266,8 @@
         ],
         "noneOf": [
           "bgm.afs",
-          "script.mpk"
+          "script.mpk",
+          "dx/DEMON_DEMO.ngs"
         ]
       },
       "archives": [
@@ -305,6 +307,65 @@
       "font.family": "黑体",
       "font.size": 18,
       "startupScript": "0_boot.nss"
+    },
+    {
+      "id": "demonbane",
+      "name": "斩魔大圣 Demonbane / Demonbane / 斬魔大聖デモンベイン",
+      "source": "tyn",
+      "language": "zh",
+      "detect": {
+        "layout": "npa",
+        "allOf": [
+          "nss.npa",
+          "cg.npa",
+          "system.npa",
+          "sound.npa",
+          "voice.npa",
+          "dx/DEMON_DEMO.ngs",
+          "db_cn.exe"
+        ],
+        "noneOf": [
+          "bgm.afs",
+          "script.mpk"
+        ]
+      },
+      "archives": [
+        "npa"
+      ],
+      "encryption": "npa-demonbane",
+      "encoding": "gbk",
+      "vertical": false,
+      "designResolution": "800x600",
+      "icons.waitLine": "cg/sys/icon/line/改行改頁%02d.png#11",
+      "icons.waitPage": "cg/sys/icon/page/改行改頁%02d.png#12",
+      "icons.waitAuto": "cg/sys/icon/auto/auto-icon_%02d.png#12",
+      "icons.backlogVoice": "cg/sys/backlog/スピーカ-%03d.png#3",
+      "dev.platformId": 100,
+      "dev.mounts": [
+        {
+          "mount": "cg",
+          "archive": "cg.npa"
+        },
+        {
+          "mount": "sound",
+          "archive": "sound.npa"
+        },
+        {
+          "mount": "voice",
+          "archive": "voice.npa"
+        },
+        {
+          "mount": "system",
+          "archive": "system.npa"
+        },
+        {
+          "mount": "nss",
+          "archive": "nss.npa"
+        }
+      ],
+      "font.family": "黑体",
+      "font.size": 24,
+      "startupScript": "boot.nss"
     }
   ]
 }

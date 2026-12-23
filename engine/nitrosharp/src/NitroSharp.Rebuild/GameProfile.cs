@@ -66,6 +66,7 @@ public sealed class GameProfile
             "none" => NpaEncryptionScheme.None,
             "npa-muramasa" => NpaEncryptionScheme.Muramasa,
             "npa-muramasa-jyanen" => NpaEncryptionScheme.MuramasaJyanen,
+            "npa-demonbane" => NpaEncryptionScheme.Demonbane,
             var other => throw new NotSupportedException($"Unsupported NPA encryption '{other}'")
         };
 
