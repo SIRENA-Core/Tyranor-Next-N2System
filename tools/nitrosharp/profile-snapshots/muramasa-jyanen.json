@@ -18,7 +18,8 @@
       "noneOf": [
         "bgm.afs",
         "script.mpk",
-        "nss-1.npa"
+        "nss-1.npa",
+        "dx/DEMON_DEMO.ngs"
       ]
     },
     "dev.contentRoot": "content",

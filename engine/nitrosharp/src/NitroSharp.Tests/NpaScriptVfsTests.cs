@@ -100,6 +100,25 @@ public sealed class NpaScriptVfsTests
     }
 
     [Fact]
+    public void NpaV1_DemonbaneSchemeUsesItsOwnByteTable()
+    {
+        using var temp = new TempDirectory();
+        string archivePath = Path.Combine(temp.Path, "cg.npa");
+        var encoding = Encoding.GetEncoding(936);
+        byte[] content = encoding.GetBytes("chapter main\n{\n    WaitKey();\n}\n");
+        WriteMuramasaNpa(archivePath, [("ev/一.png", content, true)], encoding,
+            order: [0x96, 0xB9, 0x47, 0x48, 0x99, 0x97, 0x9C, 0xAA,
+                    0x88, 0xCA, 0xEA, 0x73, 0x73, 0x7B, 0xC9, 0xC6]);
+
+        using var mmf = MemoryMappedFile.CreateFromFile(
+            archivePath, FileMode.Open, mapName: null, capacity: 0, MemoryMappedFileAccess.Read);
+        using NpaFile? archive = NpaFile.TryLoad(mmf, encoding, NpaEncryptionScheme.Demonbane);
+        using Stream stream = archive!.OpenStream("ev/一.png");
+        using var reader = new StreamReader(stream, encoding);
+        Assert.Equal(encoding.GetString(content), reader.ReadToEnd());
+    }
+
+    [Fact]
     public void NpaV1_InflatesAZlibEntryAsLongAsItsContent()
     {
         using var temp = new TempDirectory();

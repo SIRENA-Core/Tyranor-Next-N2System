@@ -509,7 +509,23 @@ internal sealed partial class Builtins : BuiltInFunctions
                 WarnUnknownMarkupTag
             );
             _world.AddEntity(textBlock).WithPosition(_ctx.RenderContext, x, y);
+            if (x.Kind == NsCoordinateKind.Inherit && IsChoiceLabel(textBlock))
+            {
+                // A choice has no position to inherit; its label is centred on the screen.
+                textBlock.Transform.Position.X =
+                    (_ctx.RenderContext.DesignResolution.Width - textBlock.GetSize(_ctx.RenderContext).Width) / 2;
+            }
         }
+    }
+
+    internal static bool IsChoiceLabel(Entity entity)
+    {
+        for (Entity? parent = entity.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (parent is RenderItem) { return false; }
+            if (parent is Choice) { return true; }
+        }
+        return false;
     }
 
     public override void SetFont(

@@ -844,7 +844,10 @@ namespace NitroSharp.NsScript.Syntax
 
         private ImmutableArray<Expression> ParseArgumentList()
         {
-            if (SyntaxFacts.IsStatementTerminator(_currentToken.Kind))
+            // The brace that closes the surrounding block ends a call too: eating it would
+            // unbalance the block, and in dialogue text lose everything after it.
+            if (SyntaxFacts.IsStatementTerminator(_currentToken.Kind)
+                || _currentToken.Kind == SyntaxTokenKind.CloseBrace)
             {
                 return ImmutableArray<Expression>.Empty;
             }

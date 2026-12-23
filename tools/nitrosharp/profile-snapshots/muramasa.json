@@ -18,7 +18,8 @@
         "bgm.afs",
         "script.mpk",
         "dx/mv_ex01.ngs",
-        "nss-1.npa"
+        "nss-1.npa",
+        "dx/DEMON_DEMO.ngs"
       ]
     },
     "dev.contentRoot": "content",

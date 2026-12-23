@@ -19,7 +19,8 @@
       "layout": "npa",
       "noneOf": [
         "bgm.afs",
-        "script.mpk"
+        "script.mpk",
+        "dx/DEMON_DEMO.ngs"
       ]
     },
     "dev.contentRoot": "content",

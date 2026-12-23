@@ -1,0 +1,66 @@
+{
+  "id": "demonbane",
+  "resolved": {
+    "archives": [
+      "npa"
+    ],
+    "designResolution": "800x600",
+    "detect": {
+      "allOf": [
+        "nss.npa",
+        "cg.npa",
+        "system.npa",
+        "sound.npa",
+        "voice.npa",
+        "dx/DEMON_DEMO.ngs",
+        "db_cn.exe"
+      ],
+      "layout": "npa",
+      "noneOf": [
+        "bgm.afs",
+        "script.mpk",
+        "nss-1.npa"
+      ]
+    },
+    "dev.contentRoot": "content",
+    "dev.detectEncoding": false,
+    "dev.mounts": [
+      {
+        "archive": "cg.npa",
+        "mount": "cg"
+      },
+      {
+        "archive": "sound.npa",
+        "mount": "sound"
+      },
+      {
+        "archive": "voice.npa",
+        "mount": "voice"
+      },
+      {
+        "archive": "system.npa",
+        "mount": "system"
+      },
+      {
+        "archive": "nss.npa",
+        "mount": "nss"
+      }
+    ],
+    "dev.platformId": 100,
+    "dev.scriptRoot": "nss",
+    "dev.useUtf8": false,
+    "encoding": "gbk",
+    "encryption": "npa-demonbane",
+    "font.family": "黑体",
+    "font.size": 24,
+    "icons.backlogVoice": "cg/sys/backlog/スピーカ-%03d.png#3",
+    "icons.waitAuto": "cg/sys/icon/auto/auto-icon_%02d.png#12",
+    "icons.waitLine": "cg/sys/icon/line/改行改頁%02d.png#11",
+    "icons.waitPage": "cg/sys/icon/page/改行改頁%02d.png#12",
+    "language": "zh",
+    "name": "斩魔大圣 Demonbane / Demonbane / 斬魔大聖デモンベイン",
+    "source": "tyn",
+    "startupScript": "boot.nss",
+    "vertical": false
+  }
+}

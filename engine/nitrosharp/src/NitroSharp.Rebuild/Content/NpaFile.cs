@@ -14,7 +14,9 @@ public enum NpaEncryptionScheme
     // 装甲悪鬼村正 邪念編: same algorithm, different byte order table.
     MuramasaJyanen,
     // 鬼哭街 (2011 remake): its own byte order table and entry name key.
-    Kikokugai
+    Kikokugai,
+    // 斬魔大聖デモンベイン: same algorithm, different byte order table.
+    Demonbane
 }
 
 internal sealed class NpaFile : ArchiveFile
@@ -41,6 +43,12 @@ internal sealed class NpaFile : ArchiveFile
     [
         0x0F, 0x07, 0x07, 0x90, 0xF7, 0xF7, 0xF7, 0xF7,
         0xF2, 0x47, 0x47, 0x49, 0xC9, 0xC9, 0xC9, 0xC3
+    ];
+
+    private static ReadOnlySpan<byte> DemonbaneOrder =>
+    [
+        0x96, 0xB9, 0x47, 0x48, 0x99, 0x97, 0x9C, 0xAA,
+        0x88, 0xCA, 0xEA, 0x73, 0x73, 0x7B, 0xC9, 0xC6
     ];
 
     private static ReadOnlySpan<byte> BaseTable =>
@@ -327,6 +335,7 @@ internal sealed class NpaFile : ArchiveFile
             NpaEncryptionScheme.Muramasa => MuramasaOrder,
             NpaEncryptionScheme.MuramasaJyanen => MuramasaJyanenOrder,
             NpaEncryptionScheme.Kikokugai => KikokugaiOrder,
+            NpaEncryptionScheme.Demonbane => DemonbaneOrder,
             _ => throw new NotSupportedException($"Unsupported NPA encryption scheme '{scheme}'")
         };
         var table = new byte[256];

@@ -371,8 +371,16 @@ internal sealed partial class Builtins
             parent is RenderItem box ? box.Priority : 0,
             block, _ctx.FontSettings,
             maxWidth, maxHeight, lineSpacing);
+        StartAtWindow(text, parent);
         _world.AddEntity(text);
         text.SetAlias(EntityAlias.Parse(blockName));
+    }
+
+    // Positions are absolute once set, so loaded text starts where its window is.
+    // Later moves by an offset, or to a coordinate relative to the parent, then stay inside it.
+    internal static void StartAtWindow(RenderItem text, Entity? parent)
+    {
+        if (parent is RenderItem window) { text.Transform.Position = window.Transform.Position; }
     }
 
     internal DialogueText NewDialogueText(

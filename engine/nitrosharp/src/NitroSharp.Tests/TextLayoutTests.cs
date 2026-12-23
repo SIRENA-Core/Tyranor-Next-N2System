@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Numerics;
 using System.Linq;
 using System.Text;
 using NitroSharp.Text;
@@ -41,6 +42,17 @@ public class TextLayoutTests(FontContext context) : IClassFixture<FontContext>
         layout.Append(_rasterizer, Regular("\"より\"はいてない"));
         layout.Append(_rasterizer, Regular("\"の方がいいだろ？　それと同じことさ"));
         Assert.Equal(2, layout.Lines.Length);
+    }
+
+    [Fact]
+    public void TheTextIconFollowsTheLastCharacterOfTheLastWrittenLine()
+    {
+        TextLayout layout = Layout("深远深远。\n深渊。\n", null, null);
+
+        Vector2 after = NitroSharp.Graphics.DialogueText.AfterLastGlyph(layout)!.Value;
+
+        Assert.Equal(layout.Lines[1].Right, after.X);
+        Assert.True(after.Y > layout.Glyphs[0].Position.Y + 10);
     }
 
     [Fact]

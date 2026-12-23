@@ -311,16 +311,36 @@ internal sealed class DialogueText : RenderItem
         if (WaitingForInput && !NoIcon && _icon.Count > 0) { RenderIcon(ctx); }
     }
 
+    // Where the next character would go: right of the last line that has something on it, level
+    // with that line's tallest glyph (not a full stop, which sits low). A page may end in empty lines.
+    internal static Vector2? AfterLastGlyph(TextLayout layout)
+    {
+        ReadOnlySpan<Line> lines = layout.Lines;
+        for (int i = lines.Length - 1; i >= 0; i--)
+        {
+            float top = float.PositiveInfinity;
+            foreach (PositionedGlyph glyph in layout.Glyphs[lines[i].GlyphSpan])
+            {
+                if (!glyph.IsWhitespace) { top = MathF.Min(top, glyph.Position.Y); }
+            }
+            if (!float.IsPositiveInfinity(top)) { return new Vector2(lines[i].Right, top); }
+        }
+        return null;
+    }
+
     private void RenderIcon(GameContext ctx)
     {
         RenderContext rc = ctx.RenderContext;
         AssetRef<Texture> frame = _icon[(int)(_iconTime / IconFrameTime) % _icon.Count];
         Texture texture = rc.Content.Get(frame);
-        var position = new Vector3(
-            ctx.VM.GetGlobal("SYSTEM_position_x_text_icon").AsNumber() ?? 0,
-            ctx.VM.GetGlobal("SYSTEM_position_y_text_icon").AsNumber() ?? 0,
-            0);
         var size = new DesignSize(texture.Width, texture.Height);
+        float? x = ctx.VM.GetGlobal("SYSTEM_position_x_text_icon").AsNumber();
+        float? y = ctx.VM.GetGlobal("SYSTEM_position_y_text_icon").AsNumber();
+        // A script that names no position wants the icon after the last character.
+        Vector2 end = (x ?? 0) == 0 && (y ?? 0) == 0 && AfterLastGlyph(_layout) is { } after
+            ? new Vector2(Transform.Position.X, Transform.Position.Y) + after
+            : default;
+        var position = end != default ? new Vector3(end, 0) : new Vector3(x ?? 0, y ?? 0, 0);
         Transform placed = Transform.Default;
         placed.Position = position;
         var quad = QuadPrimitive.Create(
