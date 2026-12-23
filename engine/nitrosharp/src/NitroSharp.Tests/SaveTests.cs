@@ -60,6 +60,19 @@ public sealed partial class SaveTests : IDisposable
     }
 
     [Fact]
+    public void ModulesAreFoundInAnyCase()
+    {
+        using var game = new Harness(_root, modules: new Dictionary<string, string>
+        {
+            ["sys_menu.nss"] = "chapter main { $menu = 1; }"
+        });
+        // One compiled at startup and one on demand.
+        Assert.NotNull(game.Vm.CreateThread("Game", "main"));
+        Assert.NotNull(game.Vm.CreateThread("sys_Menu", "main"));
+        Assert.NotNull(game.Vm.CreateThread("sys_menu", "main"));
+    }
+
+    [Fact]
     public void ColdStartRestoresVariablesArraysThreadAndEntities()
     {
         using var game = new Harness(_root);

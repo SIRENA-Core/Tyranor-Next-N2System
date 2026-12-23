@@ -30,7 +30,7 @@ public sealed partial class NsScriptVM
     public NsScriptVM(NsxModuleLocator moduleLocator, Stream globalsLookupTableStream)
     {
         _log = LogManager.GetLogger("VM");
-        _loadedModules = new Dictionary<string, NsxModule>(16);
+        _loadedModules = new Dictionary<string, NsxModule>(16, StringComparer.OrdinalIgnoreCase);
         _moduleLocator = moduleLocator;
         // Every script of a game shares these tables; tokens go up to short.MaxValue.
         _variables = new ConstantValue[short.MaxValue];
