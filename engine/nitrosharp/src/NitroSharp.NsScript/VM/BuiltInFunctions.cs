@@ -193,6 +193,10 @@ public abstract class BuiltInFunctions
     public virtual void SetNextFocus(in EntityQuery first, in EntityQuery second, NsFocusDirection focusDirection) { NotImplemented(); }
     public virtual void SelectEnd() { NotImplemented(); }
 
+    /// <summary>A layer that textures are created under; its position and depth are ignored.</summary>
+    public virtual void CreateCamera(in EntityPath path) { NotImplemented(); }
+    /// <summary>Camera motion is not implemented: the layer stays where it is.</summary>
+    public virtual void MoveCamera(in EntityQuery query) { NotImplemented(); }
     public virtual void CreateScrollbar(in EntityPath path, int priority, int x1, int y1, int x2, int y2, NsRational initialValue, NsScrollDirection scrollDirection, string knobImage) { NotImplemented(); }
     public virtual void SetScrollbar(in EntityQuery scrollbar, in EntityQuery parent) { NotImplemented(); }
     public virtual float GetScrollbarValue(in EntityQuery scrollbarEntity) => 0;

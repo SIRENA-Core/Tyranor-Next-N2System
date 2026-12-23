@@ -57,6 +57,20 @@ public sealed class UiScriptTests : IDisposable
     }
 
     [Fact]
+    public void CameraBuiltInsReachTheHost()
+    {
+        var builtins = Run("""
+            chapter main
+            {
+                CreateCamera("cam",0,0,250);
+                MoveCamera("@cam",500,@+210,@-150,@+150,Dxl1,true);
+            }
+            """);
+
+        Assert.Equal(["create", "move"], builtins.Cameras);
+    }
+
+    [Fact]
     public void RulerInsideABlockCommentDoesNotCloseIt()
     {
         // Shipped scripts comment out whole tails of dead code that contain "//====*/" rulers;
@@ -158,6 +172,9 @@ public sealed class UiScriptTests : IDisposable
         public List<(int, int)> FontColors { get; } = [];
         public List<string> Parts { get; } = [];
         public List<int> Waits { get; } = [];
+        public List<string> Cameras { get; } = [];
+        public override void CreateCamera(in EntityPath path) => Cameras.Add("create");
+        public override void MoveCamera(in EntityQuery query) => Cameras.Add("move");
         public List<string> Queries { get; } = [];
 
         public override void BeginSelect() { }

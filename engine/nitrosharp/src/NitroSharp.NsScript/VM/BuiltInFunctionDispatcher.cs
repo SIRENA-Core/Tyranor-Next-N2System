@@ -249,6 +249,12 @@ internal sealed class BuiltInFunctionDispatcher
             case BuiltInFunction.SetScrollSpeed:
                 _impl.SetScrollSpeed(args.TakeEntityQuery(), args.TakeInt());
                 break;
+            case BuiltInFunction.CreateCamera:
+                _impl.CreateCamera(args.TakeEntityPath());
+                break;
+            case BuiltInFunction.MoveCamera:
+                _impl.MoveCamera(args.TakeEntityQuery());
+                break;
             case BuiltInFunction.CreateScrollbar:
                 CreateScrollbar(ref args);
                 break;

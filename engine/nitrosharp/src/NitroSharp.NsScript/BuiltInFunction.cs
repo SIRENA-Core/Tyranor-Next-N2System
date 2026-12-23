@@ -92,6 +92,8 @@ public enum BuiltInFunction : byte
     ClearBacklog,
 
     CreateScrollbar,
+    CreateCamera,
+    MoveCamera,
     SetScrollbar,
     ScrollbarValue,
     SetScrollSpeed,
