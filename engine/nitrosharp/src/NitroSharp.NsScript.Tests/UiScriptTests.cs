@@ -36,6 +36,7 @@ public sealed class UiScriptTests : IDisposable
     {
         // The dispatcher skips the built-in with a warning, like any other malformed argument.
         Assert.Null(NsColor.TryFromString("nonsense"));
+        Assert.Equal(NsColor.White, NsColor.TryFromString("＃FFFFFF"));
         Assert.Throws<NsxArgumentException>(() => NsColor.FromString("nonsense"));
     }
 
@@ -54,6 +55,56 @@ public sealed class UiScriptTests : IDisposable
         Assert.Equal(
             [(0, 0xFFFFFF), (0xbb7420, 0xbb7420), (0, 0x000FFF)],
             builtins.FontColors);
+    }
+
+    [Fact]
+    public void CameraBuiltInsReachTheHost()
+    {
+        var builtins = Run("""
+            chapter main
+            {
+                CreateCamera("cam",0,0,250);
+                MoveCamera("@cam",500,@+210,@-150,@+150,Dxl1,true);
+            }
+            """);
+
+        Assert.Equal(["create 0 0 250", "move 500 @210 @-150 @150 500"], builtins.Cameras);
+    }
+
+    [Fact]
+    public void DrawEffectAndStencilOperandsReachTheHost()
+    {
+        var builtins = Run("""
+            chapter main
+            {
+                DrawEffect("pic", 1500, "HardSplit ", 0, 1000, Axl1);
+                CreateStencil("mask",0,center,InBottom,128,"cg/st/a.png",false);
+                CreateStencil("mask",20000i,0,0,1,"cg/st/b.png",false);
+                Rotate("pic", 500, @0, @0, @-4, 0, true);
+                WaitAction("pic", "nulll");
+                SetAlias("@pic", "@pic");
+            }
+            """);
+
+        Assert.Equal(["1500 HardSplit 0 1 0", "stencil 128 cg/st/a.png", "stencil 1 cg/st/b.png", "rotate Linear 500", "wait forever", "alias pic"], builtins.Effects);
+    }
+
+    [Fact]
+    public void ClearVariablesKeepsFlagsAndTheVariablesOfTheEngine()
+    {
+        var builtins = Run("""
+            chapter main
+            {
+                $done = 1; #seen = 1; $SYSTEM_text_interval = 48;
+                VariableValue($, "dynamic", 5);
+                ClearScore(LOCAL);
+                if($done || VariableValue($, "dynamic")){ SetAlias("a","leftover"); }
+                if(#seen && $SYSTEM_text_interval == 48){ SetAlias("a","kept"); }
+                if($done < 1){ SetAlias("a","zero"); }
+            }
+            """);
+
+        Assert.Equal(["alias kept", "alias zero"], builtins.Effects);
     }
 
     [Fact]
@@ -107,6 +158,28 @@ public sealed class UiScriptTests : IDisposable
         Assert.Equal([7, 8, 9], builtins.Waits);
     }
 
+    [Fact]
+    public void CaseLabelsNamedByVariablesMatchTheirValue()
+    {
+        // `case $name` waits on the choice the variable names, not on an entity called "$name".
+        var builtins = Run("""
+            chapter main
+            {
+                Array($choices,"first","other");
+                $name="second";
+                select
+                {
+                    case $choices[0] { Wait(1); }
+                    case $name { Wait(2); }
+                }
+                Wait(3);
+            }
+            """);
+
+        Assert.Equal(["first", "second"], builtins.Queries.Take(2));
+        Assert.Equal([2, 3], builtins.Waits);
+    }
+
     private Recorder Run(string script, bool runCodeBlocks = false)
     {
         File.WriteAllText(Path.Combine(_root, "script.nss"), script, Encoding.UTF8);
@@ -136,6 +209,46 @@ public sealed class UiScriptTests : IDisposable
         public List<(int, int)> FontColors { get; } = [];
         public List<string> Parts { get; } = [];
         public List<int> Waits { get; } = [];
+        public List<string> Cameras { get; } = [];
+        public List<string> Effects { get; } = [];
+
+        public override void CreateCamera(in EntityPath path, NsCoordinate x, NsCoordinate y, NsNumeric z)
+            => Cameras.Add($"create {x.Value.pos} {y.Value.pos} {z.Value}");
+
+        public override void MoveCamera(in EntityQuery query, TimeSpan duration, NsCoordinate x, NsCoordinate y,
+            NsNumeric z, NsEaseFunction easeFunction, TimeSpan waitTimeout)
+        {
+            Assert.True(x.Value.isRelative && y.Value.isRelative && z.IsDelta);
+            Cameras.Add($"move {duration.TotalMilliseconds} @{x.Value.pos} @{y.Value.pos} @{z.Value} {waitTimeout.TotalMilliseconds}");
+        }
+
+        public override void DrawEffect(in EntityQuery query, TimeSpan duration, string effect, NsRational startAmplitude,
+            NsRational endAmplitude, NsEaseFunction easeFunction, TimeSpan waitTimeout)
+            => Effects.Add($"{duration.TotalMilliseconds} {effect.Trim()} {(float)startAmplitude.Rebase(1)} {(float)endAmplitude.Rebase(1)} {waitTimeout.TotalMilliseconds}");
+
+        public override void CreateStencil(in EntityPath path, int priority, NsCoordinate x, NsCoordinate y, int threshold, string imagePath, bool inheritTransform)
+            => Effects.Add($"stencil {threshold} {imagePath}");
+
+        public override void Rotate(in EntityQuery query, TimeSpan duration, NsNumeric dstRotationX, NsNumeric dstRotationY,
+            NsNumeric dstRotationZ, NsEaseFunction easeFunction, TimeSpan waitTimeout)
+            => Effects.Add($"rotate {easeFunction} {waitTimeout.TotalMilliseconds}");
+
+        public override void WaitAction(in EntityQuery query, TimeSpan? timeout)
+            => Effects.Add(timeout is null ? "wait forever" : $"wait {timeout}");
+
+        public override void SetAlias(in EntityQuery query, in EntityAlias alias) => Effects.Add($"alias {alias}");
+
+        public override void ClearScore(bool global) => Machine.ClearVariables(global);
+        public List<string> Queries { get; } = [];
+
+        public override void BeginSelect() { }
+        public override void SelectEnd() { }
+
+        public override bool HandleInputEvents(in EntityQuery uiElementPath)
+        {
+            Queries.Add(uiElementPath.Parts[0].Pattern.ToString()!);
+            return Queries.Count == 2;
+        }
         private DialogueBlockRef? _block;
 
         public override void SetFont(string family, uint size, NsColor color, NsColor outlineColor,

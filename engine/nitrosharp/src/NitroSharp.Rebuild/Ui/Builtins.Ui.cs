@@ -5,6 +5,7 @@ using NitroSharp.Common;
 using NitroSharp.Content;
 using NitroSharp.Graphics;
 using NitroSharp.Input;
+using NitroSharp.Media;
 using NitroSharp.NsScript;
 using NitroSharp.NsScript.Primitives;
 using NitroSharp.NsScript.VM;
@@ -101,8 +102,16 @@ internal sealed partial class Builtins
         {
             Entity entity = _disused[i];
             bool attached = IsAttached(entity);
-            if (attached && IsBusy(entity)) { continue; }
-            if (attached) { _world.DestroyEntity(entity); }
+            if (attached && entity is IMediaEntity media)
+            {
+                if (!media.IsMediaFinished) { continue; }
+                _world.RetireMedia(media);
+            }
+            else if (attached)
+            {
+                if (IsBusy(entity)) { continue; }
+                _world.DestroyEntity(entity);
+            }
             _disused.RemoveAt(i);
         }
     }
@@ -153,19 +162,54 @@ internal sealed partial class Builtins
             WarnMissingTexture(imagePath);
             return;
         }
-        _world.AddEntity(new AlphaMask(name, parent, priority, imagePath, texture))
+        _world.AddEntity(new AlphaMask(name, parent, priority, imagePath, texture) { IsContainer = inheritTransform })
             .WithPosition(_ctx.RenderContext, x, y);
     }
 
     public override void CreateEffect(in EntityPath entityPath, int priority, NsCoordinate x, NsCoordinate y, uint width, uint height, string effectName)
     {
         if (!ResolveEntityPath(entityPath, out EntityName name, out Entity? parent)) { return; }
-        if (BackdropEffect.ToneOf(effectName) == 0 && !effectName.Equals("Plain", StringComparison.OrdinalIgnoreCase))
+        effectName = effectName.Trim();
+        var size = new DesignSize(width, height);
+        RenderItem effect;
+        if (ParticleSettings.For(effectName, EffectVariable) is { } particles)
         {
-            WarnUnsupported($"CreateEffect {effectName}");
+            effect = new ParticleEffect(name, parent, priority, size, particles, _ctx.Content);
         }
-        _world.AddEntity(new BackdropEffect(name, parent, priority, new DesignSize(width, height), effectName))
+        else
+        {
+            if (!BackdropEffect.IsKnown(effectName)) { WarnUnsupported($"CreateEffect {effectName}"); }
+            effect = new BackdropEffect(name, parent, priority, size, effectName,
+                EffectVariable("lens_curvature").AsNumber() ?? 1000, EffectVariable("lens_distance").AsNumber() ?? 10);
+        }
+        _world.AddEntity(effect).WithPosition(_ctx.RenderContext, x, y);
+
+        ConstantValue EffectVariable(string variable) => _ctx.VM.GetGlobal("SYSTEM_effect_" + variable);
+    }
+
+    public override void CreateStencil(in EntityPath entityPath, int priority, NsCoordinate x, NsCoordinate y, int threshold, string imagePath, bool inheritTransform)
+    {
+        if (!ResolveEntityPath(entityPath, out EntityName name, out Entity? parent)) { return; }
+        if (_ctx.Content.RequestTexture(imagePath) is not { } texture)
+        {
+            WarnMissingTexture(imagePath);
+            return;
+        }
+        _world.AddEntity(new AlphaMask(name, parent, priority, imagePath, texture, Math.Clamp(threshold, 1, 255))
+            { IsContainer = inheritTransform })
             .WithPosition(_ctx.RenderContext, x, y);
+    }
+
+    public override void DrawEffect(in EntityQuery query, TimeSpan duration, string effect, NsRational startAmplitude, NsRational endAmplitude, NsEaseFunction easeFunction, TimeSpan waitTimeout)
+    {
+        DistortionKind kind = Distortion.Parse(effect);
+        if (kind == DistortionKind.None && effect.Trim() is { Length: > 0 } name) { WarnUnsupported($"DrawEffect {name}"); }
+        ForEachItem(query, item => item.Distortion = kind == DistortionKind.None
+            ? null
+            : new Distortion(kind, startAmplitude.Rebase(1.0f), endAmplitude.Rebase(1.0f), duration, easeFunction));
+        _animated = true;
+        // The distortion goes on afterwards, so it is the time that is waited for.
+        if (waitTimeout > TimeSpan.Zero) { Wait(waitTimeout); }
     }
 
     public override void BoxBlur(in EntityQuery query, uint nbPasses)

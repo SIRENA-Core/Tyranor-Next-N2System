@@ -16,7 +16,8 @@
       "layout": "npa",
       "noneOf": [
         "bgm.afs",
-        "script.mpk"
+        "script.mpk",
+        "dx/mv_ex01.ngs"
       ]
     },
     "dev.contentRoot": "content",

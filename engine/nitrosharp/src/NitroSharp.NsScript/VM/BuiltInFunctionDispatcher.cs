@@ -249,6 +249,13 @@ internal sealed class BuiltInFunctionDispatcher
             case BuiltInFunction.SetScrollSpeed:
                 _impl.SetScrollSpeed(args.TakeEntityQuery(), args.TakeInt());
                 break;
+            case BuiltInFunction.CreateCamera:
+                _impl.CreateCamera(
+                    args.TakeEntityPath(), args.TakeCoordinate(), args.TakeCoordinate(), args.TakeNumeric());
+                break;
+            case BuiltInFunction.MoveCamera:
+                MoveCamera(ref args);
+                break;
             case BuiltInFunction.CreateScrollbar:
                 CreateScrollbar(ref args);
                 break;
@@ -350,8 +357,7 @@ internal sealed class BuiltInFunctionDispatcher
                 _impl.MoviePlay(args.TakeString(), args.TakeBool());
                 break;
             case BuiltInFunction.DrawEffect:
-                SkipAll(ref args);
-                _impl.DrawEffect();
+                DrawEffect(ref args);
                 break;
             case BuiltInFunction.EnableDirect3DHAL:
                 SkipAll(ref args);
@@ -400,8 +406,14 @@ internal sealed class BuiltInFunctionDispatcher
                 break;
             }
             case BuiltInFunction.CreateStencil:
-                SkipAll(ref args);
-                _impl.CreateStencil();
+                _impl.CreateStencil(
+                    args.TakeEntityPath(),
+                    priority: args.TakeInt(),
+                    x: args.TakeCoordinate(),
+                    y: args.TakeCoordinate(),
+                    threshold: args.TakeInt(),
+                    imagePath: args.TakeString(),
+                    inheritTransform: args.TakeBool());
                 break;
             case BuiltInFunction.CreateSurface:
                 SkipAll(ref args);
@@ -761,9 +773,9 @@ internal sealed class BuiltInFunctionDispatcher
     private void WaitAction(ref ArgConsumer args)
     {
         EntityQuery query = args.TakeEntityQuery();
-        TimeSpan ts = args.TakeTimeSpan();
-        TimeSpan? tsOpt = ts > TimeSpan.Zero ? ts : null;
-        _impl.WaitAction(query, tsOpt);
+        // Anything but a number means no time limit; scripts also contain "nulll".
+        float limit = args.TakeOpt(ConstantValue.Null).AsNumber() ?? 0;
+        _impl.WaitAction(query, limit > 0 ? TimeSpan.FromMilliseconds(limit) : null);
     }
 
     private void CreateName(ref ArgConsumer args)
@@ -998,6 +1010,28 @@ internal sealed class BuiltInFunctionDispatcher
             easeFunction,
             waitTimeout
         );
+    }
+
+    private void MoveCamera(ref ArgConsumer args)
+    {
+        EntityQuery query = args.TakeEntityQuery();
+        TimeSpan duration = args.TakeTimeSpan();
+        NsCoordinate x = args.TakeCoordinate();
+        NsCoordinate y = args.TakeCoordinate();
+        NsNumeric z = args.TakeNumeric();
+        (NsEaseFunction easeFunction, TimeSpan waitTimeout) = args.TakeEaseAndWait(duration);
+        _impl.MoveCamera(query, duration, x, y, z, easeFunction, waitTimeout);
+    }
+
+    private void DrawEffect(ref ArgConsumer args)
+    {
+        EntityQuery query = args.TakeEntityQuery();
+        TimeSpan duration = args.TakeTimeSpan();
+        string effect = args.TakeString();
+        NsRational start = args.TakeRational();
+        NsRational end = args.TakeRational();
+        (NsEaseFunction easeFunction, TimeSpan waitTimeout) = args.TakeEaseAndWait(duration);
+        _impl.DrawEffect(query, duration, effect, start, end, easeFunction, waitTimeout);
     }
 
     private void Fade(ref ArgConsumer args)
@@ -1389,7 +1423,7 @@ internal sealed class BuiltInFunctionDispatcher
             => EntityPath.TryParse(TakeString()) ?? throw new NsxArgumentException("Malformed entity path.");
 
         public EntityAlias TakeEntityAlias()
-            => EntityAlias.TryParse(TakeString()) ?? throw new NsxArgumentException("Malformed entity alias.");
+            => EntityAlias.TryParse(TakeString().TrimStart('@')) ?? throw new NsxArgumentException("Malformed entity alias.");
 
         public EntityQuery TakeEntityQuery()
             => EntityQuery.TryParse(TakeString()) ?? throw new NsxArgumentException("Malformed entity query.");
@@ -1413,10 +1447,18 @@ internal sealed class BuiltInFunctionDispatcher
             {
                 BuiltInType.Numeric => (int)arg.AsNumber()!.Value,
                 BuiltInType.Boolean => (int)arg.AsNumber()!.Value,
-                BuiltInType.String when int.TryParse(arg.AsString()!, out int val) => val,
+                BuiltInType.String when TryParseLeadingInt(arg.AsString()!, out int val) => val,
                 BuiltInType.Null => 0,
                 _ => UnexpectedType<int>(arg.Type)
             };
+
+            // Typing slips such as 20000i.
+            static bool TryParseLeadingInt(string text, out int value)
+            {
+                int end = text.StartsWith('-') ? 1 : 0;
+                while (end < text.Length && char.IsAsciiDigit(text[end])) { end++; }
+                return int.TryParse(text.AsSpan(0, end), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+            }
         }
 
         public float TakeNumber()
@@ -1514,7 +1556,8 @@ internal sealed class BuiltInFunctionDispatcher
             {
                 BuiltInType.BuiltInConstant
                     => EnumConversions.ToEaseFunction(val.AsBuiltInConstant()!.Value),
-                BuiltInType.Null => NsEaseFunction.Linear,
+                // Null, but also a plain 0: Rotate("@CPCenter",500,@0,@0,@-4,0,true).
+                BuiltInType.Null or BuiltInType.Numeric or BuiltInType.Boolean => NsEaseFunction.Linear,
                 _ => UnexpectedType<NsEaseFunction>(val.Type)
             };
         }

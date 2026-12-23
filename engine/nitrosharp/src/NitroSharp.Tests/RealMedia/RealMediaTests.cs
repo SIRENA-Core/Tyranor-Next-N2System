@@ -117,6 +117,31 @@ public sealed class RealMediaTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DisposingWhileDecodingLeavesNoUnobservedException()
+    {
+        var unobserved = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        void Record(object? sender, UnobservedTaskExceptionEventArgs e) => unobserved.Enqueue(e.Exception);
+        TaskScheduler.UnobservedTaskException += Record;
+        try
+        {
+            for (int i = 0; i < 30; i++)
+            {
+                Sound sound = Create(seconds: 5.0);
+                sound.Play();
+                await Task.Delay(i % 10);
+                Task disposal = sound.Stream.DisposalTask;
+                sound.Dispose();
+                await sound.Stream.DisposalTask;
+                await disposal;
+            }
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        finally { TaskScheduler.UnobservedTaskException -= Record; }
+        Assert.DoesNotContain(unobserved, e => e.ToString().Contains("ChannelClosedException"));
+    }
+
+    [Fact]
     public async Task StopOrDisposeDuringARebuildWins()
     {
         for (int i = 0; i < 20; i++)

@@ -246,6 +246,9 @@ namespace NitroSharp.NsScript
             {
                 BuiltInType.Boolean => _numericValue > 0,
                 BuiltInType.Numeric => FloatValue > 0,
+                // "if(!$choice)" asks whether a name has been stored yet.
+                BuiltInType.String => _stringValue!.Length > 0
+                    && !_stringValue.Equals("false", StringComparison.OrdinalIgnoreCase),
                 _ => null
             };
         }
@@ -322,6 +325,8 @@ namespace NitroSharp.NsScript
         /// </summary>
         public ConstantValue ToNumericOperand()
         {
+            // A variable nothing was stored in counts as 0.
+            if (Type is BuiltInType.Null or BuiltInType.Uninitialized) { return Number(0); }
             if (Type != BuiltInType.Array) { return this; }
             ConstantValue scalar = TryGetArrayScalar(out ConstantValue found) ? found : Number(0);
             return scalar.AsNumber() is null ? Number(0) : scalar;
@@ -370,6 +375,12 @@ namespace NitroSharp.NsScript
             if (left.IsString && right.IsString)
             {
                 return left._stringValue!.Equals(right._stringValue!);
+            }
+            // "BLACK" is compiled to the constant in a comparison but stays a string as an argument.
+            if ((left.AsBuiltInConstant() ?? right.AsBuiltInConstant()) is { } constant
+                && (left.AsString() ?? right.AsString()) is { } name)
+            {
+                return Compiler.WellKnownSymbols.LookupBuiltInConstant(name) == constant;
             }
             if (left.Type == right.Type && left.Type is BuiltInType.Array or BuiltInType.Sigil)
             {

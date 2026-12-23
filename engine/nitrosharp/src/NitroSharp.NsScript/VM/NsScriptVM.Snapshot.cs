@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
 using MessagePack;
 using NitroSharp.NsScript.Primitives;
 using NitroSharp.NsScript.Syntax;
@@ -49,6 +50,23 @@ public sealed class VmGlobals
 
 public sealed partial class NsScriptVM
 {
+    /// <summary>
+    /// ClearScore: forgets the "$" variables of the scripts (or their "#" flags). The engine's own
+    /// "SYSTEM_" ones stay.
+    /// </summary>
+    public void ClearVariables(bool flags)
+    {
+        ConstantValue[] table = flags ? _flags : _variables;
+        foreach ((string name, int index) in flags ? GlobalsLookup.Flags : GlobalsLookup.Variables)
+        {
+            if (!IsSystemName(name)) { table[index] = default; }
+        }
+        Dictionary<string, ConstantValue> dynamic = flags ? _dynamicFlags : _dynamicVariables;
+        foreach (string name in dynamic.Keys.Where(static x => !IsSystemName(x)).ToArray()) { dynamic.Remove(name); }
+
+        static bool IsSystemName(string name) => name.StartsWith("SYSTEM_", StringComparison.Ordinal);
+    }
+
     /// <summary>Snapshot of the scalar variables whose names start with <paramref name="prefix"/>.</summary>
     public Dictionary<string, ConstantValue> CaptureVariables(string prefix)
     {

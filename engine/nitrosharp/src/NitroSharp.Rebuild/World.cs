@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using NitroSharp.Common;
+using NitroSharp.Media;
 using NitroSharp.NsScript;
 
 namespace NitroSharp;
@@ -66,14 +67,33 @@ internal sealed partial class World : EntityScope
             if (skipLockedWildcard && wildcard && IsLocked(entity)) { continue; }
             DestroyEntity(entity);
         }
+    }
 
-        static bool IsLocked(Entity entity)
+    private static bool IsLocked(Entity entity)
+    {
+        for (Entity? current = entity; current is not null; current = current.Parent)
         {
-            for (Entity? current = entity; current is not null; current = current.Parent)
-            {
-                if (current.IsLocked) { return true; }
-            }
-            return false;
+            if (current.IsLocked) { return true; }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Ends a Disused sound or movie that has finished. Scripts create and lock their music
+    /// once for the whole game and mark it Disused on every play, so a locked entity is only
+    /// stopped and can be played again.
+    /// </summary>
+    public void RetireMedia(IMediaEntity media)
+    {
+        var entity = (Entity)media;
+        if (IsLocked(entity))
+        {
+            media.Stop();
+            entity.ClearDestroyWhenIdle();
+        }
+        else
+        {
+            DestroyEntity(entity);
         }
     }
 

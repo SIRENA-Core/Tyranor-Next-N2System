@@ -60,6 +60,10 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
 
     public bool IsMediaPlaying => Stream.IsPlaying;
 
+    public bool IsMediaFinished => !_scriptPaused && !IsMediaPlaying;
+
+    public bool IsLooping => Stream.Looping;
+
     public override bool IsBusy
         => base.IsBusy || _volumeAnimation is not null || (IsMediaPlaying && !Stream.Looping);
     public ZeroLog.Log Log { get; }
@@ -124,7 +128,7 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
         (Texture luma, Texture chroma) = Stream.VideoFrames.GetDeviceTextures();
         VideoShaderResources shaderResources = renderContext.ShaderResources.Video;
         DesignSize size = GetSize(renderContext);
-        Matrix4x4 transform = renderContext.GetTransformMatrix(Transform, size, useScaling: true, aligned: false);
+        if (!TryGetScreenMatrix(renderContext, size, Pivot, out Matrix4x4 transform)) { return; }
         QuadPrimitive quad = QuadPrimitive.Create(
             size,
             transform,
@@ -208,7 +212,8 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
 
     public override bool Request(NsEntityAction action)
     {
-        if (base.Request(action)) { return true; }
+        // Stop, Pause and Resume also mean the motion of the picture, which the base class handles.
+        bool handled = base.Request(action);
         switch (action)
         {
             case NsEntityAction.Play:
@@ -218,14 +223,18 @@ internal sealed class Video : RenderItem, IVolumeTarget, IMediaEntity
                 Stop();
                 return true;
             case NsEntityAction.Pause:
-            case NsEntityAction.Suspend:
                 Pause();
+                return true;
+            case NsEntityAction.Suspend:
+            case NsEntityAction.EntrustSuspend:
+                // Whether playback has to stop while the game is not in front. The host always
+                // does that; the end roll sends this to a song that must be heard.
                 return true;
             case NsEntityAction.Resume:
                 Resume();
                 return true;
             default:
-                return false;
+                return handled;
         }
     }
 

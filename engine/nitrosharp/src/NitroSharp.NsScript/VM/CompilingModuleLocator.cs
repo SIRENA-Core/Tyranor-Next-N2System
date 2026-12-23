@@ -51,6 +51,8 @@ public sealed class CompilingModuleLocator : NsxModuleLocator, IDisposable
 
     public override Stream OpenModule(string name)
     {
+        // Scripts spell file names in any case; modules are kept under the real one.
+        name = ResolveModule(name) ?? name;
         if (!_compiled.TryGetValue(name, out byte[]? bytes))
         {
             if (File.Exists(DiskPath(name)))

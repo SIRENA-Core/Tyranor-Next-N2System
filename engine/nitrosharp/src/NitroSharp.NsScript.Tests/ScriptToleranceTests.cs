@@ -68,6 +68,26 @@ public sealed class ScriptToleranceTests
     }
 
     [Fact]
+    public void StringsAreTrueUnlessEmptyAndEqualTheConstantTheyName()
+    {
+        RecordingBuiltins builtins = Run("""
+            chapter main
+            {
+                $choice = "ask";
+                if(!$choice){ SetTone("a", Sepia); }
+                $choice = "";
+                if(!$choice){ SetTone("a", Monochrome); }
+                Array($roll, "BLACK", "WHITE");
+                $back = $roll[0];
+                if($back == "WHITE"){ SetTone("a", Sepia); }
+                if($back == "BLACK"){ SetTone("a", NegaPosi); }
+            }
+            """);
+
+        Assert.Equal([NsTone.Monochrome, NsTone.NegaPositive], builtins.Tones);
+    }
+
+    [Fact]
     public void EveryShadeGradeMapsToABlurPassCount()
     {
         RecordingBuiltins builtins = Run("""
@@ -206,6 +226,22 @@ public sealed class ScriptToleranceTests
     {
         MarkupContent content = MarkupContent.Parse("<FONT size=\"32\">喂!!</Font>", out _);
         Assert.Equal("喂!!", Flatten(content));
+    }
+
+    [Fact]
+    public void QuotedAttributeValuesKeepTheirSpaces()
+    {
+        MarkupContent content = MarkupContent.Parse("<RUBY text=\"law and justice\">法与正义</RUBY>。", out _);
+        var ruby = Assert.IsType<RubyElement>(content.Children[0]);
+        Assert.Equal("law and justice", ruby.RubyText);
+        Assert.Equal("法与正义。", Flatten(content));
+    }
+
+    [Fact]
+    public void StrayWordsInsideATagDoNotBreakTheLine()
+    {
+        MarkupContent content = MarkupContent.Parse("<RUBY TEXT=\"a\"DVD\"\">影碟</RUBY>。", out _);
+        Assert.Equal("影碟。", Flatten(content));
     }
 
     private static string Flatten(MarkupNode node)

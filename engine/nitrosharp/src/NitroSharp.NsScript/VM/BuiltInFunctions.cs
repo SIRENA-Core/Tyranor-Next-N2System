@@ -193,6 +193,9 @@ public abstract class BuiltInFunctions
     public virtual void SetNextFocus(in EntityQuery first, in EntityQuery second, NsFocusDirection focusDirection) { NotImplemented(); }
     public virtual void SelectEnd() { NotImplemented(); }
 
+    /// <summary>A camera looking at what is created under it, whose priority is its depth.</summary>
+    public virtual void CreateCamera(in EntityPath path, NsCoordinate x, NsCoordinate y, NsNumeric z) { NotImplemented(); }
+    public virtual void MoveCamera(in EntityQuery query, TimeSpan duration, NsCoordinate x, NsCoordinate y, NsNumeric z, NsEaseFunction easeFunction, TimeSpan waitTimeout) { NotImplemented(); }
     public virtual void CreateScrollbar(in EntityPath path, int priority, int x1, int y1, int x2, int y2, NsRational initialValue, NsScrollDirection scrollDirection, string knobImage) { NotImplemented(); }
     public virtual void SetScrollbar(in EntityQuery scrollbar, in EntityQuery parent) { NotImplemented(); }
     public virtual float GetScrollbarValue(in EntityQuery scrollbarEntity) => 0;
@@ -242,7 +245,8 @@ public abstract class BuiltInFunctions
     /// Both values wait for playback to finish.
     /// </summary>
     public virtual void MoviePlay(string path, bool skippable) { NotImplemented(); }
-    public virtual void DrawEffect() { NotImplemented(); }
+    /// <summary>Distorts the picture itself; the amplitudes are in thousandths and the last one stays.</summary>
+    public virtual void DrawEffect(in EntityQuery query, TimeSpan duration, string effect, NsRational startAmplitude, NsRational endAmplitude, NsEaseFunction easeFunction, TimeSpan waitTimeout) { NotImplemented(); }
     public virtual void EnableDirect3DHAL() { NotImplemented(); }
     public virtual void System(ReadOnlySpan<ConstantValue> args) { NotImplemented(); }
     public virtual void Message(ReadOnlySpan<ConstantValue> args) { NotImplemented(); }
@@ -256,7 +260,8 @@ public abstract class BuiltInFunctions
 
     /// <summary>A scene ran to its end.</summary>
     public virtual void SceneCompleted(string moduleName, string sceneName) { }
-    public virtual void CreateStencil() { NotImplemented(); }
+    /// <summary>Children only show where the alpha of the image reaches the threshold (0-255).</summary>
+    public virtual void CreateStencil(in EntityPath path, int priority, NsCoordinate x, NsCoordinate y, int threshold, string imagePath, bool inheritTransform) { NotImplemented(); }
     public virtual void CreateSurface() { NotImplemented(); }
     public virtual void SetSurface() { NotImplemented(); }
     public virtual void TextureRoll00H() { NotImplemented(); }

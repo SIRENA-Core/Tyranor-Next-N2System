@@ -16,9 +16,10 @@ cd "$src/engine"
 export PATH="$HOME/n2/spv/usr/bin:$PATH"
 bash "$root/tools/nitrosharp/shaders.sh"
 rid=linux-bionic-arm64
+aarch64-linux-android30-clang -std=c17 -fPIC -O2 -Wall -Werror -c host-build/suspend.c -o "$src/suspend.o"
 dotnet publish host-build/Host.csproj -c Release -m:2 -r "$rid" \
     -p:NativeRid="$rid" -p:NuGetAudit=false -p:SysRoot="$ndk/sysroot" \
-    -p:CppCompilerAndLinker=clang -o "$src/output"
+    -p:CppCompilerAndLinker=clang -p:SuspendObject="$src/suspend.o" -o "$src/output"
 cp "$src/output/n2system.so" "$out/libn2system.so"
 mkdir -p "$licenses/fonts"
 cp fonts/LICENSE* "$licenses/fonts/"

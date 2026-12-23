@@ -30,7 +30,7 @@ public sealed partial class NsScriptVM
     public NsScriptVM(NsxModuleLocator moduleLocator, Stream globalsLookupTableStream)
     {
         _log = LogManager.GetLogger("VM");
-        _loadedModules = new Dictionary<string, NsxModule>(16);
+        _loadedModules = new Dictionary<string, NsxModule>(16, StringComparer.OrdinalIgnoreCase);
         _moduleLocator = moduleLocator;
         // Every script of a game shares these tables; tokens go up to short.MaxValue.
         _variables = new ConstantValue[short.MaxValue];
@@ -402,6 +402,14 @@ public sealed partial class NsScriptVM
                     bool pressed = builtins.HandleInputEvents(EntityQuery.Parse(choice));
                     evalStack.Push(ConstantValue.Boolean(pressed));
                     thread.SelectResult |= pressed;
+                    break;
+                case Opcode.IsPressedIndirect:
+                    ConstantValue label = evalStack.Pop();
+                    string name = label.Type == BuiltInType.Null ? "" : label.ConvertToString();
+                    bool hit = EntityQuery.TryParse(name) is { } query
+                        && builtins.HandleInputEvents(query);
+                    evalStack.Push(ConstantValue.Boolean(hit));
+                    thread.SelectResult |= hit;
                     break;
                 case Opcode.SelectLoopEnd:
                     evalStack.Push(ConstantValue.Boolean(thread.SelectResult));

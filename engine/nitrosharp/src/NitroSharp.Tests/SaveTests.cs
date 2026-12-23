@@ -60,6 +60,61 @@ public sealed partial class SaveTests : IDisposable
     }
 
     [Fact]
+    public void ALoadBringsBackTheCameraAndTheEffects()
+    {
+        using var game = new Harness(_root);
+        game.RunToInput();
+        World world = game.Host.World;
+        var camera = new Camera("cam", world.MainProcess.MainThread);
+        camera.MoveTo(NsCoordinate.FromValue(ConstantValue.Number(30)), default, new NsNumeric(500, false), TimeSpan.Zero, default);
+        camera.MoveTo(NsCoordinate.FromValue(ConstantValue.Delta(100)), default, new NsNumeric(300, true), TimeSpan.FromSeconds(1), default);
+        camera.Advance(0);
+        camera.Advance(500);
+        world.AddEntity(camera);
+        var snow = world.AddEntity(new ParticleEffect("snow", world.MainProcess.MainThread, 800, new DesignSize(1024, 580),
+            new ParticleSettings(false, "cg/a.png", 15, 4, 64, default), null));
+        snow.Transform.Position = new Vector3(5, 6, 0);
+        world.AddEntity(new BackdropEffect("lens", world.MainProcess.MainThread, 900, new DesignSize(10, 10), "Lens"));
+        world.BeginFrame();
+        Register(game);
+        Assert.True(game.Saves.Save(4));
+
+        using var cold = new Harness(_root);
+        Register(cold);
+        Assert.True(cold.Saves.Load(4));
+        World loaded = cold.Host.World;
+        var restored = Assert.IsType<Camera>(loaded.Get(EntityPath.Parse("cam")));
+        Assert.Equal(new Vector3(80, 0, 650), restored.Position);
+        Assert.True(restored.IsAnimationActive(AnimationKind.Move));
+        restored.Advance(500);
+        Assert.Equal(new Vector3(130, 0, 800), restored.Position);
+        var effect = Assert.IsType<ParticleEffect>(loaded.Get(EntityPath.Parse("snow")));
+        Assert.Equal(15, effect.Particles.Length);
+        Assert.Equal(new Vector3(5, 6, 0), effect.Transform.Position);
+        Assert.Equal("Lens", Assert.IsType<BackdropEffect>(loaded.Get(EntityPath.Parse("lens"))).Effect);
+
+        static void Register(Harness harness)
+        {
+            harness.Saves.RegisterEntity(Camera.EntityKind, Camera.Load);
+            harness.Saves.RegisterEntity(BackdropEffect.EntityKind, BackdropEffect.Load);
+            harness.Saves.RegisterEntity(ParticleEffect.EntityKind, (n, p, r) => ParticleEffect.Load(n, p, r, null));
+        }
+    }
+
+    [Fact]
+    public void ModulesAreFoundInAnyCase()
+    {
+        using var game = new Harness(_root, modules: new Dictionary<string, string>
+        {
+            ["sys_menu.nss"] = "chapter main { $menu = 1; }"
+        });
+        // One compiled at startup and one on demand.
+        Assert.NotNull(game.Vm.CreateThread("Game", "main"));
+        Assert.NotNull(game.Vm.CreateThread("sys_Menu", "main"));
+        Assert.NotNull(game.Vm.CreateThread("sys_menu", "main"));
+    }
+
+    [Fact]
     public void ColdStartRestoresVariablesArraysThreadAndEntities()
     {
         using var game = new Harness(_root);

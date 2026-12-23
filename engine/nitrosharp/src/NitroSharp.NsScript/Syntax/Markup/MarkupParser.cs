@@ -254,7 +254,7 @@ namespace NitroSharp.NsScript.Syntax.Markup
             TextSpan span = CurrentLexemeSpan;
             string name = Text.Substring(span.Start, span.Length);
             var attributes = new AttributeListBuilder();
-            while ((c = PeekChar()) != '>')
+            while ((c = PeekChar()) != '>' && c != EofCharacter)
             {
                 if (c == ' ' || SyntaxFacts.IsNewLine(c))
                 {
@@ -274,18 +274,22 @@ namespace NitroSharp.NsScript.Syntax.Markup
         {
             char c;
             StartScanning();
-            while (PeekChar() != '=')
+            while ((c = PeekChar()) != '=' && c != '>' && c != EofCharacter)
             {
                 AdvanceChar();
             }
             TextSpan span = CurrentLexemeSpan;
             string key = Text.Substring(span.Start, span.Length);
 
+            // Shipped text has stray words inside tags; they are attributes with no value.
+            if (PeekChar() != '=') { return (key, ""); }
             EatChar('=');
+            bool quoted = PeekChar() == '"';
             TryEatChar('"');
 
             StartScanning();
-            while ((c = PeekChar()) != '"' && c != '>' && c != ' ')
+            // A quoted value may contain spaces: <RUBY text="law and justice">.
+            while ((c = PeekChar()) != '"' && c != '>' && c != EofCharacter && (quoted || c != ' '))
             {
                 AdvanceChar();
             }

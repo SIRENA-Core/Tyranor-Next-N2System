@@ -37,6 +37,10 @@ internal sealed partial class GameContext : ISaveHost
         Saves.Register(Builtins.Backlog);
         Saves.RegisterEntity(Sound.EntityKind, (name, parent, reader)
             => Sound.Load(name, parent, reader, AudioContext, Content.TryOpenStream, RootLog));
+        Saves.RegisterEntity(Camera.EntityKind, Camera.Load);
+        Saves.RegisterEntity(BackdropEffect.EntityKind, BackdropEffect.Load);
+        Saves.RegisterEntity(AlphaMask.EntityKind, (name, parent, reader) => AlphaMask.Load(name, parent, reader, Content));
+        Saves.RegisterEntity(ParticleEffect.EntityKind, (name, parent, reader) => ParticleEffect.Load(name, parent, reader, Content));
         Saves.LoadGlobals();
         ApplySystemIni();
         VM.SystemVariables.SavePath = ConstantValue.String(SaveStore.VirtualRoot);

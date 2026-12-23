@@ -1,0 +1,64 @@
+{
+  "id": "muramasa-jyanen",
+  "resolved": {
+    "archives": [
+      "npa"
+    ],
+    "designResolution": "1024x576",
+    "detect": {
+      "allOf": [
+        "nss.npa",
+        "cg.npa",
+        "system.npa",
+        "sound.npa",
+        "voice.npa",
+        "dx/mv_ex01.ngs"
+      ],
+      "layout": "npa",
+      "noneOf": [
+        "bgm.afs",
+        "script.mpk"
+      ]
+    },
+    "dev.contentRoot": "content",
+    "dev.detectEncoding": false,
+    "dev.mounts": [
+      {
+        "archive": "cg.npa",
+        "mount": "cg"
+      },
+      {
+        "archive": "sound.npa",
+        "mount": "sound"
+      },
+      {
+        "archive": "voice.npa",
+        "mount": "voice"
+      },
+      {
+        "archive": "system.npa",
+        "mount": "system"
+      },
+      {
+        "archive": "nss.npa",
+        "mount": "nss"
+      }
+    ],
+    "dev.platformId": 100,
+    "dev.scriptRoot": "nss",
+    "dev.useUtf8": false,
+    "encoding": "gbk",
+    "encryption": "npa-muramasa-jyanen",
+    "font.family": "黑体",
+    "font.size": 18,
+    "icons.backlogVoice": "cg/sys/backlog/%03d-僗僺乕僇.png#3",
+    "icons.waitAuto": "cg/sys/icon/帺摦憲傝傾僀僐儞/%03d.png#15",
+    "icons.waitLine": "cg/sys/icon/夵峴夵暸傾僀僐儞/%03d.png#32",
+    "icons.waitPage": "cg/sys/icon/夵峴夵暸傾僀僐儞/%03d.png#32",
+    "language": "zh",
+    "name": "装甲恶鬼村正 邪念篇 / Full Metal Daemon: Muramasa Jyanen-hen / 装甲悪鬼村正 邪念編",
+    "source": "tyn",
+    "startupScript": "0_boot.nss",
+    "vertical": false
+  }
+}

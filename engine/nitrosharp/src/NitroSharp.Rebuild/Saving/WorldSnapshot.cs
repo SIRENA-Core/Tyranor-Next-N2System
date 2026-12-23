@@ -33,7 +33,8 @@ internal static class WorldSnapshot
         Choice,
         Thread,
         Custom,
-        Dialogue
+        Dialogue,
+        CustomVisual
     }
 
     public static void Write(
@@ -105,7 +106,7 @@ internal static class WorldSnapshot
                 entity.SaveFlags(writer);
                 break;
             case ISaveableEntity custom:
-                writer.Write((byte)Kind.Custom);
+                writer.Write((byte)(entity is RenderItem ? Kind.CustomVisual : Kind.Custom));
                 entity.SaveFlags(writer);
                 writer.Write(custom.SaveKind);
                 using (var blob = new MemoryStream())
@@ -115,6 +116,7 @@ internal static class WorldSnapshot
                     inner.Flush();
                     writer.WriteBlob(blob.ToArray());
                 }
+                if (entity is RenderItem visual) { WriteVisual(writer, visual); }
                 break;
             case Image image:
                 writer.Write((byte)Kind.Image);
@@ -279,6 +281,7 @@ internal static class WorldSnapshot
                 entity = new BlankEntity(name, parent);
                 break;
             case Kind.Custom:
+            case Kind.CustomVisual:
                 string saveKind = reader.ReadString();
                 byte[] blob = reader.ReadBlob();
                 if (factories.TryGetValue(saveKind, out SavedEntityFactory? factory))
@@ -290,6 +293,13 @@ internal static class WorldSnapshot
                 {
                     warn($"No loader for saved entity kind '{saveKind}'.");
                     entity = new BlankEntity(name, parent);
+                }
+                if (kind == Kind.CustomVisual)
+                {
+                    // The data is there even if the entity could not be rebuilt.
+                    RenderItem visual = entity as RenderItem ?? new SolidColorRect(name, parent, 0, default, default);
+                    int sequence = ReadVisual(reader, visual);
+                    if (ReferenceEquals(visual, entity)) { order.Add((sequence, visual)); }
                 }
                 break;
             case Kind.Image:

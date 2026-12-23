@@ -241,8 +241,16 @@ internal sealed class ContentManager : IDisposable
             {
                 pending.Stream.Dispose();
                 WarnOnce("texture-decode:" + pending.Path,
-                    $"Failed to decode texture '{pending.Path}': {e.GetBaseException().Message}");
-                RemovePendingEntry(pending.Handle, pending.Path);
+                    $"Failed to decode texture '{pending.Path}': {e}");
+                // Sprites created from this request already hold the reference.
+                if (_textureLoader!.CreatePlaceholder(pending.Staging) is { } placeholder)
+                {
+                    _cache.Get(pending.Handle).Asset = placeholder;
+                }
+                else
+                {
+                    RemovePendingEntry(pending.Handle, pending.Path);
+                }
             }
             finally
             {
@@ -374,10 +382,37 @@ internal sealed class ContentManager : IDisposable
         (ArchiveFile, string)? archiveDetails = LocateFileInArchives(path);
         if (archiveDetails is null)
         {
+            if (FindLooseFile(path) is { } loose) { return File.OpenRead(loose); }
             throw new FileNotFoundException("File not found in the VFS", path);
         }
         (ArchiveFile archive, string archivePath) = archiveDetails.Value;
         return archive.OpenStream(archivePath);
+    }
+
+    /// <summary>
+    /// Finds a file outside the archives the way Windows would, ignoring case. Translated
+    /// scripts are stored in another code page but keep the Shift-JIS bytes of the original
+    /// file names, so the name those bytes spell is tried as well.
+    /// </summary>
+    private string? FindLooseFile(string path)
+    {
+        if (FindIgnoringCase(path) is { } found) { return found; }
+        if (_encoding.CodePage == s_defaultEncoding.CodePage) { return null; }
+        string original = s_defaultEncoding.GetString(_encoding.GetBytes(path));
+        return original != path ? FindIgnoringCase(original) : null;
+    }
+
+    private string? FindIgnoringCase(string path)
+    {
+        string normalized = path.Replace('\\', '/');
+        string directory = Path.Combine(RootDirectory, Path.GetDirectoryName(normalized) ?? "");
+        string name = Path.GetFileName(normalized);
+        if (name.Length == 0 || !Directory.Exists(directory)) { return null; }
+        foreach (string file in Directory.EnumerateFiles(directory))
+        {
+            if (Path.GetFileName(file.AsSpan()).Equals(name, StringComparison.OrdinalIgnoreCase)) { return file; }
+        }
+        return null;
     }
 
     private void TryAddMount(in MountPoint mountPoint)

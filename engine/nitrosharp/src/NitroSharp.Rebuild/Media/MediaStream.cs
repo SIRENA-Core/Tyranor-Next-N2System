@@ -375,12 +375,12 @@ namespace NitroSharp.Media
             }
             _unpauseSignal.Set();
             var tasks = new List<Task>(5);
-            tasks.Add(Task.Run(Read));
+            tasks.Add(Run(Read));
             if (_audio is not null && _audioSource is not null)
             {
                 Debug.Assert(_audioPipe is not null);
-                tasks.Add(Task.Run(() => Decode(_audio)));
-                tasks.Add(Task.Run(() => ProcessAudio(
+                tasks.Add(Run(() => Decode(_audio)));
+                tasks.Add(Run(() => ProcessAudio(
                     _audio,
                     _outAudioParams,
                     _audioPipe.Writer
@@ -391,8 +391,8 @@ namespace NitroSharp.Media
 
             if (_video is not null && _videoBuffer is not null)
             {
-                tasks.Add(Task.Run(() => Decode(_video)));
-                tasks.Add(Task.Run(() => ProcessVideo(_video, _videoBuffer.Writer)));
+                tasks.Add(Run(() => Decode(_video)));
+                tasks.Add(Run(() => ProcessVideo(_video, _videoBuffer.Writer)));
             }
 
             _combinedTask = Task.WhenAll(tasks);
@@ -561,6 +561,16 @@ namespace NitroSharp.Media
             _resumeReading.Set();
         }
 
+        /// <summary>
+        /// Disposing the stream completes its queues, which ends every task that is waiting on
+        /// one with an exception. That is the normal end of a movie that is stopped or skipped.
+        /// </summary>
+        private Task Run(Func<Task> work) => Task.Run(async () =>
+        {
+            try { await work(); }
+            catch (ChannelClosedException) when (_cts.IsCancellationRequested) { }
+        });
+
         private async Task Read()
         {
             int serial = 0;
@@ -636,7 +646,15 @@ namespace NitroSharp.Media
                     }
 
                     packet.Serial = serial;
-                    await streamCtx.PacketQueue.Writer.WriteAsync(packet);
+                    try
+                    {
+                        await streamCtx.PacketQueue.Writer.WriteAsync(packet);
+                    }
+                    catch (ChannelClosedException)
+                    {
+                        UnrefPacket(ref packet.Value);
+                        throw;
+                    }
                 }
                 else if (ret == ffmpeg.AVERROR_EOF && !ignoreEof)
                 {

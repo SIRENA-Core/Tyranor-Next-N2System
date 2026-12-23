@@ -203,7 +203,7 @@ internal sealed partial class Thread : Entity, IVmThread
     {
         foreach (Entity entity in world.Query(query))
         {
-            if (entity is IMediaEntity media && media.IsMediaPlaying)
+            if (entity is IMediaEntity { IsMediaPlaying: true, IsLooping: false })
             {
                 return false;
             }
