@@ -12,6 +12,30 @@ libraries = {"libtyn_n2.so"} | {
 release = "release/app-release.apk"
 if not (base / release).is_file():
     release = "release/app-release-unsigned.apk"
+
+
+def dynamic_names(elf):
+    """Return DT_SONAME (or None) and the DT_NEEDED names of an ELF64 library."""
+    offset = struct.unpack_from("<Q", elf, 32)[0]
+    size, count = struct.unpack_from("<HH", elf, 54)
+    headers = [struct.unpack_from("<IIQQQQQQ", elf, offset + i * size) for i in range(count)]
+    tags = []
+    for header in headers:
+        if header[0] == 2:  # PT_DYNAMIC
+            for tag, value in struct.iter_unpack("<qQ", elf[header[2]:header[2] + header[5]]):
+                if tag == 0:
+                    break
+                tags.append((tag, value))
+    address = next(value for tag, value in tags if tag == 5)  # DT_STRTAB
+    strings = next(h[2] + address - h[3] for h in headers if h[0] == 1 and h[3] <= address < h[3] + h[5])
+
+    def name(value):
+        return elf[strings + value:elf.index(b"\0", strings + value)].decode()
+
+    soname = next((name(value) for tag, value in tags if tag == 14), None)
+    return soname, [name(value) for tag, value in tags if tag == 1]
+
+
 for name in ("debug/app-debug.apk", release):
     with ZipFile(base / name) as apk:
         profiles = apk.read("assets/tyn/profiles.json")
@@ -36,6 +60,13 @@ for name in ("debug/app-debug.apk", release):
                 header = struct.unpack_from("<IIQQQQQQ", elf, offset + i * size)
                 if header[0] == 1 and header[-1] < 16384:
                     raise SystemExit(f"LOAD alignment below 16 KiB: {entry}")
+        # bionic matches symbol version requirements against DT_SONAME, so a bundled
+        # library linked by another one has to declare its file name.
+        dynamic = {entry.rsplit("/", 1)[1]: dynamic_names(apk.read(entry)) for entry in files}
+        for user, (_, needed) in dynamic.items():
+            for lib in needed:
+                if lib in dynamic and dynamic[lib][0] != lib:
+                    raise SystemExit(f"{name}: {user} needs {lib}, but its SONAME is {dynamic[lib][0]!r}")
         for notice in ("LICENSE", "NOTICE.md"):
             if apk.read("assets/licenses/" + notice) != (root / notice).read_bytes():
                 raise SystemExit("License mismatch: " + notice)

@@ -17,6 +17,8 @@
     <ItemGroup>
       <LinkerArg Remove="@(LinkerArg)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('--target='))" />
       <LinkerArg Include="--target=aarch64-linux-android30" />
+      <!-- libtyn_n2.so requires V1.0 from "libn2system.so"; bionic resolves that by DT_SONAME. -->
+      <LinkerArg Include="-Wl,-soname,libn2system.so" />
       <LinkerArg Include="$(SuspendObject);-Wl,--wrap=pthread_kill" />
     </ItemGroup>
     <Error Condition="!Exists('$(SuspendObject)')" Text="SuspendObject must name the compiled suspend.c" />

@@ -4,7 +4,7 @@
 
 | | |
 | --- | --- |
-| 当前版本 | 0.1.0（versionCode 1）· [下载](https://github.com/SIRENA-Core/Tyranor-Next-N2System/releases/latest) |
+| 当前版本 | 0.1.1（versionCode 2）· [下载](https://github.com/SIRENA-Core/Tyranor-Next-N2System/releases/latest) |
 | 系统要求 | Android 11 及以上、arm64-v8a；优先 Vulkan，备用 OpenGL ES 3 |
 | 启动方式 | [标准 Intent v1](docs/launch-protocol.md)，无桌面入口 |
 | 构建与记录 | [验证范围](docs/validation.md) · [移植指南](docs/porting-guide.md) · [变更记录](CHANGELOG.md) |

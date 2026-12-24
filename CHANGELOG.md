@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1（versionCode 2，2026-12-24）
+
+- 修复在 Android 17 真机上启动任何游戏都立即退出、提示 `UnsatisfiedLinkError: dlopen failed: cannot find "libn2system.so" …`：`libn2system.so` 没有写入 `DT_SONAME`，系统链接器无法解析 `libtyn_n2.so` 对它的符号版本要求。
+- `tools/nitrosharp/check-apk.py` 增加检查：被包内其他库链接的库，`SONAME` 必须等于文件名。
+
 ## 0.1.0（versionCode 1，2026-12-23）
 
 首个正式版本：给 Tyranor Next 用的 N2System 引擎外置宿主 APK（`Tyranor-Next-N2System.apk`，Android 11 及以上、arm64-v8a），使用本项目独立的正式签名。宿主没有桌面入口，由 TYN 按显式 Intent 拉起。装过开发构建（debug 签名）的设备需先卸载再安装；游戏目录 `savedata/` 里的存档不受影响，回退到宿主私有目录的存档会随卸载清除，请先备份。各作品的验证程度不同，以下面的记录和 [验证范围](docs/validation.md) 为准。

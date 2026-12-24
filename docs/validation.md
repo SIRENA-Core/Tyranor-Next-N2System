@@ -1,5 +1,12 @@
 # 验证记录
 
+## 0.1.1 · Android 17 真机加载修复
+
+- 0.1.0 正式包在荣耀 PPG-AN00（Android 17，SDK 37）上启动装甲恶鬼村正即退出：`UnsatisfiedLinkError: dlopen failed: cannot find "libn2system.so" …`。原因是 `libn2system.so` 没有 `DT_SONAME`，而 `libtyn_n2.so` 的 VERNEED 要求 `libn2system.so` 的 `V1.0`。此前只在 MuMu Android 15 上测过，没有暴露。
+- 修复后 `check-apk.py` 对 0.1.0 正式包报错、对新包通过。D 盘 WSL2 重编 NativeAOT 与 JNI（媒体、OpenAL、FreeType 库复用 0.1.0 正式包内的），`testDebugUnitTest`、debug 与未签名 release、`test-profiles.py`、host-tests 通过；`test-upstream.py` 返回 0，NitroSharp.Tests 231/232，NitroSharp.NsScript.Tests 5948/5949，失败的是下文两个已知项。
+- 真机：包名临时改为 `.tyntest` 的 release 包（测试签名），经协议 v1 显式 Intent 启动，调试模式开启，未经 TYN 扫描。装甲恶鬼村正中文版走到声明画面、标题，「从最初开始」进入正文并翻页。游戏目录没有 `cg-patch.npa`（profile 里的挂载项），到此为止没有受影响。
+- 未验证：正式签名包在真机上运行、经 TYN 启动、存读档、声音听感、影片、后续流程、实际选用的渲染后端（这台设备的 logcat 看不到应用日志）、其他作品。
+
 ## 0.1.0 · NitroSharp rebuild e3869842
 
 ### 构建和测试
